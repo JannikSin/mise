@@ -20,7 +20,6 @@ export function parseRoute(hash) {
     case "system":
     case "plan":
     case "list":
-    case "dinner":
     case "ask":
     case "tables":
     case "guest":

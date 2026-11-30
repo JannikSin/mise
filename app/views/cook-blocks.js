@@ -256,12 +256,8 @@ export function CookBlocks({ recipes, plan, tableConflicts, daily, pantry, onPat
     }
 
     ${
-      (!isParked("dinnerchat") || !isParked("cookbook")) &&
+      !isParked("cookbook") &&
       html`<div class="actions wrap">
-        ${
-          !isParked("dinnerchat") &&
-          html`<a class="secondary linkbtn" href="#/dinner">💬 what should dinner be? →</a>`
-        }
         ${
           !isParked("cookbook") &&
           html`<a class="secondary linkbtn" href="#/cookbook">browse all recipes →</a>`

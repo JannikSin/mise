@@ -1626,12 +1626,6 @@ export function TablesView({
             </div>`
       }
 
-      ${
-        !isParked("dinnerchat") &&
-        html`<div class="actions">
-          <a class="secondary linkbtn" href="#/dinner">💬 what should dinner be? →</a>
-        </div>`
-      }
     </div>
   `;
 }

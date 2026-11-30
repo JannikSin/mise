@@ -2429,11 +2429,6 @@ details.dayrow summary:focus-visible {
   padding: 8px 10px 10px;
 }
 
-.saylabel {
-  align-self: center;
-  min-width: 64px;
-}
-
 /* Receipt review states (David, 2026-07-26: "i am unable to check any of the
    boxes ... i cannot tell"). The rows were toggling correctly, but a kept line
    drew its ✓ in --on-signal on an UNFILLED box, i.e. dark on dark, and an

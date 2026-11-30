@@ -1008,7 +1008,8 @@ before every plan write).
       //   signal the plates instrument reads; nothing else records that a
       //   shared meal actually happened.
       "tailor": {
-        // ? AI plate-tailoring (Worker /tailor or the dinner discussion):
+        // ? AI plate-tailoring (Worker /tailor; older tables may carry one
+        //   from the retired dinner discussion):
         //   one shared pot, per-seat plating adjustments toward each seat's
         //   own targets. Written whole by setTableTailor (whitelisted keys
         //   only); re-tailoring replaces it. Absent = never tailored.
@@ -1068,15 +1069,13 @@ Rules (binding, from the Tribunal gate):
   actually eaten, tailoring is never display-only theater).
 - Worker-side deterministic avoid screen (council 2026-07-23, code-enforced
   AFTER the model, never an AI judgment): `/tailor` drops any plate line
-  naming an ingredient on that seat's own avoid list; `/dinner` refuses a
-  special whose ingredients hit ANY participant's avoid list and blanks
-  plate notes that do.
-- The dinner discussion (`#/dinner`, Worker `/dinner`) applies its decision
-  as a normal table for tonight's dinner slot. A "special" (AI-invented)
-  meal is first written to the shared bank as
-  `recipes/special-<slug>-<date>.json` tagged `"ai-special"` (normal recipe
-  schema, `nutrition.method` and `foodGroups.method` = `"estimated"`), so
-  macros, shopping, and every seat's plan work unchanged.
+  naming an ingredient on that seat's own avoid list.
+- Old data from the retired dinner discussion (removed with the parked
+  features): its decisions were written as normal tables, and its "special"
+  (AI-invented) meals as `recipes/special-<slug>-<date>.json` tagged
+  `"ai-special"` (normal recipe schema, `nutrition.method` and
+  `foodGroups.method` = `"estimated"`). Both read like any other table and
+  recipe; nothing new writes them.
 - THE GUESTHOUSE (2026-08-29 plenum, David's named yes on the spec's two
   gates): a guest profile is an ordinary profiles.json entry with
   `household: "guesthouse"` plus a normal `profiles/<id>/profile/

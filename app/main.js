@@ -73,7 +73,6 @@ import { HallView } from "./views/hall.js";
 import { PlannerView } from "./views/planner.js";
 import { ShoppingView } from "./views/shopping.js";
 import { AnnotateView } from "./views/annotate.js";
-import { DinnerView } from "./views/dinner.js";
 import { AskView } from "./views/ask.js";
 import { TablesView } from "./views/tables.js";
 import { screenSeats } from "./lib/screen-seats.js";
@@ -209,7 +208,6 @@ import {
   setTableHead,
   setTableGuests,
   cookOf,
-  seatServingsFor,
   updateBrigade,
   rolledRule,
   sundayBatchOn,
@@ -3923,129 +3921,6 @@ function App() {
     setBankRecipes([...bankRecipesRef.current.filter((r) => r.id !== recipe.id), promoted]);
   }, []);
 
-  // one settled dinner decision → the recipe id it lands on. A special meal
-  // is first written to the shared bank (tagged ai-special) so the whole
-  // table machinery — macros, shopping, everyone's plan — works unchanged.
-  const decisionRecipeId = useCallback(
-    async (
-      /** @type {Record<string, any>} */ decision,
-      /** @type {string} */ date,
-      /** @type {string} */ slot = "dinner",
-    ) => {
-      let recipeId = /** @type {string} */ (decision.pickRecipeId || "");
-      if (!recipeId && decision.special) {
-        const s = decision.special;
-        // date-suffixed so two discussions landing on the same generic name
-        // ("quick stir-fry") never overwrite each other's recipe
-        recipeId = `special-${slug(s.name)}-${date}`;
-        const effort = s.totalTime <= 15 ? "assembly" : s.totalTime <= 30 ? "cook" : "project";
-        const recipe = {
-          id: recipeId,
-          name: s.name,
-          description: s.description || `Special ${slot} from the household discussion.`,
-          servings: s.servings,
-          totalTime: s.totalTime,
-          mealType: slot === "snack" ? "snack" : slot,
-          tags: ["ai-special"],
-          purpose: ["everyday"],
-          effort,
-          ingredients: s.ingredients,
-          instructions: s.instructions,
-          nutrition: s.nutrition,
-          foodGroups: s.foodGroups,
-          audited: null,
-          safeDays: slot === "smoothie" ? 1 : 3,
-          equipment: slot === "smoothie" ? ["blender"] : effort === "assembly" ? [] : ["stovetop"],
-        };
-        await write(`recipes/${recipeId}.json`, /** @type {any} */ (recipe), { raw: true });
-        setBankRecipes([...bankRecipesRef.current.filter((r) => r.id !== recipeId), recipe]);
-      }
-      if (!recipeId) throw new Error("the decision names no recipe");
-      return recipeId;
-    },
-    [],
-  );
-
-  /**
-   * Add one decided shared meal to a house's events: the table plus, when
-   * the decision carries per-person plate specs, its tailor block. Pure over
-   * @type {(events: any, decision: Record<string, any>, participantIds: string[], recipeId: string, date: string, slot: string, name: string, today: string, targetsById?: Map<string, any>) => any}
-   */
-  const tableFromDecision = useCallback(
-    (events, decision, participantIds, recipeId, date, slot, name, today, targetsById) => {
-      const recipe = recipesById(bankRecipesRef.current).get(recipeId);
-      const withTable = addTable(
-        events,
-        {
-          name,
-          date,
-          slot,
-          recipeId,
-          seats: participantIds.map((id) => {
-            const servings =
-              recipe && targetsById?.get(id)
-                ? seatServingsFor(targetsById.get(id), slot, recipe)
-                : 1;
-            const no = seatScreen(recipe, targetsById?.get(id));
-            return no.length > 0
-              ? {
-                  id,
-                  servings,
-                  status: /** @type {"skipped"} */ ("skipped"),
-                  auto: true,
-                  blocked: no.join(", "),
-                }
-              : { id, servings };
-          }),
-        },
-        today,
-      );
-      const newTable = withTable.tables[withTable.tables.length - 1];
-      /** @type {Record<string, { plate: string[], estCalories: number, estProtein: number }>} */
-      const seats = {};
-      for (const p of decision.plates ?? []) {
-        // plates only for people actually seated at THIS meal — attendance
-        // can exclude someone from a day, and the model may still have
-        // written them a plate
-        if (p.note && participantIds.includes(p.id))
-          seats[p.id] = { plate: [p.note], estCalories: p.estCalories, estProtein: p.estProtein };
-      }
-      return Object.keys(seats).length > 0 && newTable
-        ? setTableTailor(withTable, newTable.id, { at: today, seats, cook: [] }, today)
-        : withTable;
-    },
-    [],
-  );
-
-  // dinner-discussion decision → a real table for tonight
-  const handleApplyDinner = useCallback(
-    async (/** @type {Record<string, any>} */ decision, /** @type {string[]} */ participantIds) => {
-      const today = localIsoDate(new Date());
-      const recipeId = await decisionRecipeId(decision, today);
-      const house = myHouseOf();
-      const cur =
-        houseEventsRef.current.find((h) => h.house === house)?.events ?? normalizeEvents(null);
-      /** @type {Map<string, any>} */
-      const targetsById = new Map();
-      for (const id of participantIds) targetsById.set(id, await readTargetsOf(id));
-      writeHouseEvents(
-        house,
-        tableFromDecision(
-          cur,
-          decision,
-          participantIds,
-          recipeId,
-          today,
-          "dinner",
-          "Tonight's dinner",
-          today,
-          targetsById,
-        ),
-      );
-    },
-    [writeHouseEvents, decisionRecipeId, tableFromDecision],
-  );
-
   const [scoreboard, setScoreboard] = useState(
     /** @type {{ id: string, name: string, emoji: string, score: number, cooked: { done: number, total: number }, shopped: boolean }[]} */ ([]),
   );
@@ -4797,18 +4672,6 @@ function App() {
     ${
       route.view === "ask" &&
       html`<${AskView} context=${askContext} hasToken=${hasToken} repo=${repo} />`
-    }
-    ${
-      route.view === "dinner" &&
-      html`<${DinnerView}
-        profiles=${visibleProfiles}
-        me=${me}
-        bankRecipes=${bankRecipes}
-        hasToken=${hasToken}
-        repo=${repo}
-        onDinerFacts=${handleDinerFacts}
-        onApplyDinner=${handleApplyDinner}
-      />`
     }
     ${
       route.view === "system" &&

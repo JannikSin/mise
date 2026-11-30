@@ -1,7 +1,7 @@
 # Mise Worker
 
 The app's only server-side piece: every AI feature (pantry/receipt
-scans, plate tailoring, dinner discussion, chat onboarding),
+scans, plate tailoring, chat onboarding),
 proxied to the Anthropic API so the key never touches the browser.
 
 ## Contract
@@ -21,9 +21,6 @@ already stores; revoke it once, all die).
   `{ seats: { <profileId>: { plate[], estCalories, estProtein } }, cook[] }` —
   per-seat plating adjustments for one shared table dish; the app persists
   the result on the table (`setTableTailor`).
-- `POST /dinner` `{ messages, people: [<diner shape + say>], candidates: [{ id, name, calories, protein, cuisine }] }` →
-  `{ reply, decision }` — the household dinner discussion; `decision` is a
-  bank pick or a fully validated special meal plus per-person plate notes.
 - `POST /onboard` `{ messages, survey }` → `{ reply, profile }` — the chat
   onboarder (profile math stays in the app).
 - `POST /annotate` `{ url }` OR `{ image, mediaType }`, plus

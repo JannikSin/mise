@@ -7,7 +7,6 @@ import {
   buildHallPlateRequest,
   validateHallPlate,
   buildTailorRequest,
-  buildDinnerRequest,
   branchForOrigin,
   wavBytesFrom,
   mintInviteCode,
@@ -37,14 +36,11 @@ import {
   inviteStatusRows,
   parseToolUse,
   parseOnboardResponse,
-  parseDinnerResponse,
   validateScanItems,
   validateReceiptItems,
   validateTailor,
   sanitizePeople,
   screenTailorAvoid,
-  specialAvoidHits,
-  hitsAvoid,
   allowRequest,
   buildNotifications,
   isoWeekIdOf,
@@ -136,27 +132,6 @@ const RECIPE_FETCH_UA = "mise-recipe-scan (+https://janniksin.github.io/mise/)";
 const authCache = new Map();
 /** token-hash -> fixed-window request counter (see allowRequest) */
 const rateState = new Map();
-
-/**
- * Bounded candidate-recipe list at the trust boundary (/dinner).
- * @param {any} input
- * @returns {{ id: string, name: string, calories: number, protein: number, cuisine: string }[]}
- */
-function sanitizeCandidates(input) {
-  return (Array.isArray(input) ? input : [])
-    .filter(
-      (/** @type {any} */ c) =>
-        typeof c === "object" && c !== null && typeof c.id === "string" && c.id,
-    )
-    .map((/** @type {any} */ c) => ({
-      id: String(c.id).slice(0, 80),
-      name: typeof c.name === "string" ? c.name.trim().slice(0, 80) : "",
-      calories: typeof c.calories === "number" && isFinite(c.calories) ? Math.round(c.calories) : 0,
-      protein: typeof c.protein === "number" && isFinite(c.protein) ? Math.round(c.protein) : 0,
-      cuisine: typeof c.cuisine === "string" ? c.cuisine.trim().slice(0, 30) : "",
-    }))
-    .slice(0, 80);
-}
 
 /** @param {string} token */
 async function tokenKey(token) {
@@ -942,7 +917,6 @@ export default {
         "/onboard",
         "/hallplate",
         "/tailor",
-        "/dinner",
         "/ask",
         "/annotate",
         "/annotate-save",
@@ -1758,48 +1732,6 @@ export default {
           env,
         );
         return json(200, parseAskResponse(resp), cors);
-      }
-      if (url.pathname === "/dinner") {
-        const messages = Array.isArray(body.messages) ? body.messages.slice(-40) : [];
-        const people = sanitizePeople(body.people).filter((p) => p.id);
-        const candidates = sanitizeCandidates(body.candidates);
-        if (messages.length === 0) return json(400, { error: "messages required" }, cors);
-        if (people.length === 0) return json(400, { error: "people required" }, cors);
-        const resp = await callModel(
-          buildDinnerRequest({
-            messages,
-            people,
-            candidates,
-            model: env.SCAN_MODEL ?? DEFAULT_MODEL,
-          }),
-          env,
-        );
-        const turn = parseDinnerResponse(
-          resp,
-          candidates.map((/** @type {any} */ c) => c.id),
-          people.map((p) => p.id),
-        );
-        if (turn.decision) {
-          // deterministic avoid screen AFTER the model — never an AI judgment
-          if (turn.decision.special) {
-            const hits = specialAvoidHits(/** @type {any} */ (turn.decision.special), people);
-            if (hits.length > 0) {
-              return json(
-                200,
-                {
-                  reply: `That idea is refused: it uses something on a never-serve list (${hits.join("; ")}). Ask for another idea.`,
-                  decision: null,
-                },
-                cors,
-              );
-            }
-          }
-          const avoidById = new Map(people.map((p) => [p.id, p.avoid]));
-          turn.decision.plates = turn.decision.plates.map((p) =>
-            hitsAvoid(p.note, avoidById.get(p.id) ?? []).length > 0 ? { ...p, note: "" } : p,
-          );
-        }
-        return json(200, turn, cors);
       }
       if (url.pathname === "/annotate") {
         const objective = OBJECTIVES.includes(body.objective) ? body.objective : "fit-the-plan";

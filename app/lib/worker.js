@@ -430,22 +430,6 @@ export async function tailorTable(recipe, seats) {
 }
 
 /**
- * One turn of the household dinner discussion. Gets back either the
- * mediator's next question (`reply`) or a settled `decision` (a bank pick or
- * @param {{ role: string, content: string }[]} messages
- * @param {{ id: string, name: string, goal: string, calories: number, protein: number, diet: string, avoid: string[], say: string }[]} people
- * @param {{ id: string, name: string, calories: number, protein: number, cuisine: string }[]} candidates
- * @returns {Promise<{ reply: string, decision: Record<string, any> | null }>}
- */
-export async function dinnerTurn(messages, people, candidates) {
-  const data = await post("/dinner", { messages, people, candidates });
-  return {
-    reply: typeof data.reply === "string" ? data.reply : "",
-    decision: data.decision && typeof data.decision === "object" ? data.decision : null,
-  };
-}
-
-/**
  * Test the notification pipeline: sends one live ntfy ping and returns the
  * whole day's would-fire schedule plus whether the cron is fully configured.
  * @returns {Promise<{ pinged: boolean, ntfyStatus: number, ntfyError: string, topicSet: boolean, cronReady: boolean, preview: { title: string, body: string }[] }>}

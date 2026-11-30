@@ -14,14 +14,10 @@ import {
   sanitizePeople,
   buildTailorRequest,
   validateTailor,
-  buildDinnerRequest,
-  parseDinnerResponse,
-  validateDinnerDecision,
   buildHallPlateRequest,
   validateHallPlate,
   hitsAvoid,
   screenTailorAvoid,
-  specialAvoidHits,
   buildNotifications,
   EVENING_HOUR,
   isoWeekIdOf,
@@ -368,64 +364,6 @@ test("validateTailor: portionGrams rounds, clamps to a sane plate, junk becomes 
   assert.equal(out.seats.d.portionGrams, 0, "a string is junk, not parsed");
 });
 
-test("buildDinnerRequest folds people, asks and candidates into the system", () => {
-  const req = buildDinnerRequest({
-    messages: [{ role: "user", content: "what's for dinner" }],
-    people: sanitizePeople([
-      {
-        id: "david",
-        name: "David",
-        goal: "gain",
-        calories: 3700,
-        protein: 210,
-        say: "something spicy",
-      },
-    ]),
-    candidates: [
-      {
-        id: "chana-masala-brown-rice",
-        name: "Chana Masala",
-        calories: 700,
-        protein: 30,
-        cuisine: "indian",
-      },
-    ],
-    model: "m",
-  });
-  assert.match(req.system, /tonight's ask: "something spicy"/);
-  assert.match(req.system, /chana-masala-brown-rice/);
-  assert.equal(req.tools[0].name, "record_dinner");
-});
-
-test("parseDinnerResponse: text is reply, a valid pick is a decision", () => {
-  const q = parseDinnerResponse(
-    { content: [{ type: "text", text: "Spice level?" }] },
-    ["a"],
-    ["david"],
-  );
-  assert.equal(q.reply, "Spice level?");
-  assert.equal(q.decision, null);
-  const done = parseDinnerResponse(
-    {
-      content: [
-        {
-          type: "tool_use",
-          name: "record_dinner",
-          input: {
-            pickRecipeId: "a",
-            plates: [{ id: "david", note: "extra rice", estCalories: 1100, estProtein: 50 }],
-            why: "spicy and on target",
-          },
-        },
-      ],
-    },
-    ["a"],
-    ["david"],
-  );
-  assert.equal(done.decision.pickRecipeId, "a");
-  assert.equal(done.decision.plates[0].note, "extra rice");
-});
-
 test("hallplate: matched macros come from the published numbers, never the model", () => {
   const items = new Map([
     ["a1", { id: "a1", name: "Fajita Chicken", calories: 180, protein: 27, servingSize: "4 oz" }],
@@ -464,129 +402,6 @@ test("hallplate: matched macros come from the published numbers, never the model
   assert.equal(out.protein, 54 + 18 + 8);
   assert.equal(out.extras[0].name, "chocolate milk");
   assert.equal(out.notes.length, 1);
-});
-
-test("specialAvoidHits screens name and instructions, not only ingredients", () => {
-  const people = [{ name: "Mom", avoid: ["peanut"] }];
-  assert.equal(
-    specialAvoidHits({ ingredients: [{ food: "tofu" }] }, people).length,
-    0,
-    "clean special passes",
-  );
-  assert.equal(
-    specialAvoidHits(
-      {
-        name: "Stir fry",
-        ingredients: [{ food: "tofu" }],
-        instructions: [{ step: 1, text: "garnish with crushed peanuts" }],
-      },
-      people,
-    ).length,
-    1,
-    "an avoided food in the instructions is as real as an ingredient row",
-  );
-});
-
-test("validateDinnerDecision clamps runaway macros before they reach stored files", () => {
-  const d = validateDinnerDecision(
-    {
-      pickRecipeId: "",
-      special: {
-        name: "Big Bowl",
-        servings: 2,
-        totalTime: 20,
-        ingredients: [
-          { qty: 1, unit: "x", food: "a" },
-          { qty: 1, unit: "x", food: "b" },
-        ],
-        instructions: ["one", "two"],
-        nutrition: { calories: 1e300, protein: 99999, carbs: 10, fat: 10 },
-      },
-      plates: [{ id: "p", note: "x", estCalories: 1e300, estProtein: -5 }],
-      why: "",
-    },
-    [],
-    ["p"],
-  );
-  assert.ok(d);
-  assert.equal(d.special.nutrition.calories, 5000);
-  assert.equal(d.special.nutrition.protein, 500);
-  assert.equal(d.plates[0].estCalories, 6000);
-  assert.equal(d.plates[0].estProtein, 0);
-});
-
-test("validateDinnerDecision rejects an unknown pick with no special", () => {
-  assert.equal(
-    validateDinnerDecision({ pickRecipeId: "nope", plates: [], why: "" }, ["a"], []),
-    null,
-  );
-});
-
-test("validateDinnerDecision accepts a complete special meal and normalizes it", () => {
-  const d = validateDinnerDecision(
-    {
-      pickRecipeId: "",
-      special: {
-        name: "Harissa Chickpea Skillet",
-        description: "Smoky, spicy, one pan.",
-        servings: 2.4,
-        totalTime: 25,
-        ingredients: [
-          { qty: 400, unit: "g", food: "chickpeas" },
-          { qty: 2, unit: "tbsp", food: "harissa" },
-          { qty: 0, unit: "g", food: "dropped" }, // zero qty dropped
-        ],
-        instructions: ["Sauté the harissa.", "Add chickpeas, simmer."],
-        nutrition: { calories: 650, protein: 28, carbs: 70, fat: 22 },
-        foodGroups: { beans: 2, junkKey: 3, greens: -1 },
-      },
-      plates: [
-        { id: "david", note: "double portion", estCalories: 1300, estProtein: 56 },
-        { id: "ghost", note: "x", estCalories: 1, estProtein: 1 }, // unknown person dropped
-      ],
-      why: "nobody's bank pick fit the spice ask",
-    },
-    ["a"],
-    ["david"],
-  );
-  assert.ok(d);
-  assert.equal(d.pickRecipeId, "");
-  assert.equal(d.special.servings, 2, "servings rounded");
-  assert.equal(d.special.ingredients.length, 2, "zero-qty ingredient dropped");
-  assert.equal(d.special.instructions[1].step, 2, "instructions numbered");
-  assert.equal(d.special.nutrition.method, "estimated");
-  assert.deepEqual(
-    d.special.foodGroups,
-    { beans: 2, method: "estimated" },
-    "junk keys and negatives dropped",
-  );
-  assert.equal(d.plates.length, 1);
-});
-
-test("validateDinnerDecision rejects an incomplete special (too few instructions)", () => {
-  assert.equal(
-    validateDinnerDecision(
-      {
-        pickRecipeId: "",
-        special: {
-          name: "X",
-          servings: 2,
-          totalTime: 20,
-          ingredients: [
-            { qty: 1, unit: "x", food: "a" },
-            { qty: 1, unit: "x", food: "b" },
-          ],
-          instructions: ["only one step"],
-          nutrition: { calories: 1, protein: 1, carbs: 1, fat: 1 },
-        },
-        plates: [],
-        why: "",
-      },
-      [],
-      [],
-    ),
-    null,
-  );
 });
 
 test("validateOnboardProfile rejects incomplete required fields", () => {
@@ -650,23 +465,6 @@ test("screenTailorAvoid drops a seat left with no clean lines", () => {
     [{ id: "david", avoid: ["peanut"] }],
   );
   assert.deepEqual(out.seats, {});
-});
-
-test("specialAvoidHits refuses a special whose ingredients hit any participant's list", () => {
-  const special = {
-    ingredients: [
-      { qty: 1, unit: "x", food: "chickpeas" },
-      { qty: 1, unit: "tbsp", food: "peanut butter" },
-    ],
-  };
-  assert.deepEqual(
-    specialAvoidHits(special, [
-      { name: "David", avoid: [] },
-      { name: "Lena", avoid: ["peanut"] },
-    ]),
-    ["Lena: peanut"],
-  );
-  assert.deepEqual(specialAvoidHits(special, [{ name: "David", avoid: ["onion"] }]), []);
 });
 
 test("isoWeekIdOf matches the app's ISO week math", () => {
