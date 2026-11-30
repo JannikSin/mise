@@ -7,9 +7,14 @@ export const UNRELEASED = "unreleased";
 /** @type {Release[]} newest first */
 export const RELEASES = [
   {
-    version: UNRELEASED,
-    date: "",
-    notes: [],
+    version: "1.99",
+    date: "2026-11-30",
+    palette: "Rust",
+    notes: [
+      'New colors: this release is deep rust ("Rust"), so one look tells you it reached your phone.',
+      "Nothing you use changes. The code for ten features that were already hidden (the guided tour, occasions, remedies, the menu scan, dinner chat, the recipe library, the People-tab week list, the house money tile, the store cart send and the live-price refresh) is deleted, about 6,900 lines. The app loads less code; git keeps all of it.",
+      "A recipe opened from an old bookmark shows ← PLAN instead of ← COOKBOOK.",
+    ],
   },
   {
     version: "1.98",

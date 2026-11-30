@@ -60,7 +60,7 @@ design record is in git history (this file before 2026-11-30).
 - **Colors:** every numbered release gets a new named palette: `palette` in `release.js`, the
   tokens atop `app/styles.css` with `/* palette: Name */`, `theme-color` in `index.html`, two
   colors in `manifest.webmanifest`. `tests/release.test.js` fails a reused set, a file left on
-  the old one, or lost contrast. Console 1.0 to 1.96, Harbor 1.97, Plum 1.98.
+  the old one, or lost contrast. Console 1.0 to 1.96, Harbor 1.97, Plum 1.98, Rust 1.99.
 - **Worker:** `cd worker && npx wrangler deploy` only on David's word, then probe per
   `worker/README.md`.
 

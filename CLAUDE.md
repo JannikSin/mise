@@ -5,7 +5,7 @@ Read first: `DOCTRINE.md` (job, invariants; outranks this file) and Crystal `Lan
 `docs/SCHEMAS.md`, `docs/RELEASE_TRAIN.md`, `docs/decisions/`, `worker/README.md`. Before asking
 David a Mise question, check Crystal `Lanes/Mise-Decisions.md`.
 
-> as-of: 2026-11-30 (purpl). Live v1.98 "Plum" (main 9fa34e3, shell v405). The Crystal doctor
+> as-of: 2026-11-30 (carver). Live v1.98 "Plum" (shell v405); next holds v1.99 "Rust", staged to ship. The Crystal doctor
 > files a ticket when this line is 14 days old.
 
 ## Part 1: before you build
