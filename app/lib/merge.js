@@ -1,8 +1,3 @@
-// 3-way field-wise merge for Mise data files (CLAUDE.md Part 2, rule 2).
-// base = last version both devices knew, local = this device's write,
-// remote = what's on GitHub now. Per field: the side that changed wins;
-// both changed → recurse into objects / keyed arrays, otherwise local wins
-// (the device performing the write is the one the user is holding).
 
 /** @typedef {Record<string, unknown>} Obj */
 
@@ -41,8 +36,6 @@ function mergeObjects(base, local, remote) {
 /**
  * plan.ateDays (2026-11-09) is a SET of dates written from two places, the
  * app and the phone notification's POST /ate. An atomic array let a stale
- * device's write drop the phone's mark. Set merge: a date stays when either
- * side added it, and goes when either side removed it.
  * @param {unknown} bv
  * @param {unknown} lv
  * @param {unknown} rv
@@ -73,10 +66,6 @@ function mergeValue(bv, lv, rv) {
   // delete-vs-edit: the edit wins, both directions (matches keyed-array rule)
   if (lv === undefined) return rv;
   if (rv === undefined) return lv;
-  // base may not have the field at all (two devices CREATING the same keyed
-  // array concurrently, e.g. the first writes to a fresh household pantry) —
-  // an empty base means nothing was ever deleted, so the union is correct.
-  // Requiring Array.isArray(bv) here once dropped a whole side's perishables.
   if (Array.isArray(lv) && Array.isArray(rv)) {
     const merged = mergeKeyedArrays(Array.isArray(bv) ? bv : [], lv, rv);
     if (merged !== null) return merged;
@@ -90,8 +79,6 @@ function mergeValue(bv, lv, rv) {
 /**
  * Element-wise merge for arrays whose elements all carry a stable key
  * (`id`, or `date` + optional `slot` — see docs/SCHEMAS.md conventions).
- * Returns null when any element is unkeyed (caller treats array atomically).
- *
  * @param {unknown[]} base
  * @param {unknown[]} local
  * @param {unknown[]} remote

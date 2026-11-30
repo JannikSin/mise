@@ -5,15 +5,6 @@ import { TOUR_STEPS } from "../lib/tour.js";
 /**
  * Coach-mark overlay walking TOUR_STEPS (docs/tutorial-design.md v3).
  * Owns its own step cursor; the parent only persists progress. The backdrop
- * is one element whose giant box-shadow dims everything but the target
- * cutout. Background scroll is blocked by intercepting touchmove/wheel on
- * the backdrop (passive:false) instead of body overflow:hidden, which is
- * the iOS-safe choice: programmatic scrollIntoView between steps keeps
- * working and Safari's fixed-body scroll-restore bug never comes up.
- * A step whose element is missing after the route settles (empty week, no
- * report yet) auto-skips in the direction of travel — and until a step's
- * element is FOUND, no card renders at all, so a skip is invisible instead
- * of a card that flashes up and yanks itself away mid-read.
  * @param {{
  *   startStep: number,
  *   onProgress: (step: number) => void,
@@ -48,10 +39,6 @@ export function TourOverlay({ startStep, onProgress, onEnd }) {
       Math.abs(r.left - last.left) > 1 ||
       Math.abs(r.height - last.height) > 1 ||
       Math.abs(r.width - last.width) > 1;
-    // iOS settles scrollIntoView over several frames and layout can keep
-    // shifting after fonts/tiles land — a single one-shot measurement puts
-    // the cutout where the button WAS. Track the element for the whole
-    // step lifetime and move the cutout whenever it drifts.
     const track = (/** @type {Element} */ el) => {
       const tick = () => {
         if (!alive) return;
@@ -174,12 +161,6 @@ export function TourOverlay({ startStep, onProgress, onEnd }) {
           : html`<div class="tour-dim"></div>`
       }
       ${
-        // ALWAYS an escape. .tour is a full-screen fixed layer that swallows
-        // every tap, and the card below only renders once a step target has
-        // been measured — so a step whose element never resolves used to
-        // leave an invisible, inescapable blocker over the whole app, which
-        // reads exactly like a dead app that still scrolls (David,
-        // 2026-07-26). This button does not depend on any of that.
         html`<button
           class="tour-escape"
           aria-label="Close the tour"

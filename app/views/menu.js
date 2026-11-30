@@ -7,7 +7,6 @@ import { screenMenuReport, unconfirmedReason } from "../lib/annotate.js";
 /**
  * Menu scan: photograph a restaurant menu, get a per-diner order report
  * (what fits each person's goal and targets, what to skip). Nothing is
- * persisted; it's a decision aid for the moment of ordering.
  * @param {{
  *   profiles: Record<string, any>[],
  *   me: string,
@@ -42,10 +41,6 @@ export function MenuView({ profiles, me, hasToken, repo, onDinerFacts }) {
     setScan("busy");
     try {
       const diners = await onDinerFacts(picked);
-      // FAIL CLOSED (P3). A diner whose targets file could not be read is
-      // UNCONFIRMED, and an unread profile must never screen as allergy-free.
-      // Same gate the annotator has had since its C1 review; the menu scan
-      // never got it.
       const blocked = unconfirmedReason(/** @type {any} */ (diners));
       if (blocked) {
         setScan({ error: blocked });

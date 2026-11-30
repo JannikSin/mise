@@ -34,8 +34,6 @@ const ateBannerSkipped = /** @type {Set<string>} */ (new Set());
 /**
  * TODAY'S TOPPINGS on the plan row (David, 2026-09-06: "each day just has
  * different ingredients"). A rotating recipe (the yogurt bowl) keeps its
- * spine and picks its trimmings per date; until now the pick was only visible
- * on the recipe page, so the row said the same bowl every morning.
  * @param {Record<string, any> | null | undefined} recipe
  * @param {string} date
  * @returns {string}
@@ -80,9 +78,6 @@ function monthDay(isoDate) {
 /**
  * SUNDAY'S POT, said on Sunday's row (shrike 2026-10-25): which nights the pot
  * cooked on this row feeds, for how many, and the nights of the second dish
- * prepped alongside it. The wording is cadence.js's and the kitchen rule's:
- * "Sun and Mon", "Tue, Wed and Thu". Empty for a pot that feeds one night, a
- * leftover night, and a row that is not a shared pot.
  * @param {Record<string, any>} entry
  * @param {Record<string, any>[]} entries the week's plan entries
  * @param {{ id: string, seats?: { status?: string }[], guests?: number }[]} tables the brigade's tables
@@ -117,24 +112,6 @@ function potLines(entry, entries, tables, dayName) {
 /**
  * The weekly plan (blueprint §6.3), rebuilt 2026-07-27 around what David
  * actually does with it.
- *
- * Everything that made this a DRAG-AND-DROP planner is gone: the recipe tray,
- * its meal filter chips, the drag grips, and moving a meal between slots. His
- * reasoning, and it is right: he never moved anything, a breakfast is only
- * ever a breakfast so a move is really a cross-DAY move, and that is a rare
- * enough want to cost the whole layout. The grid had to keep six droppable
- * targets legible, which is why a recipe name rendered as "matcha gree…".
- *
- * What replaced them:
- *   TAP A MEAL  opens the recipe as a card over the plan (ingredients + cook),
- *               no longer gated on a scanned receipt.
- *   SWITCH      replaces the meal with another eligible recipe for that slot,
- *               instead of the old ✕ which could only delete. Tapping again
- *               keeps cycling.
- *   OUT         unchanged.
- * PIN is gone from the UI (he did not know what it did). The DATA still
- * honours `pinned`, so a pinned entry from an older device is still kept by
- * GENERATE WEEK; nothing in the app sets one any more.
  * @param {{
  *   recipes: Record<string, any>[],
  *   identityRecipes?: Record<string, any>[],
@@ -226,11 +203,7 @@ export function PlannerView({
   profileId = "",
 }) {
   const rootRef = useRef(/** @type {HTMLElement | null} */ (null));
-  // scoreboard accordion (David's layout pick, 2026-07-23): which days are
-  // expanded. Absent = default (today open, everything else collapsed);
-  // native <details> does the rest, this map only remembers user toggles
   const [openDays, setOpenDays] = useState(/** @type {Record<string, boolean>} */ ({}));
-  // the slot whose meal list is open (a day he picks himself, 2026-11-26)
   const [picking, setPicking] = useState(
     /** @type {{ date: string, slot: string } | null} */ (null),
   );
@@ -243,8 +216,6 @@ export function PlannerView({
   const byId = recipesById(identityRecipes ?? recipes);
   const dates = datesOfWeek(weekId);
   const brigadeDays = new Set((brigade?.tables ?? []).map((t) => t.date));
-  // the slots a day row offers: this person's meals plus the kitchen's
-  // shared ones, never the smoothie (cut as a category, 2026-10-16)
   const shownSlots = new Set(
     [
       .../** @type {string[]} */ (targets?.mealSlots ?? ["breakfast", "lunch", "dinner"]),
@@ -256,14 +227,6 @@ export function PlannerView({
     dates.some(
       (d) => brigadeDays.has(d) || ruleCovers(brigade.active, d),
     );
-  // P3, no invented person. These two lines used to read `?? 3400` and
-  // `?? 210`, which are DAVID'S targets from an earlier phase: any profile
-  // whose targets file could not be read was silently measured against his
-  // numbers, and every meter on this screen reported a stranger's progress
-  // toward a stranger's goal. The fallbacks were dormant on the one device
-  // anybody ever tests on, which is exactly why they survived every audit.
-  // Absent now means absent: the numbers render with no denominator and the
-  // screen says so.
   const kcalTarget = Number(targets?.macros?.calories) || null;
   const proteinTarget = Number(targets?.macros?.protein) || null;
   const noTargets = kcalTarget == null || proteinTarget == null;
@@ -308,18 +271,12 @@ export function PlannerView({
               !(/** @type {any} */ (e).eatenAt),
           ),
   });
-  // ATE EVERYTHING: the per-meal stamps exactly as before, plus the day
-  // itself in plan.ateDays (2026-11-09), one write path through updatePlan
   const ateEverything = (/** @type {string} */ date) => {
     const { meals, swipes } = openOf(date);
     for (const e of meals) onCooked?.(e);
     for (const e of swipes) onSwipeEaten?.(date, String(e.slot));
     onAteDay?.(date, true);
   };
-  // ATE IT IS A SWITCH (P11, P1; David, 2026-11-12: "i clicked eat it for a
-  // meal that i didnt eat and i cannot unclick it"). The button used to
-  // vanish once pressed, leaving a tick nothing could take back. Now the
-  // same button carries the tick and undoes it, today and on any earlier day.
   const ateBtn = (
     /** @type {Record<string, any>} */ entry,
     /** @type {string} */ name,
@@ -344,7 +301,6 @@ export function PlannerView({
         >
           ATE IT
         </button>`;
-  // "Did you eat everything planned yesterday?" (2026-11-09, P11 + P1)
   const ateAsk = onAteDay
     ? ateBannerDay(
         plan,
@@ -359,9 +315,6 @@ export function PlannerView({
       )
     : null;
 
-  // MID-WEEK, THE WEEK COMES FIRST (2026-10-17 audit, M78; tenet 5): once
-  // the week on screen is today's week and already planned, the days lead
-  // and SET MY WEEK moves below them. Before that, SET leads.
   const weekPlanned = plan.entries.some(
     (e) => e.recipeId || /** @type {any} */ (e).viewRecipeId || e.table,
   );
@@ -392,10 +345,6 @@ export function PlannerView({
           </small>
         </button>
         ${
-          // BEFORE BUYING ONLY (Tribunal Realist, 2026-10-18): a cart pickup
-          // ticks nothing and stocks no pantry, so after GOING TO THE STORE
-          // the re-roll could not tell bought dinners from unbought ones and
-          // would swap food already paid for (tenet 5: decided at the start).
           !isParked("reroll") &&
           !(/** @type {any} */ (plan)?.fallback) &&
           html`<button
@@ -409,10 +358,6 @@ export function PlannerView({
           </button>`
         }
         ${
-          // RECIPE FROM A LINK (David, 2026-10-18: "give you the link to the
-          // recipe online and you generate a recipe that complies with
-          // everything and you add it into the system"): the front door to
-          // Recipe Scan, which was reachable only from the parked cookbook
           html`<a class="secondary linkbtn" href="#/annotate">
             ADD A RECIPE FROM A LINK
             <small>paste a link; it is fitted to you and checked for everyone's allergies</small>
@@ -434,9 +379,6 @@ export function PlannerView({
       </div>
 
       ${
-        // an OCCASION is the loudest thing on this screen while it runs. It is
-        // reached from Settings and otherwise invisible, so the day it matters
-        // it has to come and find you (David: "hidden-ish, not awful to find").
         occasionBanner &&
         html`<div class="occbanner" role="status">
           <b>${occasionBanner.emoji} ${occasionBanner.name}${occasionBanner.when}</b>
@@ -445,10 +387,6 @@ export function PlannerView({
         </div>`
       }
       ${
-        // THE FLUID WEEK (canon P4, 7.2): shopping locks the INGREDIENTS,
-        // never the plan. The old lock banner died with the lock; in its
-        // place, the one governing rule watches every plan edit — bought
-        // perishables must still have a meal before they die.
         coverageGaps.length > 0 &&
         html`<div class="tile lockbanner" role="status">
           <div class="k">⚠ bought food with no meal before it dies</div>
@@ -501,8 +439,6 @@ export function PlannerView({
       }
       ${setOnTop && setBlock}
       ${
-        // a SET that set nothing says why, in view (review, 2026-10-16): the
-        // run's report is folded below, but "nothing was set" needs an action
         brigadeRun &&
         brigade &&
         (/** @type {any} */ (brigadeRun).outOfRange ||
@@ -519,11 +455,6 @@ export function PlannerView({
         </div>`
       }
       ${
-        // THE ANSWER TO SET MY WEEK, above the fold (shrike 2026-10-25, UI 2):
-        // the tap used to change nothing on screen, because the result and the
-        // pot sentence lived inside the folded "how this week was built". A
-        // run that failed already has the banner above; this is the other
-        // case. The first line is the result, the cook-nights line is the pot.
         (() => {
           const run = /** @type {any} */ (brigadeRun);
           if (!run || !brigade) return "";
@@ -543,8 +474,6 @@ export function PlannerView({
         })()
       }
       ${
-        // a pot bigger than one pan is a shopping and cooking fact, so it is
-        // in view, not folded into the run report (Tribunal Realist, loop 2)
         (/** @type {any} */ (brigadeRun)?.notes ?? [])
           .filter((/** @type {string} */ n) => n.includes("more than one pan holds"))
           .map(
@@ -553,8 +482,6 @@ export function PlannerView({
           )
       }
       ${
-        // USE WHAT YOU HAVE (David, 2026-11-07): the week's swaps and what
-        // they save, read from the tables, so it stays in view (swaps.js)
         (() => {
           const b = /** @type {any} */ (brigade);
           const sw = weekSwapLine(b?.tables ?? [], dates, (id) =>
@@ -564,8 +491,6 @@ export function PlannerView({
         })()
       }
       ${
-        // SUNDAY PREP, ROUGHLY (David, 2026-10-18): the week's Sunday cooking
-        // against his own rough limit, said, never enforced (P7)
         (() => {
           const b = /** @type {any} */ (brigade);
           const sunday = dates[0];
@@ -646,8 +571,6 @@ export function PlannerView({
       }
       ${dates.map((date) => {
         const past = isPast(date);
-        // whole numbers on the row (found 2026-11-25: quarter servings put
-        // "3689.25 / 3700" and "272.75 / 190P" on his phone)
         const exact = dayTotals(/** @type {any} */ (plan.entries), byId, date);
         const totals = {
           calories: Math.round(exact.calories),
@@ -659,23 +582,10 @@ export function PlannerView({
         const pPct = proteinTarget
           ? Math.min(100, Math.round((totals.protein / proteinTarget) * 100))
           : 0;
-        // out slots carry an assumed macro credit (dayTotals counts it), so
-        // the meters and warn styling stay honest without special-casing
-        // no target means no verdict: an absent number can never make a day
-        // read as a miss, which would be the invented person wearing a warning
         const kcalOk = kcalTarget ? totals.calories / kcalTarget >= 0.9 : true;
         const pOk = proteinTarget ? totals.protein / proteinTarget >= 0.9 : true;
-        // the dinner whisper is GONE (David 2026-08-19: "why dinner over any
-        // other meal? We don't need it" — his ruling supersedes the
-        // Historian's 2026-07 condition). The collapsed row keeps only the
-        // honest-state badges below.
         const isOpen = openDays[date] ?? date === defaultOpenDate;
         const dayName = parseLocalIso(date).toLocaleDateString([], { weekday: "short" });
-        // honest-state (David, 2026-07-23): a past DATE never implies eaten.
-        // "✓ eaten" only when every cookable meal that day carries a cooked
-        // confirmation from the DONE button; "not logged" only when there WAS
-        // something to confirm (an out/table-only day has nothing to log and
-        // gets no badge either way); otherwise the past day just dims.
         const cookable = plan.entries.filter(
           (e) => e.date === date && e.recipeId && !e.out && !e.table,
         );
@@ -728,15 +638,8 @@ export function PlannerView({
             </summary>
             <div class="daymeals">
               ${
-                // ONE TAP FOR THE DAY (David, 2026-10-17: "ATE IT must be
-                // easier"): every meal of today or an earlier day that is not
-                // yet confirmed, the swipe included, in one press
                 (() => {
                   if (date > todayIso) return "";
-                  // undo only for a day marked from the phone: in-app ATE
-                  // EVERYTHING also stamped every meal (and the pantry), and
-                  // taking the day mark off alone would change nothing on
-                  // screen (code review 11/9); single meals undo on their rows
                   const canUndo =
                     onAteDay && !(cookable.length > 0 && cookable.every((e) => e.cookedAt));
                   if (marked)
@@ -767,22 +670,8 @@ export function PlannerView({
                 ${SLOTS.map(({ key, label, full }) => {
                   const outEntry = outEntryAt(plan.entries, date, key);
                   const stacked = entriesAt(plan.entries, date, key).filter((e) => !e.out);
-                  // David, 2026-10-16: "get rid of the smoothie category
-                  // altogether". A slot shows when it is one of this person's
-                  // meals or a shared meal, or when it already holds food.
                   if (!outEntry && stacked.length === 0 && !shownSlots.has(key)) return null;
-                  // THE AWAY TAP AND THE SWIPE'S ATE IT, ON EVERY DAY UP TO
-                  // TODAY (P10, P11; David, 2026-11-12: "i cant go back to
-                  // tuesday for example and say i ate a meal swipe"). A past
-                  // day used to render with neither, so a swipe eaten on
-                  // Tuesday could not be recorded on Wednesday. Recording
-                  // what happened is a confirmation, valid after the fact
-                  // (doctrine Article 1); a past day is still never re-rolled.
                   const awayBtn =
-                    // 7.11: with a buffet currency the tap cycles
-                    // planned → OUT → SWIPE → empty; the swipe state
-                    // carries buffet estimates (protein piled where its
-                    // marginal cost is zero)
                     html`<button
                       class="outbtn ${outEntry ? "on" : ""}"
                       aria-pressed=${Boolean(outEntry)}
@@ -799,21 +688,11 @@ export function PlannerView({
                     >
                       ${/** @type {any} */ (outEntry)?.currency ? "🎫" : "🍴"}
                     </button>`;
-                  // the swipe is the SECOND tap of that cycle, and the first
-                  // one lands on "ate out", which read as a dead end (David,
-                  // 2026-11-12: "it doesnt allow me to and just says ate out")
                   const swipeHint =
                     outEntry && !(/** @type {any} */ (outEntry).currency) && hasBuffet
                       ? " · tap 🍴 again for a meal swipe"
                       : "";
                   const swipeBtn =
-                    // THE SWIPE'S COOKED BUTTON (P1, P11, David
-                    // 2026-08-29): one tap says the swipe was actually
-                    // spent and its allocated macros actually eaten —
-                    // more valuable than any estimate. SCAN MY PLATE's
-                    // log stamps this on its own; this is the no-photo
-                    // path, valid after the fact like every
-                    // confirmation surface (doctrine Article 1).
                     onSwipeEaten &&
                     /** @type {any} */ (outEntry)?.currency &&
                     date <= todayIso &&
@@ -829,17 +708,6 @@ export function PlannerView({
                       ${/** @type {any} */ (outEntry)?.eatenAt ? "✓ ATE IT" : "ATE IT"}
                     </button>`;
                   if (past) {
-                    // READ-ONLY, BUT NEVER BLANK (David, 2026-09-05: "when a
-                    // day is passed and a meal is passed it just writes wayne
-                    // kitchen and you can no longer see what was cooked"). A
-                    // brigade meal carries its dish as viewRecipeId, not
-                    // recipeId, and this branch used to read only the latter,
-                    // so every past shared meal rendered as the TABLE'S NAME.
-                    // The dish is resolved the same way the live rows do, the
-                    // row stays tappable so the recipe is one tap away on any
-                    // past day (find the one you liked, see what you skipped),
-                    // and only SWITCH is withheld. A swipe reads as a swipe,
-                    // never as "ate out" (David, 2026-10-16 and 2026-11-12).
                     return html`
                       <div class="slotrow" key=${key}>
                         <span class="t" aria-label=${full}>${label}</span>
@@ -906,10 +774,6 @@ export function PlannerView({
                                     </span>
                                   </button>
                                   ${
-                                    // one tap, after the fact: a past day's meal
-                                    // is confirmed cooked right here, never by
-                                    // opening the recipe and finding COOKED IT
-                                    // (two confirmations in ten weeks, 2026-09-21)
                                     (recipe || isFreeTextMeal(entry)) &&
                                     ateBtn(entry, String(name), Boolean(entry.cookedAt || marked))
                                   }
@@ -919,10 +783,6 @@ export function PlannerView({
                           </div>`
                         }
                         ${
-                          // a past meal already marked eaten is never
-                          // replaced by the away tap: take the tick back
-                          // first (review, 2026-11-12). A settled shared
-                          // dinner may be: toggleSlotOut keeps its table id.
                           !(marked && stacked.length > 0) &&
                           !stacked.some((e) => e.cookedAt) &&
                           awayBtn
@@ -931,20 +791,10 @@ export function PlannerView({
                       </div>
                     `;
                   }
-                  // ONE renderer for live and locked weeks. They used to be
-                  // two near-identical blocks that differed only in which
-                  // controls rendered; with dragging gone and tapping always
-                  // opening the recipe, the only real difference left is that
-                  // a bought week cannot be switched or marked out.
                   return html`
                     <div class="slotrow ${outEntry ? "isout" : ""}" key=${key}>
                       <span class="t" aria-label=${full}>${label}</span>
                       ${
-                        // A MEAL SWIPE IS A MEAL (David, 2026-10-16: "a meal
-                        // swipe is a meal swipe, it's not eating out ... it can
-                        // be almost a recipe and have the same UI as a recipe
-                        // would"). It reads like any meal row, and opening it
-                        // opens the tray picker instead of ingredients.
                         /** @type {any} */ (outEntry)?.currency
                           ? html`<a
                               class="fill mealbtn swipecard"
@@ -1034,25 +884,11 @@ export function PlannerView({
                                   </span>
                                 </button>
                                 ${
-                                  // COOKED, one tap on today's row (a future
-                                  // day has nothing to confirm yet; past days
-                                  // render above). Same handler as the serve
-                                  // step, so a table entry confirms the table.
                                   (recipe || isFreeTextMeal(entry)) &&
                                   date <= todayIso &&
                                   ateBtn(entry, String(name), Boolean(entry.cookedAt || marked))
                                 }
                                 ${
-                                  // SWITCH replaces the meal with another
-                                  // eligible recipe for this slot instead of
-                                  // only deleting it (David: "instead of being
-                                  // able to only get rid of I want an automatic
-                                  // replacement"). Tapping again keeps cycling.
-                                  // A table entry is not ours to rewrite: it
-                                  // lives in the house's events.json.
-                                  // the fluid week (7.2): SWITCH works after
-                                  // shopping too — the coverage banner is the
-                                  // guard now, not a lock
                                   !entry.table &&
                                   entry.recipeId &&
                                   html`<button
@@ -1064,8 +900,6 @@ export function PlannerView({
                                         : undefined
                                     }
                                     onClick=${() =>
-                                      // with the meal list wired, SWITCH opens it: he
-                                      // names the meal instead of cycling to it (2026-11-26)
                                       onPickMeal && !entry.cookedAt
                                         ? setPicking(
                                             picking?.date === date && picking?.slot === key
@@ -1083,9 +917,6 @@ export function PlannerView({
                                   html`<p class="hint mealbline" key=${`${entry.id}-p${i}`}>🥘 ${line}</p>`,
                               )}
                               ${
-                                // MEAL B (2026-10-25): Sunday's prep lines on Sunday's
-                                // row, the night's meat on Tue to Thu. Below the meal,
-                                // not inside it: the meal button clamps to two lines
                                 [
                                   ...mealBSundayLines(/** @type {any} */ (entry).batchAlongside, weekdayShort),
                                   ...mealBLines(entry, weekdayShort),
@@ -1095,9 +926,6 @@ export function PlannerView({
                                 )
                               }
                               ${
-                                // WHO CANNOT EAT IT, one chip per seat (shrike
-                                // 2026-10-25): a housemate's new allergy used
-                                // to leave this dinner here with no warning
                                 (seatClashes[String(entry.table ?? "")] ?? []).map(
                                   (c) =>
                                     html`<p class="hint seatclash" role="note" key=${`${entry.id}-x${c.name}`}>
@@ -1199,17 +1027,10 @@ export function PlannerView({
         tables=${brigade?.tables ?? []}
       />
       ${
-        // HOW THE WEEK WAS BUILT, folded away (David, 2026-10-16: "I don't
-        // need to know the details of the engine. It should be implicit.").
-        // Every report the engine writes is still here for whoever debugs a
-        // week; none of it stands between him and the seven days.
         (brigadeRun || buildReport || /** @type {any} */ (plan).manifest || poolReport?.warnings?.length || plan.buffer || lastWeekReview?.hasData) &&
         html`<details class="engineinfo">
           <summary class="hint">ⓘ how this week was built</summary>
       ${
-        // THE BRIGADE'S OWN REPORT on the Plan tab (2026-09-05): GENERATE
-        // runs the kitchen's shared meals first, so what that run did is
-        // said here, in the Table tab's exact words
         brigadeRun &&
         brigade &&
         html`
@@ -1317,12 +1138,6 @@ export function PlannerView({
                 ${buildReport.proteinOverDays
                   .map((s) => {
                     const day = parseLocalIso(s.date).toLocaleDateString([], { weekday: "short" });
-                    // BOUGHT vs EATEN, said out loud (2026-08-23). This line
-                    // printed one number and meant two: a dining swipe's
-                    // grams are eaten but not bought, and the ceiling is a
-                    // MONEY number, so showing the eaten total here read as a
-                    // failure on weeks whose grocery bill had actually gone
-                    // down. Show both whenever they differ.
                     return s.eaten != null && Math.round(s.eaten) !== Math.round(s.protein)
                       ? `${day} ${Math.round(s.protein)} bought of ${Math.round(s.eaten)} eaten`
                       : `${day} ${Math.round(s.protein)}`;
@@ -1336,10 +1151,6 @@ export function PlannerView({
         `
       }
       ${
-        // THE GENERATION MANIFEST (fix list 2.5, council 2026-08-18): what
-        // every subsystem did on this week, persisted on the plan so any
-        // device sees it. A registered subsystem with no line renders as the
-        // failure it is — that is the whole point.
         /** @type {any} */ (plan).manifest &&
         html`
           <details class="tile manifesttile">
@@ -1397,10 +1208,6 @@ export function PlannerView({
         </div>`
       }
       ${
-        // THE WEEK ENDS IN A REVIEW (P11, read side of 7.1): plan against
-        // reality on every axis that has data, each axis honest about being
-        // dark. The write side (fridge photo, free-text, generation reading
-        // the output) is the remaining 7.1 build.
         lastWeekReview?.hasData &&
         html`<div class="tile buildreport" role="note">
           <div class="k">Last week, reviewed</div>

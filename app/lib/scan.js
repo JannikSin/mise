@@ -1,7 +1,3 @@
-// Camera-pantry: merge Worker scan results into pantry.json.
-// Seen in the photo means owned: shelf-stable "staple" reads refresh the
-// item's state to plenty (mirrors ownItemToPantry semantics); everything
-// else lands as a dated row with today's date.
 
 import {
   sectionOf,
@@ -17,36 +13,6 @@ import { canonicalFood, knownFoods } from "./ingredients.js";
 /**
  * SAY WHAT YOU HAVE (David, 2026-09-06: "I can just voice type in what I
  * have... I have soy sauce, I have sesame oil... run through all the things
- * that I have and then we can get the pantry up to date"). One dictated or
- * pasted run-through becomes pantry items, through the SAME apply path as an
- * approved photo scan, so nothing about how a row lands differs by door.
- *
- * A NOTE ONLY ADDS OR UPDATES (Mise 2.0, I-06; post-mortem 10/18, failure
- * 2). His 7:02 pm note saved "there is", "one", "other stuff" and "it's
- * about it" as foods, "pasta there's rice there's flat seed" as one food,
- * and "we need more vanilla extract" as PLENTY, then threw his words away.
- * So, in plain terms:
- *  - items split on commas, semicolons, newlines, sentence ends, " and ",
- *    " also ", " then ", " plus ", and at "there's", "there is", "we have",
- *    "I have", "I've got": a dictated list carries those, not commas
- *  - every piece must name a REAL FOOD (the bank's foods, the pantry's own
- *    foods, or the everyday foods below). Filler is dropped wherever it
- *    sits ("um", "other stuff", "that's it in the fridge"); words that are
- *    not filler and not a known food go to `unsure`, never to the pantry,
- *    so a mishearing is never saved as PLENTY
- *  - "low on X", "running low on X", "need more X", "we need X", "X is
- *    almost gone" mark X LOW, never plenty
- *  - "out of X", "no more X", "used up the X", "X is gone" never change
- *    anything here: they become `outs`, a suggestion he confirms with a tap
- *    (markPantryOut). A note never removes or zeroes a row by itself
- *  - a leading amount is kept as the row's qty ("2 lbs chicken thighs",
- *    "3 cans black beans", "a dozen eggs", "half a bag of rice")
- *  - "frozen X" goes to the freezer; a perishable by the expiry table's own
- *    keywords goes to the fridge, dated today; everything else is a
- *    shelf-stable state (plenty, or low when said)
- *  - `said` is his words exactly as they came in, kept with the saved note
- * The result is a PREVIEW the person edits before it lands; the reader
- * never writes.
  * @param {string} text
  * @param {Iterable<string>} [known] food names the app already knows (the
  *   pantry's rows first, then the bank's ingredients). A piece that matches
@@ -57,12 +23,6 @@ import { canonicalFood, knownFoods } from "./ingredients.js";
 export function readPantryNote(text, known = []) {
   const said = String(text ?? "").trim();
   const vocab = noteVocab(known);
-  // RUN-ON PHRASES SPLIT AT THE NEXT QUANTITY (David's dictation, 2026-09-06:
-  // "milk a huge thing of soy sauce about a container of basil pesto" landed
-  // as ONE pantry row holding two gallons). A spoken list rarely carries the
-  // commas; what it carries is a new amount in front of each new food, so a
-  // number or article followed by a pack word ("a container of", "two bricks
-  // of", "a huge thing of", "about a tub of") starts a new item.
   const QTY_START =
     /(?<!\bhalf )(?<!\bof )\b(?=(?:about\s+|roughly\s+|like\s+)?(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|a couple of|a few|some|\d+(?:[./]\d+)?)\s+(?:(?:huge|big|large|giant|small|little|whole|new|full|half)\s+)?(?:things?|tubs?|cartons?|bricks?|blocks?|containers?|jars?|bottles?|bags?|box(?:es)?|cans?|packs?|packages?|jugs?|gallons?|quarts?|pints?|dozen|pounds?|lbs?|bunch(?:es)?|heads?|loa(?:f|ves)|sticks?|cups?|liters?|litres?)\b)/i;
   const raw = said
@@ -119,8 +79,6 @@ export function readPantryNote(text, known = []) {
     // are only ever doubts
     /** @type {boolean} */
     let hedged = hedgeCarry;
-    // said as a have ("and have eggs", "got milk"), read BEFORE the verb is
-    // peeled below, so a carried "out of" never takes it (Tribunal, loop 3)
     const saidHave = /^(?:(?:i|we)(?:'ve)?\s+)?(?:still\s+|just\s+|also\s+)?(?:have|got(?!\s+rid\b)|picked up|bought|brought home|grabbed)\b/i.test(piece);
     // filler at the front, peeled until none is left: the way people
     // actually talk into a phone ("um so I have soy sauce")
@@ -203,9 +161,6 @@ export function readPantryNote(text, known = []) {
     if (qtyM) {
       const amount = /** @type {string} */ (qtyM[1]).trim().toLowerCase();
       piece = /** @type {string} */ (qtyM[2]).trim();
-      // A COUNT OF ZERO IS AN OUT, NEVER A QTY (Tribunal Final Gate, 1.95:
-      // "I have 0 eggs" landed qty 0 and zeroed his eggs row). Like every
-      // other out it is a suggestion he confirms with MARK OUT (I-06).
       zero = /^0+(?:\s|$)/.test(amount);
       // a bare article is not a quantity ("a spinach" is just spinach)
       if (!zero && !/^(?:a|an|one)$/.test(amount)) {
@@ -269,12 +224,6 @@ export function readPantryNote(text, known = []) {
         return;
       }
     const frozen = /\bfrozen\b/i.test(name);
-    // A COUNT IS INVENTORY (David, 2026-09-06: "it should know how many
-    // lemons"). Anything said with an amount becomes a counted, dated row
-    // even when the food is shelf-stable, because a staple row has no
-    // quantity at all and "5 lemons" would have landed as a bare PLENTY.
-    // Cans and jars go to the pantry shelf whatever the food inside sounds
-    // like: "6 cans of coconut milk" is not fridge food.
       const canned = /\b(?:cans?|jars?|tins?)\b/i.test(q) || /\bcanned\b/i.test(name);
     const perishable = !canned && looksPerishable(name);
       const fresh = frozen || perishable || Boolean(q);
@@ -320,10 +269,6 @@ function cleanFood(/** @type {string} */ s) {
     .trim();
 }
 
-// WORDS THAT ARE NEVER A FOOD on their own, wherever they sit in a piece
-// (10/18: "there is", "one", "other stuff", "it's about it", "that's it in
-// the fridge in the freezer" all became pantry rows). Compared with the
-// apostrophes taken out, so "that's" is "thats".
 const FILLER = new Set(
   (
     "um umm uh uhh er erm hmm so okay ok yeah yep yes no well oh like basically anyway " +
@@ -336,11 +281,6 @@ const FILLER = new Set(
     "my our me us left bit little few couple bunch enough plenty much many good fine " +
     "pretty okay right now today also again both each every same different new old " +
     "need want see look looks looking guess pretty " +
-    // how he actually narrates a bulk shop (David, 11/6, the Costco pantry:
-    // "i have huge bags of walnuts and almonds ... and all of that sorts of
-    // things ... we bought all of this in costco a while ago... that is
-    // suposed to be used and offset the cost"): ten of these became NOT SURE
-    // rows beside the eight real foods (2026-11-07)
     "huge big large giant bags bag sorts kinds while ago since week weeks month months year " +
     "costco sams walmart target aldi kroger payless jewel marianos trader joes store stores " +
     "bought buy buying supposed suposed supose use used using offset cost costs save saving " +
@@ -359,9 +299,6 @@ const DESCRIBES = new Set(
   ).split(" "),
 );
 
-// EVERYDAY FOODS a kitchen holds that the bank's own table may not name yet
-// (figs, dates and protein powder were in David's 10/18 note). The view adds
-// the pantry's foods and every bank ingredient on top of these.
 const COMMON_FOODS = (
   "rice, white rice, jasmine rice, basmati rice, pasta, spaghetti, penne, macaroni, " +
   "noodles, ramen, rice noodles, lasagna noodles, quinoa, couscous, oats, oatmeal, flour, " +
@@ -403,8 +340,6 @@ const COMMON_FOODS = (
 /**
  * Every food name the note reader accepts, keyed both ways the pantry
  * matches (canonical and plenty key, so "figs" is "fig"). A key maps to the
- * name to save under when it came from the pantry or the bank, or to "" for
- * the built-in lists (then his own word is kept).
  * @param {Iterable<string>} known
  * @returns {Map<string, string>}
  */
@@ -427,8 +362,6 @@ function noteVocab(known) {
 /**
  * Split a piece into the foods it names. The longest known run of words
  * wins; up to two unknown words right before a food are its describing words
- * ("sharp cheddar cheese", "boy Scout popcorn"); filler is skipped; any other
- * unknown run is leftover, which the reader shows as "not sure".
  * @param {string} piece
  * @param {Map<string, string>} vocab
  * @returns {{ foods: { name: string }[], leftover: string[] }}
@@ -467,12 +400,6 @@ function segmentFoods(piece, vocab) {
     if (hit) {
       if (pending.length > 2) flush();
       if (pending.length && !pending.every((w) => DESCRIBES.has(bare(w)))) {
-        // UNKNOWN WORDS GLUED ONTO A KNOWN FOOD DO NOT RIDE ALONG WHEN THEY
-        // SOUND LIKE A FOOD (Tribunal Final Gate, 1.95: "flat seed rice" was
-        // one row, "pnut butter" a staple). The whole run close to a known
-        // food ("pnut butter" is "peanut butter") is one misheard food and
-        // saves nothing; words close to a known food on their own ("flat
-        // seed") are doubted and the food that follows is kept by itself.
         const lead = pending.join(" ");
         const food = words.slice(i, i + hit).join(" ");
         if (closestFood(`${lead} ${food}`, vocab)) {
@@ -507,7 +434,6 @@ function segmentFoods(piece, vocab) {
 /**
  * The known food a misheard phrase most likely was ("flat seed" is one
  * letter from "flaxseed"), or undefined. Only close calls: two edits at most,
- * on phrases of five letters or more, so a guess is a help and never a leap.
  * @param {string} phrase
  * @param {Map<string, string>} vocab
  * @returns {string | undefined}
@@ -563,7 +489,6 @@ export function outMatches(pantry, food) {
 /**
  * MARK OUT, the one tap that confirms an "out of X" from a note (I-06): a
  * shelf-stable row of that food goes to OUT (no state, buys on need), and a
- * counted row of it comes off the shelf. Only ever called from his tap.
  * @param {Record<string, any>} pantry
  * @param {string} food
  * @returns {Record<string, any>} new pantry (input untouched)
@@ -591,9 +516,6 @@ export const PANTRY_NOTES_KEPT = 30;
 /**
  * HIS WORDS ARE KEPT (I-06, post-mortem 10/18: "your original words weren't
  * kept anywhere"). One note per ADD: what he said, word for word, beside
- * what was saved from it, what the reader was not sure of, and the outs he
- * was offered. Household sibling file to pantry.json, like waste.json:
- * households/<h>/pantry-notes.json, shape { notes: [...] }, newest last.
  * @param {Record<string, any> | null | undefined} existing the file as read
  * @param {{ said: string, saved: Record<string, any>[], unsure: string[], outs: { name: string, marked: boolean }[], by?: string }} note
  * @param {Date} now
@@ -647,19 +569,7 @@ export function applyScanItems(pantry, items, todayIso, location) {
         next.push({ id, food: name, section: sectionOf(name), state, ...since });
       }
     } else {
-      // slug-dedupe so weekly re-scans ("Half-Cabbage" vs "half cabbage")
-      // don't pile up duplicates. A duplicate is REFRESHED, not skipped
-      // (Tribunal 2026-08-01): the camera is looking at the shelf right now,
-      // so its reading beats a stale row — including one another device's
-      // concurrent edit resurrected through the merge mid-wizard. SHELF-
-      // AWARE (Tribunal B3): a fridge scan refreshes only a fridge row —
-      // rewriting the freezer's pack of the same food would teleport it
-      // between shelves and reset its age. Same food on another shelf gets
-      // its own new row.
       const key = slug(name);
-      // A NUMBER REPLACES A WORD (David, 2026-09-07): a counted row of a food
-      // retires its bare PLENTY assertion, or the list would keep skipping
-      // the food on the strength of the word while the count said otherwise.
       if (item.qty) {
         const canon = canonicalFood(name);
         for (let i = next.length - 1; i >= 0; i--) {
@@ -700,12 +610,6 @@ export function applyScanItems(pantry, items, todayIso, location) {
 /**
  * WALK THE FRIDGE (David, 2026-10-18: "can I record a video, roll it past all
  * the shelves inside the fridge, and narrate everything? Can you process that
- * and update things?"). P6, the pantry is spent before it is replaced.
- *
- * Where in a clip to take its frames: `count` evenly spaced, each in the
- * middle of its slice, so neither the first frame (the phone still finding
- * focus) nor the last (the thumb reaching for stop) is used. A clip with no
- * readable length gives none, and the view says so instead of guessing.
  * @param {number} duration seconds
  * @param {number} [count]
  * @returns {number[]} seconds into the clip
@@ -734,10 +638,6 @@ function leadingAmount(/** @type {string} */ qty) {
 /**
  * One read-back from a walk: every frame's items, merged by food, then the
  * narration on top. The same food seen in several frames is one row keeping
- * the LARGER amount (a shelf filmed twice is the same carton, not two). What
- * he SAYS wins over what a frame guessed whenever both name an amount, and a
- * food only said is added. The result is the dictation preview shape, so it
- * lands through the same READ IT BACK, drop, ADD path as SAY WHAT YOU HAVE.
  * @param {{ name: string, kind: string, qty: string }[][]} frames items per scanned frame
  * @param {string} narration what he said while filming (may be empty)
  * @param {Iterable<string>} [known] food names the app knows (readPantryNote)
@@ -779,15 +679,6 @@ export function mergeFridgeWalk(frames, narration, known) {
   }
   return [...byFood.values()];
 }
-
-// ---------------------------------------------------------------------------
-// THE WALK'S OWN NARRATION (P6, David 2026-10-18: "show everything and also
-// narrate everything"). He talks while he films, so the words are already in
-// the video; v1.7 made him type them again. These three pure steps turn the
-// decoded audio into a small WAV the Worker can transcribe: one channel,
-// 16 kHz (what Whisper listens at), 16-bit samples. 90 seconds of that is
-// about 2.9 MB, so the clip itself never leaves the phone.
-// ---------------------------------------------------------------------------
 
 /** The longest narration sent: past this the walk is trimmed, and says so. */
 export const NARRATION_MAX_SECONDS = 90;

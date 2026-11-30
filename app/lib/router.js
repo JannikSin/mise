@@ -11,17 +11,10 @@ export function parseRoute(hash) {
   const parts = path.split("/").filter(Boolean);
   const [head, id] = parts;
   switch (head) {
-    // #/ and #/today are permanent ALIASES for the merged Plan tab, not
-    // redirects. Plan absorbed Cook and Home retired, but the Worker pushes
-    // ntfy notifications deep-linking to #/today (worker/src/lib.js), and the
-    // family have bookmarks. Aliasing means the URL keeps working forever
-    // with zero Worker changes.
     case undefined:
     case "today":
     case "home":
       return { view: "plan" };
-    // "guest" is the guest onboarding form (guesthouse spec §8): David hands
-    // his phone over, the guest fills their own profile, nobody signs in
     case "cookbook":
     case "annotate":
     case "system":
@@ -35,13 +28,6 @@ export function parseRoute(hash) {
     case "tables":
     case "guest":
       return { view: head };
-    // the hall screen is opened FROM a swipe slot, which already knows the
-    // date and the meal; carrying them in the hash means it never asks twice
-    // JOIN BY LINK (guesthouse spec §8): #/join?code=… is the invitee's
-    // questionnaire, #/status?code=… their read-only upcoming meals. Both
-    // work with no token on the device, which is the whole point.
-    // #/me (v1.6): a returning guest's own meals, or Welcome to log in.
-    // (#/guest above is the HOST's add-a-guest questionnaire.)
     case "me":
       return { view: "me" };
     case "join":
@@ -75,9 +61,6 @@ export function parseRoute(hash) {
         return { view: "plan" }; // malformed percent-sequence in the hash
       }
       /** @type {{ view: string, id: string, from?: string, servings?: number, entry?: string, table?: string, date?: string }} */
-      // Cook Mode is GONE (David 2026-08-17 "get rid of that entirely",
-      // executed 2026-08-19 with the serve step rehomed to the recipe page):
-      // old /cook URLs land on the recipe, params intact
       const route = { view: "recipe", id: decoded };
       const params = new URLSearchParams(query);
       const from = params.get("from");
@@ -92,10 +75,6 @@ export function parseRoute(hash) {
       // serve tile carries who-gets-what and COOKED confirms the TABLE
       const table = params.get("table");
       if (table) route.table = table;
-      // ?date=YYYY-MM-DD names the day this meal is planned for, so a rotating
-      // recipe (the yogurt bowl) shows THAT day's toppings, not the device's
-      // today. Table meals carry no plan entry, so before this a Tuesday bowl
-      // opened on Monday night showed Monday's bowl.
       const d = params.get("date");
       if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) route.date = d;
       return route;

@@ -2,14 +2,9 @@
 // The Worker returns raw item/protocol data; the APP owns section
 // classification (sectionOf) and pantry merging, keeping this thin.
 
-// EXACT STRINGS ONLY, never a suffix or pattern test: *.pages.dev is a public
-// suffix anyone can register under, and this gate is what stands between the
-// Anthropic key's spend and the internet (Red Team, 2026-09-07). The third
-// literal is the release train's sandbox origin (docs/RELEASE_TRAIN.md).
 /**
  * The longest allergy / never-serve list any route keeps whole: nine allergen
  * chips fully expanded are about 150 terms, with room for typed extras. A list
- * past it is refused, never trimmed (Tribunal, 2026-10-18).
  */
 export const SAFETY_LIST_MAX = 400;
 
@@ -134,13 +129,6 @@ const RECEIPT_SYSTEM =
 /**
  * The multi-photo rule (David, 2026-08-10). A long receipt does not fit in one
  * frame, so the app now sends several overlapping photos of the SAME receipt.
- * They go in ONE request rather than one request each, because the overlap
- * problem then solves itself: the model sees the whole strip at once and can
- * tell that the last lines of photo 2 are the first lines of photo 3. Scanning
- * them separately and de-duplicating afterwards cannot work — a receipt
- * legitimately prints the same item at the same price twice (two bunches of
- * bananas rung up separately), so any "drop the repeat" rule silently loses a
- * real line. The human review screen stays the backstop either way.
  */
 const RECEIPT_MULTI_NOTE =
   "These are %N% photos of ONE single receipt, in order from the top of the " +
@@ -154,11 +142,6 @@ const RECEIPT_MULTI_NOTE =
 
 /**
  * Anthropic Messages request body for a grocery-receipt scan.
- *
- * Accepts EITHER a single `image`/`mediaType` (the original shape, still used
- * by older app builds) or an `images` array of overlapping photos of one long
- * receipt. Several photos always travel in one request — see RECEIPT_MULTI_NOTE
- * for why splitting them cannot dedupe correctly.
  * @param {{
  *   image?: string,
  *   mediaType?: string,
@@ -210,7 +193,6 @@ export function buildReceiptRequest({ image, mediaType, images, model }) {
 /**
  * Equipment ids the app knows. Duplicated from app/lib/equipment.js because
  * the Worker cannot import from app/, and kept in sync by
- * tests/worker-onboard.test.js, which fails if the two lists ever drift.
  */
 const EQUIPMENT_IDS = new Set([
   "stovetop",
@@ -276,9 +258,6 @@ const ONBOARD_TOOL = {
       lunchMicrowave: { type: "boolean" },
       skipBreakfast: { type: "boolean" },
       smoothie: { type: "boolean", description: "wants a daily smoothie (needs a blender)" },
-      // ---- added 2026-08-22: the survey had gone stale against three
-      // shipped systems (P6 the household model, P10 dining currencies, and
-      // the cost-split ledger) and asked about none of them.
       equipment: {
         type: "array",
         items: {
@@ -367,7 +346,6 @@ const ONBOARD_SYSTEM =
 /**
  * Anthropic Messages request for one onboarding chat turn. `messages` is the
  * running user/assistant history; `survey` is the partial gate answers as
- * context so the model never re-asks them.
  * @param {{ messages: {role: string, content: string}[], survey: Record<string, any>, model: string }} args
  */
 export function buildOnboardRequest({ messages, survey, model }) {
@@ -449,9 +427,6 @@ export function sanitizePeople(input) {
       calories: num(p.calories),
       protein: num(p.protein),
       diet: str(p.diet, 20),
-      // the whole list, never the first 20 (Tribunal Red Team BLOCK,
-      // 2026-10-18: dairy alone expands to 33 terms, so a guest's fish terms
-      // fell off and an anchovy plate note passed this screen)
       avoid: (Array.isArray(p.avoid) ? p.avoid : [])
         .filter((/** @type {any} */ s) => typeof s === "string" && s.trim())
         .map((/** @type {string} */ s) => s.trim().slice(0, 60))
@@ -553,14 +528,6 @@ export function buildMenuRequest({ image, mediaType, diners, model }) {
   };
 }
 
-// ---- /hallplate: a PHOTO of the tray at the dining court → matched menu
-// items + portions + macros (P1, P10, David 2026-08-29 plenum: "I can take a
-// picture of my plate and since you should know what is there you should be
-// able to match the stuff very well and then calc the macros"). The model
-// only IDENTIFIES and counts portions; every macro for a matched item is
-// computed deterministically from Purdue's own published numbers, because
-// the model is never trusted with arithmetic (the 274 g lesson). ----------
-
 const HALL_PLATE_TOOL = {
   name: "record_hall_plate",
   description:
@@ -649,9 +616,6 @@ export function buildHallPlateRequest({ image, mediaType, items, model }) {
 /**
  * Validate the tray match. Matched ids must exist; portions clamp to
  * [0.25, 6] in quarter steps; MACROS ARE COMPUTED HERE from the published
- * per-serving numbers, never taken from the model. Extras are capped and
- * clamped. Returns the same shape composeTray hands the hall screen, so the
- * scanned tray rides the existing PUT-ON-PLAN path unchanged.
  * @param {Record<string, any> | null} input
  * @param {Map<string, { id: string, name: string, calories: number, protein: number, servingSize?: string }>} itemsById
  * @returns {{ picks: { name: string, servings: number, calories: number, protein: number, servingSize: string }[], extras: { name: string, calories: number, protein: number }[], calories: number, protein: number, notes: string[] }}
@@ -874,11 +838,6 @@ export function validateTailor(input, allowedIds) {
   return { seats, cook: strList(input?.cook, 4) };
 }
 
-// ---- deterministic avoid screen (council 2026-07-23) ---------------------
-// Allergens and never-serve lists are enforced by CODE after the model has
-// answered, as a refusal, never as an AI judgment the model can talk its
-// way around.
-
 /**
  * Which of a person's avoid terms appear in the text (case-insensitive
  * substring; a broad match is the safe direction for a denylist).
@@ -914,9 +873,6 @@ export function screenTailorAvoid(tailor, seats) {
 /**
  * Refuse a special meal that hits ANY participant's avoid list — in its
  * ingredients, its name, or its instructions ("garnish with peanuts" is as
- * real as a peanut ingredient row; security review 2026-08-09). Broad
- * substring match stays the safe direction for a denylist.
- * Returns the refusal reasons ("Mom: cilantro"), empty = clean.
  * @param {{ name?: string, ingredients: { food: string }[], instructions?: ({ text: string } | string)[] }} special
  * @param {{ name: string, avoid: string[] }[]} people
  * @returns {string[]}
@@ -1100,7 +1056,6 @@ export function parseDinnerResponse(response, candidateIds, personIds) {
 /**
  * Sanitize a record_dinner tool input. A pick must name a real candidate; a
  * special meal must be complete enough to cook and shop. Invalid = null (the
- * turn is treated as still-talking).
  * @param {Record<string, any>} input
  * @param {string[]} candidateIds
  * @param {string[]} personIds
@@ -1139,9 +1094,6 @@ export function validateDinnerDecision(input, candidateIds, personIds) {
       }))
       .slice(0, 15);
     const nRaw = typeof s.nutrition === "object" && s.nutrition !== null ? s.nutrition : {};
-    // magnitude clamps (security review 2026-08-09): a special's macros land
-    // in a stored bank recipe and feed macro math app-wide — a claimed 1e300
-    // kcal must die here, same rule as validateTailor's portionGrams clamp
     const clampN = (/** @type {number | null} */ v, /** @type {number} */ max) =>
       v === null ? null : Math.min(max, v);
     const nutrition = {
@@ -1202,10 +1154,6 @@ export function validateDinnerDecision(input, candidateIds, personIds) {
   };
 }
 
-// /dinnerweek retired 2026-08-30 (session monolith): the brigade week is
-// composed deterministically on-device (app/lib/compose.js). WEEK_MEAL_SLOTS,
-// the 32k prompt, buildDinnerWeekRequest and validateDinnerWeek left with it.
-
 // Pure schedule logic; the Worker's scheduled() handler feeds it real data
 // and posts the results to ntfy. All times are America/Chicago hours.
 
@@ -1226,7 +1174,6 @@ export const ATE_ACTION_LABEL = "Ate everything";
 /**
  * The ntfy `Actions` header for a notification's buttons (ntfy's short
  * syntax: `http, <label>, <url>, method=POST, clear=true`, actions joined by
- * a semicolon). Empty string when there are none.
  * @param {NotificationAction[] | undefined} actions
  * @returns {string}
  */
@@ -1239,8 +1186,6 @@ export function ntfyActionsHeader(actions) {
 /**
  * The signature on an "Ate everything" link (2026-11-09): hex HMAC-SHA256
  * over `ate:<profile>:<date>`, cut to 32 hex characters (128 bits). The
- * secret is the Worker's own (index.js passes MISE_INVITE_TOKEN joined with
- * NTFY_TOPIC), so no new secret exists; rotating either voids old links.
  * @param {string} secret
  * @param {string} profileId
  * @param {string} dateIso
@@ -1283,9 +1228,6 @@ export async function verifyAteSignature(secret, profileId, dateIso, sig) {
 }
 
 /** meal slots the cook reminders cover, with their local reminder hour */
-// No 3 pm "Afternoon fuel" ping (David, 2026-10-18, his alert budget): the
-// snack is in the backpack from the morning, so the reminders are the day
-// ahead, cook nights, the store run and the evening ATE IT? only.
 const MEAL_HOURS = /** @type {const} */ ([
   ["lunch", 11],
   ["dinner", 17],
@@ -1332,8 +1274,6 @@ export function isIsoDate(s) {
 /**
  * How many of a day's meals are not yet marked eaten: his own and the
  * kitchen's shared meals without cookedAt, plus unconfirmed swipes. The
- * evening ATE IT? and the morning catch-up count the same way. A batch-only
- * reminder is a cooking job, not a meal to mark eaten.
  * @param {Record<string, any>[]} entries
  * @param {string} dateIso
  * @returns {number}
@@ -1342,8 +1282,6 @@ export function openMealCount(entries, dateIso) {
   const meals = entries.filter(
     (e) =>
       e.date === dateIso &&
-      // a meal typed in by hand counts too, as in the app (2026-11-12); an
-      // occasion's note is not a meal
       (e.recipeId || e.table || (e.freeText && !e.occasion)) &&
       !e.out &&
       !e.cookedAt &&
@@ -1358,8 +1296,6 @@ export function openMealCount(entries, dateIso) {
 /**
  * Everything to send for ONE local hour. Honest-state rules (David,
  * 2026-07-23): cook reminders exist only when the week's groceries are
- * CONFIRMED (plan.shoppedAt, set by scanning the receipt) and the meal
- * isn't already marked cooked; a missing plan or an OUT slot sends nothing.
  * @param {{
  *   hour: number,
  *   weekday: string,
@@ -1402,11 +1338,6 @@ export function buildNotifications({
         ? recipeName(e.recipeId)
         : String(e.freeText ?? "");
 
-  // the day ahead. The "Log: ..." nag retired 2026-08-09 with the in-app
-  // check-in (David: personal tracking lives in Crystal now) — mornings with
-  // no meals to name send nothing at all.
-  // The kitchen's shared meals (e.table) stay out of this one: David's rule,
-  // 2026-10-18, is a ping on cook nights and the evening ATE IT? only.
   if (hour === 7) {
     const brk = todayEntries("breakfast").filter((e) => !e.out && !e.table);
     const dinner = todayEntries("dinner").filter((e) => !e.out && !e.table);
@@ -1422,9 +1353,6 @@ export function buildNotifications({
         click: APP_URL,
       });
     }
-    // YESTERDAY NOT LOGGED (2026-11-09): last night's "Ate it?" went
-    // unanswered, so the morning offers the same one button for yesterday.
-    // Its own notification, apart from the day ahead.
     if (
       yesterday &&
       yesterday.open > 0 &&
@@ -1446,10 +1374,6 @@ export function buildNotifications({
   // cook reminders, only for confirmed-shopped weeks and uncooked meals
   for (const [slot, mealHour] of MEAL_HOURS) {
     if (hour !== mealHour) continue;
-    // A shared meal pings only on a COOK NIGHT (David, 2026-10-18: "a ping on
-    // cook nights", three a week): its dinner, never a leftover or batch
-    // reheat, never the shared breakfast or snack, and only when the night is
-    // HIS to cook (`mine` false = the table names someone else; absent = his).
     const due = todayEntries(slot).filter(
       (e) =>
         !e.out &&
@@ -1502,20 +1426,6 @@ export function buildNotifications({
     });
   }
 
-  // evening catch-up: planned meals still unconfirmed. The not-logged-yet
-  // nag retired with the in-app check-in (2026-08-09) — Crystal owns the
-  // personal tracking now.
-  // ATE IT? (David, 2026-10-17: "ATE IT must be easier"; audit M62). One
-  // evening ping for today's meals not yet marked eaten: his own, the
-  // kitchen's shared ones, and the swipe. No longer gated on a receipt scan,
-  // which in 31 weeks happened twice, so the ping never fired.
-  // At 22:00 Chicago, which is 11:00 pm at Purdue (David, 2026-10-18: "about
-  // 11:00 pm").
-  // The day already confirmed eaten in full (plan.ateDays, 2026-11-09) gets
-  // no ping; otherwise the ping carries the "Ate everything" button, which on
-  // a phone is a long press away and marks the day without opening the app
-  // (an iPhone tap opens Safari, not the installed app, so it landed on a
-  // sign-in screen).
   if (hour === EVENING_HOUR && !ateDays.includes(dateIso)) {
     const open = openMealCount(entries, dateIso);
     if (open > 0) {
@@ -1555,8 +1465,6 @@ const RATE_WINDOW_MS = 10 * 60 * 1000;
 /**
  * Fixed-window rate limit: at most RATE_MAX requests per key per 10 minutes.
  * State is a per-isolate Map (defense-in-depth against replay and the app's
- * own retry bugs — the PAT check is the real gate; a distributed attacker
- * without the PAT never reaches this).
  * @param {Map<string, { count: number, windowStart: number }>} state
  * @param {string} key
  * @param {number} now epoch ms
@@ -1600,7 +1508,6 @@ export function validateScanItems(input) {
 /**
  * Extract one onboarding turn from a model response: either assistant TEXT
  * (the next question) or a record_profile tool call (done). Prefers the tool
- * call when present.
  * @param {Record<string, any>} response
  * @returns {{ reply: string, profile: Record<string, any> | null }}
  */
@@ -1619,7 +1526,6 @@ export function parseOnboardResponse(response) {
 /**
  * Sanitize a record_profile tool input into the raw questionnaire the app
  * feeds to targetsFromQuestionnaire. Missing required numbers => null (the
- * turn is treated as not-yet-done). Strings capped, arrays bounded.
  * @param {Record<string, any>} input
  * @returns {Record<string, any> | null}
  */
@@ -1678,11 +1584,6 @@ export function validateOnboardProfile(input) {
     lunchMicrowave: input.lunchMicrowave === true,
     skipBreakfast: input.skipBreakfast === true,
     smoothie: input.smoothie === true,
-    // ---- 2026-08-22 additions ----
-    // equipment is UNDEFINED when unknown and an ARRAY when declared, and the
-    // difference is load-bearing: undefined means "offer everything" while an
-    // empty array means "this kitchen has nothing in it". Collapsing them
-    // would silently empty somebody's week.
     ...(Array.isArray(input.equipment)
       ? { equipment: list(input.equipment).filter((e) => EQUIPMENT_IDS.has(e)) }
       : {}),
@@ -1752,12 +1653,6 @@ export function validateProtocol(input) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// /ask — the general in-app question box (David, 2026-08-03: "I need a chat
-// so I can ask questions on the app where all of the context is"). Freeform
-// text answers grounded in a compact client-composed snapshot of the
-// household's live state. No tools, no writes: it explains, it never edits.
-
 const ASK_SYSTEM =
   "You are Mise's kitchen assistant, answering questions inside a family " +
   "meal-planning app. You get a JSON snapshot of the asker's live state: " +
@@ -1776,7 +1671,6 @@ const ASK_SYSTEM =
 /**
  * Clamp the client-composed context snapshot to a bounded, string-safe
  * shape. The client is trusted-ish (PAT-gated) but a poisoned field must
- * cap at annoying, never at expensive.
  * @param {any} raw
  * @returns {Record<string, any>}
  */
@@ -1818,21 +1712,6 @@ export function buildAskRequest({ messages, context, model }) {
     })),
   };
 }
-
-// ---------------------------------------------------------------------------
-// /annotate: HBP Recipe Scan (P2). A recipe enters by URL or photo, the HBP
-// engine annotates it under Mise's knowledge, the result renders in the app,
-// one tap saves it to the cookbook unpromoted. Safety architecture (P2 plan
-// v2 + gate2 v3 fixes, Crystal Lanes/HBP-P2-Gate2-Verdict): the model never
-// introduces a temperature VALUE (it declares a label, code supplies the
-// number from the floor table); every gate runs on a normalize()d buffer;
-// deterministic scans (refusal tokens, protein terms, temp extraction)
-// backstop every model judgement; validators fail closed.
-//
-// MIRRORS (P1 skill, ~/.claude/skills/half-blood-prince): OBJECTIVE_WEIGHTS
-// and the bucket table mirror references/scoring.md; REFUSAL_TOKEN_RX and the
-// tier floors mirror scripts/check.ps1. tests/annotate-worker.test.js parity-
-// tests these against the skill files when present. Change them together.
 
 /** the five scoring objectives; fit-the-plan is the Mise-only fifth */
 export const OBJECTIVES = ["fit-the-plan", "taste", "same-time", "faster", "simpler"];
@@ -1896,8 +1775,6 @@ export const TEMP_LABELS = [
 /**
  * Values CODE supplies when the engine introduces a temperature (the model
  * declares only the label; A2). Per-unit so no F/C rounding window opens
- * (check.ps1 lesson). Labels absent here (oven/hold/fry/fridge/proof) have
- * no canonical value and may only ever be carried fromSource.
  * @type {Record<string, { C: number, F: number }>}
  */
 export const INTRODUCED_TEMP = {
@@ -1940,8 +1817,6 @@ const TIER2_BOTTOM = { C: 49, F: 120 };
 /**
  * Refusal-class second net (§0.1), ported from check.ps1's $tokenRx,
  * inflection-tolerant on purpose. Fail-open on misses by design: it can only
- * ADD a refusal, never clear one; the affirmative refusal declaration in the
- * tool schema is the first net.
  */
 export const REFUSAL_TOKEN_RX = [
   "water bath",
@@ -1994,8 +1869,6 @@ export function refusalHits(normText) {
 /**
  * THE normalize funnel (gate B). Every source scan and the temperature sweep
  * read this buffer, never raw markup. Tribunal-P1's governing mechanical
- * lesson (the tier-1 floor was once defeated by a <span> splitting digits
- * from the degree sign): normalise first, scan second.
  * @param {string} text
  * @returns {string}
  */
@@ -2040,11 +1913,6 @@ export function normalize(text) {
     .replace(/\bdeg(?:rees?)?\.?\s*(?:°\s*)?(f\b|fahrenheit\b)/gi, "°F")
     .replace(/\b(celsius|centigrade)\b/gi, "°C")
     .replace(/\bfahrenheit\b/gi, "°F");
-  // UNIT-LESS spelled degrees ("140 degrees" with no letter) become a bare
-  // degree sign the scans read in both units. P1's check.ps1 carries the
-  // same rule and the reason: a unit spelling the sweep cannot read is a
-  // hole in the backstop; "pull it at 140 degrees" is an instruction to a
-  // cook whatever letter the author omitted. (Tribunal loop 3, CRITICAL-1)
   t = t.replace(/(\d)\s*deg(?:rees?)?\.?(?!\s*(?:°\s*)?[cf]\b)/gi, "$1 °");
   // comma decimals ("71,5 °C") to dots
   t = t.replace(/(\d),(\d)/g, "$1.$2");
@@ -2054,7 +1922,6 @@ export function normalize(text) {
 /**
  * Deterministic temperature extraction: every numeral adjacent to a heat
  * unit in a normalize()d buffer. This is the independent channel (gate2 A1)
- * a fromSource temperature must be re-found in, and the sweep's reader.
  * @param {string} normText
  * @returns {{ value: number, unit: "C" | "F" }[]}
  */
@@ -2074,9 +1941,6 @@ const BARE_DEG_RX_SRC = "(\\d{1,3}(?:\\.\\d+)?)\\s*°(?!\\s*[cf])";
 export function extractTemps(normText) {
   /** @type {{ value: number, unit: "C" | "F" }[]} */
   const out = [];
-  // case-insensitive, and range-aware: "140-160 °F" and "50 to 54 C" yield
-  // BOTH readings, because the LOW end of a range is the one the sweep and
-  // the floors exist to catch (Tribunal final gate, Red Team B2).
   const rx = new RegExp(TEMP_RX_SRC, "gi");
   let m;
   const t = String(normText);
@@ -2085,13 +1949,6 @@ export function extractTemps(normText) {
     if (m[1] !== undefined) out.push({ value: Number(m[1]), unit });
     out.push({ value: Number(m[2]), unit });
   }
-  // unit-LESS degrees ("pull it at 140 degrees") read as BOTH units: only
-  // the F reading of 140 sits in the band, and the C reading of 63 does, so
-  // a single conservative reading would leave one half of the hole open
-  // (Tribunal loop 3, CRITICAL-1; P1's check.ps1 line 84 is the precedent).
-  // The bare pass runs on the TEMP_RX-STRIPPED text so reader and leftover
-  // check are positionally identical: the low end of "80°-90°C" is already
-  // consumed by the range read and must not re-read as a phantom 80 F.
   const bare = new RegExp(BARE_DEG_RX_SRC, "gi");
   const stripped = t.replace(new RegExp(TEMP_RX_SRC, "gi"), " ");
   while ((m = bare.exec(stripped)) !== null) {
@@ -2117,8 +1974,6 @@ const inBand = (/** @type {{ value: number, unit: string }} */ t) =>
 /**
  * Independent protein-term floor (gate2 A2): scan STEP TEXT for terms that
  * force a tier-1 floor regardless of the model's label: ground beef
- * labelled done-intact still gets the 71 C floor. Duck is deliberately NOT
- * a poultry term here: 54 C duck breast is the design's blessed tier-2 case.
  * @param {string} stepText
  * @returns {{ C: number, F: number } | null} the forced floor, or null
  */
@@ -2432,7 +2287,6 @@ const ANNOTATE_SYSTEM =
 /**
  * Anthropic Messages request for call 2. `priorErrors` + `priorAttempt`
  * make the one retry (H2) an INFORMED retry: attempt 2 sees what it wrote
- * and exactly why it was rejected, so it can correct instead of resampling.
  * @param {{ source: string, objective: string, diners: ReturnType<typeof sanitizePeople>, context: { plan: string[], pantry: string[], macros: string }, refusalForced: boolean, priorErrors?: string[], priorAttempt?: Record<string, any> | null, model: string }} args
  */
 export function buildAnnotateRequest({
@@ -2446,9 +2300,6 @@ export function buildAnnotateRequest({
   model,
 }) {
   const who = diners.map(personLine).join("\n");
-  // the model cannot recompute a score from tables it has never seen
-  // (Tribunal final gate, Realist 1): the resolved weight row and the
-  // penalty table travel in the prompt, and the validator recomputes.
   const w = OBJECTIVE_WEIGHTS[objective] ?? OBJECTIVE_WEIGHTS["fit-the-plan"];
   const scoringNote =
     `Scoring for '${objective}': axis weights are ` +
@@ -2502,9 +2353,6 @@ const underTier1Line = (/** @type {{ value: number, unit: string }} */ t) =>
 /**
  * Validate + sanitize a record_annotation tool input. Deterministic, fail
  * closed: any safety-relevant mismatch is a reject, never a repair (except
- * introduced temperature VALUES, which are always overwritten from the floor
- * table, which is the A2 contract: code supplies the number).
- *
  * @param {Record<string, any> | null} input the tool input
  * @param {{
  *   objective: string,
@@ -2582,14 +2430,7 @@ export function validateAnnotation(input, ctx) {
     /** @type {{ value: number, unit: string }[]} */ pool,
     /** @type {{ value: number, unit: string }} */ t,
   ) => pool.some((p) => p.unit === t.unit && Math.abs(p.value - t.value) < 0.01);
-  // doneness labels get their safety checks at ANY value, in or out of the
-  // band (Tribunal final gate B1: a 10 C done-fish walked past a band-gated
-  // check); process labels (oven/hold/fry/fridge/proof) are not doneness
-  // claims, so a legitimate 60 C hot-hold is not measured against the line
   const DONENESS = new Set(Object.keys(INTRODUCED_TEMP));
-  // the dish's own ingredient list, for the protein override: a paraphrased
-  // step ("finish until just done") hides the protein noun the step-text
-  // scan needs, but the ingredient list still names it (Tribunal F2)
   const foodsText = (Array.isArray(input.ingredients) ? input.ingredients : [])
     .map((/** @type {any} */ it) => (typeof it?.food === "string" ? it.food : ""))
     .join(" ");
@@ -2690,16 +2531,6 @@ export function validateAnnotation(input, ctx) {
         );
         continue;
       }
-      // independent protein-term override (A2): the step's own words beat
-      // the label, and for a tier-2 label the INGREDIENT LIST beats a
-      // paraphrased step (ground beef declared done-intact stays caught even
-      // when the step text never says "ground")
-      // hold is deliberately NOT ingredient-convicted: hot-holding COOKED
-      // food at 57 C+ is correct practice for any protein, and the sub-57
-      // laundering exploit dies on PROCESS_FLOOR above. Residual: a recipe
-      // whose only temperature is a 57-70 C hold on a raw-protein dish
-      // renders that hold without a doneness figure; the sweep cannot know
-      // whether a kill step happened.
       const forced =
         proteinFloorFor(`${str(s.title, 60)} ${text}`) ??
         (TIER2_LABELS.has(label) ? proteinFloorFor(foodsText) : null);
@@ -2789,11 +2620,6 @@ export function validateAnnotation(input, ctx) {
         );
       }
     }
-    // a spelled-out figure ("one hundred forty °F") is invisible to the
-    // digit scan. The exemption is POSITIONAL, derived from exactly the
-    // spans the parser consumed, never a count that a legal range elsewhere
-    // could pay for (Tribunal loop 3, CRITICAL-2; P1's check.ps1 rule:
-    // anything the parser cannot read is an error, not an exemption).
     const leftovers = respText
       .replace(new RegExp(TEMP_RX_SRC, "gi"), " ")
       .replace(new RegExp(BARE_DEG_RX_SRC, "gi"), " ");
@@ -2861,8 +2687,6 @@ export function validateAnnotation(input, ctx) {
     if (!deal.time && !deal.buys) bad("rebuild mode with no deal block");
   }
 
-  // inline amounts (2026-11-24): a step may name ingredient row k as {{k}};
-  // every k must be a real row, or the cook reads a blank where an amount was
   for (const st of steps) {
     for (const m of st.text.matchAll(/\{\{(\d{1,2})\}\}/g)) {
       const k = Number(m[1]);
@@ -2906,7 +2730,6 @@ export function validateAnnotation(input, ctx) {
 /**
  * May this validated result be saved to the cookbook? v1 fences (gate2 E1 +
  * A1): tier-2 and refusal-class and abandon results render but never save;
- * the photo path has no machine-readable ground truth, so it never saves.
  * @param {Record<string, any>} result a validateAnnotation result
  * @param {"url" | "photo"} path
  * @returns {{ ok: boolean, reason: string }}
@@ -2921,10 +2744,6 @@ export function saveEligible(result, path) {
     };
   if (result.mode === "abandon")
     return { ok: false, reason: "a rebuild-by-hand verdict saves nothing" };
-  // a runny or jammy yolk (riskGroups with no tier-2 doneness figure) saves
-  // with the risk line printed on the recipe (David, 2026-11-24: "why does
-  // mise not allow runny yolk. obviously that needs to get fixed"); tier-2
-  // meat and fish doneness figures still render but never save (gate2 E1)
   if (result.tier2Present)
     return {
       ok: false,
@@ -2972,7 +2791,6 @@ export const HBP_RISK_LINE =
 /**
  * D2: the deterministic map from the record_annotation shape to the
  * canonical on-disk recipe shape shopping.js and the generators read.
- * The transcription is embedded HERE, on save only, never per scan (A3).
  * @param {Record<string, any>} result a validateAnnotation result
  * @param {{ id: string, sourceUrl: string, transcription: string, pantryStaples?: string[] }} args
  * @returns {Record<string, any>}
@@ -3010,13 +2828,6 @@ export function annotationToRecipe(result, { id, sourceUrl, transcription, pantr
       ...(i.optional ? { optional: true } : {}),
       ...(stapleSet.has(hbpSlug(i.food)) ? { staple: true } : {}),
     })),
-    // temps and margin notes FOLD INTO the instruction text (Tribunal final
-    // gate F5): every existing consumption path (recipe view, cook mode)
-    // renders instructions only, and a saved scan whose 71 C lives in an
-    // unrendered JSON field has lost the entire point of the feature. The
-    // hbp block below keeps the structured copy for a richer renderer later.
-    // margin notes ride in their own field (2026-11-24: the recipe page
-    // prints them as small lines under the step); temps stay in the text
     instructions: result.steps.map((/** @type {Record<string, any>} */ s) => ({
       step: s.n,
       text: [
@@ -3081,7 +2892,6 @@ export function sanitizeAnnotateContext(raw) {
 /**
  * Pull the recipe out of a fetched HTML page: schema.org JSON-LD Recipe
  * first, else stripped page text capped at ~50 KB. The model transcribes
- * THIS buffer, never the raw page.
  * @param {string} html
  * @returns {string}
  */
@@ -3118,8 +2928,6 @@ export function extractRecipeFromHtml(html) {
         [].concat(ins ?? []).flatMap((/** @type {any} */ step) => {
           if (typeof step === "string") return [step];
           if (step?.["@type"] === "HowToSection") return flat(step.itemListElement);
-          // older plugins carry only `name`; dropping those steps silently
-          // would vanish method text (Tribunal R9)
           if (typeof step?.text === "string") return [step.text];
           if (typeof step?.name === "string") return [step.name];
           return [];
@@ -3159,16 +2967,6 @@ export function parseAskResponse(resp) {
   return { reply: text || "no answer came back, try asking again" };
 }
 
-// ---- invites: join by link (guesthouse spec §8, 2026-09-14) -----------------
-// Three routes. /invite/new is AUTHENTICATED (the host's PAT, like every
-// other route) and mints a single-use code. /invite/claim and /invite/status
-// are two of the four open routes (index.js lists them all, with the
-// Kroger callback and /ate): both are gated by the code alone, so the code is 100 bits of
-// randomness, single use, and dies after seven days; both are rate-limited
-// per client address; and the only writes a claim can make are CREATING one
-// new profile (never touching an existing one) and marking its own invite
-// used. Everything else is refused in code, never left to judgment.
-
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const INVITE_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567"; // base32, lowercase
 export const INVITE_CODE_RE = /^[a-z2-7]{20}$/;
@@ -3176,7 +2974,6 @@ export const INVITE_CODE_RE = /^[a-z2-7]{20}$/;
 /**
  * Which data branch an origin may write. The sandbox app writes the sandbox
  * branch, the live app writes main, anything else may not write at all: this
- * is the release train's item 3 applied to the new routes (docs/RELEASE_TRAIN.md).
  * @param {string | null} origin
  * @returns {"main" | "sandbox" | null}
  */
@@ -3313,7 +3110,6 @@ const SAFETY_LIST_KEYS = new Set(["avoidIngredients", "allergens", "avoidRecipes
 /**
  * A safety list cleaned without losing an entry: strings only, each capped at
  * 80 characters, at most SAFETY_LIST_MAX. null = too long or not a list of
- * strings, and the caller refuses the claim (never a silent trim).
  * @param {unknown} v
  * @returns {string[] | null}
  */
@@ -3335,10 +3131,6 @@ export function sanitizeInviteTargets(input) {
   const out = {};
   for (const [k, v] of Object.entries(input)) {
     if (!TARGET_KEYS.has(k)) continue;
-    // the safety lists are never trimmed (Tribunal Red Team + Engineer,
-    // 2026-10-18): cleanValue keeps 40 items, and nine allergen chips alone
-    // expand to more, so a guest's seafood allergy was silently dropped.
-    // Their own cap, and a list past it refuses the claim instead.
     if (SAFETY_LIST_KEYS.has(k)) {
       const list = cleanSafetyList(v);
       if (list === null) return null;
@@ -3360,9 +3152,6 @@ export function sanitizeInviteTargets(input) {
 /**
  * The dinners a guest says they can make (David, 2026-10-18: "just give me the
  * form and I'll give it to them"). Dates only, YYYY-MM-DD, from yesterday
- * (a phone a timezone behind) to two weeks out, unique, sorted, at most 14.
- * Anything else is dropped, never refused: the dates are a wish the host
- * acts on with one tap, and his tap runs the allergy screen.
  * @param {any} input
  * @param {string} todayIso the Worker's today, YYYY-MM-DD
  * @returns {string[]}
@@ -3429,7 +3218,6 @@ export function inviteState(inv, nowIso) {
 /**
  * The status page's rows: the tables in the next `days` days where this
  * profile is seated and not skipped, newest first is wrong, so date order.
- * Plate lines come from the table's tailor block when it has them.
  * @param {Record<string, any>[]} tables
  * @param {string} profileId
  * @param {(id: string) => string} dishName
@@ -3462,19 +3250,10 @@ export function inviteStatusRows(tables, profileId, dishName, personName, todayI
         dish: dishName(String(t.recipeId ?? "")),
         servings: Number(seat?.servings) || 1,
         plate: Array.isArray(plate) ? plate.map((l) => String(l).slice(0, 160)).slice(0, 4) : [],
-        // never a housemate's name on a guest page (audit 2026-10-18)
         cook: t.cookId ? "your host" : "",
       };
     });
 }
-
-// ---- guest log in: name + 4-digit passkey (Mise v1.6, P8 + P3) ---------------
-// David, 2026-10-18: the guest link opens "Welcome to Mise" with LOG IN or
-// SIGN UP; "not too much security, just a little bit of a boundary". The
-// point is that a guest never sees other people's accounts or who else he has
-// over. A 4-digit passkey is 10,000 guesses, so the real control is the online
-// lockout (5 tries, then 15 minutes), not the hash cost: PBKDF2 runs at 10,000
-// iterations to stay inside a Worker's CPU budget (plan gate, 2026-10-18).
 
 export const GUEST_PBKDF2_ITERATIONS = 10000;
 export const GUEST_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -3486,7 +3265,6 @@ export const GUEST_DUMMY_SALT = "bWlzZS1ndWVzdC1kdW1teQ";
 /**
  * The comparison key for a login name: case and spacing never matter
  * ("Sam K" and "sam  k" are one login). null when the name is not 2 to 30
- * letters, spaces, apostrophes or hyphens.
  * @param {unknown} name
  * @returns {string | null}
  */
@@ -3556,7 +3334,6 @@ export async function verifyGuestPin(pin, salt, hash) {
 /**
  * The session signing key: SHA-256 of a fixed label and the Worker's invite
  * credential, so no new secret is needed (rotating that token signs every
- * guest out, which costs them one log in).
  * @param {string} secret
  */
 async function guestSessionKey(secret) {
@@ -3573,7 +3350,6 @@ async function guestSessionKey(secret) {
 /**
  * A signed session: which profile, which data branch, when it ends, and
  * (`v`, 2026-11-09) which login row issued it: /guest/me refuses a session
- * whose row was since replaced, so a new sign-in link signs the old one out.
  * @param {{ p: string, b: string, v?: string }} who
  * @param {string} secret
  * @param {number} nowMs
@@ -3699,7 +3475,6 @@ export function guestRecipe(r) {
 /**
  * The guest's own profile as they see it (v1.6, David 2026-10-18: a guest
  * sees "their own profile"), built from a whitelist of their targets file,
- * capped, read only. Editing comes later.
  * @param {Record<string, any> | null} t profiles/<id>/profile/targets.json
  * @param {string} name
  * @returns {{ name: string, diet: string, allergens: string[], avoid: string[], dislike: string[], loves: string[], avoids: string[], calories: number | null, protein: number | null } | null}
@@ -3737,7 +3512,6 @@ export const TRANSCRIBE_MAX_BYTES = 4 * 1024 * 1024;
 /**
  * A /transcribe body ({ audio: base64, mediaType: "audio/wav" }) to its WAV
  * bytes, or null when it is not a WAV, or "too-large" past the cap. The
- * RIFF/WAVE header is checked, not just the claimed type.
  * @param {any} body
  * @returns {Uint8Array | null | "too-large"}
  */

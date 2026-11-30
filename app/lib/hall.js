@@ -1,25 +1,3 @@
-// THE NETWORK HALF OF P10.
-//
-// `dininghall.js` is the pure composer and it has been correct and tested
-// since it shipped. It had ZERO importers: nothing in the app fetched a menu,
-// so choosing a dining hall and getting a tray was not something a person
-// could do. That is the synth.js failure again, and this is the half that
-// makes the other half reachable.
-//
-// The fetches live here rather than in the view because the item endpoint is
-// the only place nutrition exists, so composing one tray means one request per
-// candidate item. That needs bounding and caching, neither of which belongs
-// in a render function.
-//
-// THE WORKER IS IN THE PATH, and I argued it should not be an hour before
-// writing this. **Purdue's API sends no Access-Control-Allow-Origin.** It is
-// public and keyless, so curl and node reach it happily and a browser will
-// not. The CSP already allowed api.hfs.purdue.edu and that was never the
-// blocker. The first click on a real device said "Failed to fetch", which is
-// what found it.
-//
-// The proxy also turns ~40 item lookups into one round trip, which matters
-// more on dorm wifi than it does here.
 
 import { itemsForMeal, parseItem } from "./dininghall.js";
 import { hallDay, hallItems } from "./worker.js";
@@ -68,11 +46,6 @@ export function mealsOn(day) {
 
 /**
  * Fetch nutrition for a meal's items.
- *
- * BOUNDED ON PURPOSE. A dinner menu runs to ~45 items and each needs its own
- * request; an unbounded fan-out from a phone on dorm wifi is how this feature
- * would earn a reputation for hanging. Items the hall published no numbers for
- * are dropped by the composer anyway, so they are not fetched.
  * @param {{ id: string, name: string, nutritionReady: boolean }[]} items
  * @param {{ max?: number, onProgress?: (done: number, total: number) => void }} [opts]
  */
@@ -117,7 +90,6 @@ export async function loadMeal(court, dateIso, mealType, opts = {}) {
 /**
  * What a tray at this meal should aim for: the day's remaining need, not the
  * whole day. Falls back to an even split across the profile's meal slots when
- * nothing has been eaten yet.
  * @param {{ calories: number, protein: number }} dayTarget
  * @param {{ calories: number, protein: number }} already what the rest of the day already provides
  * @param {number} slotsLeft

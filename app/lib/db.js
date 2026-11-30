@@ -1,10 +1,3 @@
-// Thin promise wrapper over IndexedDB. One store: "files", keyed by repo path.
-// Record shape: { path, data, base, sha, dirty, queuedAt }
-//   data  = current local view (may include unsynced edits)
-//   base  = last version known to be on GitHub (merge ancestor)
-//   sha   = blob sha for the Contents API write
-//   dirty = write queued, waiting for flush
-//   queuedAt = ms timestamp for flush ordering
 
 const DB_NAME = "mise";
 const DB_VERSION = 1;
@@ -83,7 +76,6 @@ export async function dbDelete(path) {
 /**
  * Delete a cached record ONLY if it has no unsynced local edits, checked
  * atomically in one transaction (a write landing mid-flight must never be
- * deleted out from under the queue).
  * @param {string} path
  * @returns {Promise<void>}
  */
@@ -105,8 +97,6 @@ export async function dbDeleteIfClean(path) {
 /**
  * Atomic read-modify-write in a single transaction — the only safe way to
  * finalize a record that a concurrent write() may have touched mid-flight.
- * The updater sees the CURRENT record and returns what to store, or null to
- * leave the record untouched.
  * @param {string} path
  * @param {(current: FileRecord | undefined) => FileRecord | null} updater
  * @returns {Promise<void>}

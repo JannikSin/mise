@@ -1,18 +1,3 @@
-// THE DAY COMPOSER: the one arithmetic authority for shared-meal planning
-// (Tribunal plan gate 2026-08-30, session monolith). A brigade day is one
-// recipe per slot shared by every seat, with only servings varying per seat.
-// The model that used to size plates measurably could not (six patch layers,
-// 2026-08-29, each failing the same way); this module is the replacement:
-// deterministic, offline, exhaustive over a small space, and honest when the
-// pool cannot deliver.
-//
-// Acceptance is GRADUATED (Red Team loop 1): strict bands first — calories in
-// [remaining, remaining+100], protein in [floor, ceiling] pulled toward aim —
-// then a seat that cannot land degrades to its calorie-FLOOR band with the
-// shortfall named on that seat, and a seat that cannot even reach floor gets
-// a named miss while the day still materializes at best effort. A whole-day
-// refusal does not exist: half a week of slightly-small food beats no week,
-// and the report says exactly which seat is short, where, and why.
 import {
   SERVINGS_MIN,
   BRIGADE_SERVINGS_MAX,
@@ -61,10 +46,6 @@ const PROTEIN_REPEAT_COST = 0.5;
 /**
  * DISH FAMILIES (Mise 1.96, 10/25 rehearsal: Sunday's dump-and-bake feta
  * turkey meatball pasta and Saturday's dump-and-bake feta chicken pasta in one
- * week). Bank tags that name a dish's SHAPE rather than its protein; a cook
- * night sharing one with another cook night inside PROTEIN_WINDOW_DAYS costs
- * the same as a protein repeat. Broad tags (rice-bowl, pasta, one-pot) are
- * left out on purpose: a third of the dinners carry them.
  */
 const FAMILY_TAGS = new Set([
   "dump-and-bake",
@@ -88,18 +69,6 @@ const familiesOf = (/** @type {Record<string, any> | undefined} */ r) =>
 const MEAL_STEPS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 const LIGHT_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const LIGHT_SLOTS = new Set(["smoothie", "snack"]);
-// WHERE THE SMOOTHIE'S CALORIES GO (David, 2026-09-13, after dropping the
-// smoothie slot: "reportion the amount that was going to smoothie to the rest
-// of the things, probably other snack, so like baked goods, muffin thing, or
-// to the dinner... don't know if need to add more to breakfast cause I don't
-// have a ton of time to eat breakfast"). Per-slot grids say exactly that:
-//  - breakfast tops out at 1.25: the live week had the composer doubling his
-//    yogurt bowl (2 cups of yogurt, fourteen toppings) to fill the gap, which
-//    is the one place he said the food cannot go;
-//  - snack reaches 3 (three servings of a bake is a real afternoon plus an
-//    evening plate); dinner reaches 2.5.
-// Portion sanity is still the grids themselves. (An explicit spread cap
-// shipped here briefly and was dead code: the grids already bound it.)
 const BREAKFAST_STEPS = [0.75, 1, 1.25];
 const SNACK_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3];
 const DINNER_STEPS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5];
@@ -112,20 +81,6 @@ const PAIR_ALTS = 5;
 /**
  * A seat's remaining-macro bands for one date: what the composed slots must
  * deliver AFTER the covered credit (swipe, screened fixed slots, the seat's
- * own pinned/out entries) is subtracted. All numbers derive from the seat's
- * own targets at run time — nothing here bakes in anyone's 3700.
- *
- * proteinCeiling is DERIVED when absent (protein × 1.15, the same fallback
- * the old bounds notes used): four of five live profiles carry none, and an
- * unbounded upper band re-creates the 229-270 g overshoot this build exists
- * to end (Red Team near-block). SCHEMAS.md states the derivation. A profile
- * with no protein number at all gets an unconstrained protein band and no
- * aim — the composer only optimizes numbers the person actually tracks.
- *
- * `share` scales the band to the planned slots' fraction of the member's
- * day (SLOT_WEIGHT arithmetic in the caller): a dinner-only brigade budgets
- * a dinner's share, never the whole remainder — otherwise it would try to
- * force-feed a day into one pot. The +100 kcal tolerance stays absolute.
  * @param {Record<string, any> | null | undefined} targets
  * @param {{ calories: number, protein: number }} covered
  * @param {number} [share] planned slots' share of the remaining day, (0, 1]
@@ -176,12 +131,6 @@ const stepsFor = (slot) =>
 /**
  * Solve ONE seat's servings for a fixed recipe tuple. Exhaustive over the
  * quarter-step grid (≤ ~1.8k combos for four slots), so the returned plate
- * is the true optimum, not a heuristic. `fixed` holds slots whose servings a
- * human already set (a carried hand-edit binds — the solve works around it
- * and reports if that leaves the seat out of band, never silently overrules).
- *
- * Status ladder: "band" (strict), "floor" (calories landed between the
- * seat's floor and target — named, not hidden), "miss" (best effort, named).
  * @param {{ slot: string, recipe: Record<string, any> }[]} dishes
  * @param {ReturnType<typeof seatBands>} bands
  * @param {Record<string, number>} sigma natural appetite serving per slot
@@ -238,10 +187,6 @@ export function solveSeatDay(dishes, bands, sigma, fixed = {}) {
       score,
     });
     if (kcal > bands.kcalHi || (p > bands.pHi && kcal < bands.kcalFloorLo)) {
-      // over the +100 calorie cap, or over the protein ceiling while STILL
-      // under the calorie floor: only ever acceptable as the least violation
-      // when NOTHING fits under the caps (a seat so small the tiniest plate
-      // overshoots must still be fed, and named)
       const overScore = Math.max(0, kcal - bands.kcalHi) / 25 + Math.max(0, p - bands.pHi) + score;
       // an over-miss never displaces an under-miss (too little names itself
       // on the day report; too much silently overfeeds)
@@ -251,15 +196,6 @@ export function solveSeatDay(dishes, bands, sigma, fixed = {}) {
       continue;
     }
     if (p > bands.pHi) {
-      // THE CALORIE FLOOR OUTRANKS THE PROTEIN CEILING (the calorie-floor
-      // bug, found 2026-09-25 on the live week: a Sunday-plus-batch day sat
-      // 650 kcal under the floor at 214 g because every lever on the menu
-      // was protein-dense, and the solver preferred the under-floor miss to
-      // crossing 215 g). Core Purpose P1/P5: the floor is health, the
-      // ceiling is money. A combo that reaches the floor with protein over
-      // the ceiling is chosen over any under-floor miss, and NAMED as over
-      // (the day report says protein, not food, is over). Least overshoot
-      // wins; closest to target breaks ties.
       const pOverScore = (p - bands.pHi) / 10 + Math.max(0, bands.kcalLo - kcal) / 50 + score;
       if (!bestPOver || pOverScore < bestPOver.score) {
         bestPOver = { ...pick(), score: pOverScore, overScore: pOverScore, over: true };
@@ -289,9 +225,6 @@ export function solveSeatDay(dishes, bands, sigma, fixed = {}) {
     servings: withFixed,
     kcal: chosen.kcal,
     protein: chosen.protein,
-    // a miss carries its DIRECTION out: "too much" and "too little" demand
-    // opposite reactions, and the old single word rendered a 235-kcal-over
-    // seat as "short" (Final Gate Engineer, 2026-08-30)
     status:
       chosen === bestBand ? "band" : chosen === bestFloor ? "floor" : chosen.over ? "over" : "miss",
   };
@@ -300,14 +233,6 @@ export function solveSeatDay(dishes, bands, sigma, fixed = {}) {
 /**
  * Compose ONE day for every seat at once: one shared recipe per slot, one
  * servings map per seat (Red Team block 1: the tuple walk is joint — a swap
- * that rescues one seat changes everyone's food, so acceptance is
- * all-seats-in-band or the best tuple with each shortfall named).
- *
- * Tuple order is deterministic: the rotation's start tuple, then single-slot
- * swaps (light slots first, alternates in walk order), then bounded two-slot
- * swaps. First tuple where every seat lands strictly wins; otherwise the
- * best tuple by (seats in band, then floor-seats, then total score) wins and
- * degrades gracefully.
  * @param {{
  *   slots: string[],
  *   poolsBySlot: Record<string, Record<string, any>[]>,
@@ -428,19 +353,6 @@ export function composeDay(day) {
     return { picks, seats: seatsOut, considered, inBand, floors, misses, repeats, score, shift: 0 };
   };
 
-  // THE TRANSFORM IN THE PLANNER (2026-11-02, David: "it should not be an
-  // issue to tailor to a certain ratio of protein and calories ... that is
-  // what we built that transformation matrix for"). Whole servings move
-  // calories and protein together along each dish's fixed ratio, so a pool
-  // of protein-dense dishes reached the calorie floor only by blowing past
-  // the protein ceiling (264 g a day on the live 11/2 week). A dish's pot
-  // may instead be cooked on one of RATIO_STEPS: the same recipe with less
-  // of its protein bucket and more of its starch. When the written recipes
-  // do not land every seat, each free slot's dish is tried along that
-  // ladder, and the tuple keeps the plating that lands the most seats, then
-  // the one nearest protein aim, then the smallest change. A LOCKED slot
-  // (pinned, cooked, bought, a leftover night, a snack bake already set)
-  // is food that exists or is promised: its plating never moves here.
   /** @param {Record<string, Record<string, any>>} picks */
   const evaluate = (picks) => {
     const base = evaluateExact(picks);
@@ -458,10 +370,6 @@ export function composeDay(day) {
     }
     const open = Object.keys(ladders);
     if (open.length === 0) return base;
-    // COORDINATE DESCENT, one slot's step at a time (code review: the full
-    // product was 5^4 solves per tuple, 132 s for a day that cannot land).
-    // Each pass tries every step of each slot with the others held, and
-    // keeps the best; it stops when a pass changes nothing.
     let best = base;
     /** @type {Record<string, number>} */
     const at = Object.fromEntries(open.map((s) => [s, 0]));
@@ -498,11 +406,6 @@ export function composeDay(day) {
 
   /** @type {NonNullable<ReturnType<typeof evaluate>>[]} */
   const candidates = [];
-  // the short-circuit bar: every eating seat strictly in band AND nothing
-  // repeated — a repeat that lands is kept as a candidate but the walk keeps
-  // looking for something fresh that also lands (Final Gate Engineer: the
-  // old early-accept let a landing start pick serve the same stew four
-  // nights while fresh dishes would have landed too)
   const tryTuple = (/** @type {Record<string, Record<string, any>>} */ picks) => {
     const r = evaluate(picks);
     if (r) candidates.push(r);
@@ -559,8 +462,6 @@ export function composeDay(day) {
 /**
  * The one candidate order: fewest seats under their calorie floor first (the
  * floor is health, decision 0017; a plating that lands one seat by starving
- * another never wins), then seats in band, floor-seats, FEWEST repeats,
- * protein score, and the smallest change to the written recipes.
  * @param {any} a
  * @param {any} b
  */
@@ -578,7 +479,6 @@ function rankOf(a, b) {
 /**
  * Best candidate by rankOf: no seat under its floor first, then seats in
  * band, then floor-seats, then FEWEST repeats (variety is a tie-break the
- * bands outrank), then protein score.
  * @param {any[]} candidates
  */
 function finish(candidates) {
@@ -591,13 +491,6 @@ function finish(candidates) {
 /**
  * What one member's day already delivers OUTSIDE the brigade's slots, per
  * date, from three honest sources: their own plan's pinned/OUT entries (a
- * pinned meal is a decision — it also blocks that slot's seat, E6), their
- * dining swipes (entries already in the plan count at their stored estimate;
- * remaining allowance is presumed onto swipe-free days exactly as
- * weekRunSwipes budgets it), and their fixed slots — credited ONLY when the
- * recipe passes this member's own screens (Red Team block 2: dailyCovered
- * used to credit the raw bank blind, so a fixed smoothie the intersection
- * screen can never serve still shrank the remaining budget by 702 kcal).
  * @param {Record<string, any> | null} targets
  * @param {import("./plan.js").Plan | null} plan that member's week plan (may be empty)
  * @param {string[]} dates the run's dates
@@ -687,10 +580,6 @@ export function memberCoverage(targets, plan, dates, brigadeSlots, bankById, tod
       continue; // a fixed slot the screens refuse is a miss, never a phantom credit
     for (const d of dates) {
       if (occupied.has(`${d}|${slot}`)) continue;
-      // a slot the day's credit already covers (a presumed swipe on the same
-      // slot) must not ALSO credit its fixed recipe — 1900 kcal for one lunch
-      // was measurable with fixedSlots.lunch + a lunch buffet currency
-      // (Final Gate Engineer, 2026-08-30)
       if (coveredSlotsByDate[d]?.has(slot)) continue;
       const cov = coveredByDate[d];
       if (!cov) continue;
@@ -705,18 +594,6 @@ export function memberCoverage(targets, plan, dates, brigadeSlots, bankById, tod
 /**
  * PLAN A BRIGADE'S WEEK, composed (the one engine; replaces the picking and
  * sizing halves of the old materializeBrigade and the deleted AI week run).
- *
- * Keeps every settled behaviour of the table factory: deterministic ids so
- * offline devices merge instead of double-shopping, run-day-independent
- * start picks (the FNV walk), idempotence without `regenerate`, seat skip /
- * buyer / head / cooked carry-forward, one-house membership, the retention
- * prune, cook rotation by calendar day, and honest `thin` reporting.
- *
- * What is new: per DATE, the day's slots are composed JOINTLY across every
- * seat (composeDay) so each member's day lands inside their own remaining
- * calorie band and protein band, with graduated acceptance and a per-seat
- * per-day report the caller can show. Servings on every seat come from the
- * solve — recipe.nutrition × servings is then the single read-side truth.
  * @param {import("./tables.js").HouseEvents} events
  * @param {import("./tables.js").Brigade} brigade
  * @param {{
@@ -866,22 +743,10 @@ export function planBrigadeWeek(events, brigade, ctx) {
         typeof t.date === "string" &&
         typeof t.slot === "string" &&
         Array.isArray(t.seats) &&
-        // element shape too: a null seat in a poisoned file threw three
-        // lines into the write loop (Red Team loop 2) — same bar validTable
-        // holds at derivation
         t.seats.every(
           (/** @type {any} */ s) => s && typeof s === "object" && typeof s.id === "string",
         ),
     );
-  // THE SHADOW SWEEP (Final Gate Red Team + Realist, 2026-08-30): upcoming
-  // tables the RETIRED AI week run wrote (`fromWeekRun`, or its pre-stamp
-  // "Family <slot>" naming) at the very date+slots this brigade plans are
-  // cleared before composing. Without this, 28 stale tables with random ids
-  // shadowed every composed meal on the live data (derivation prefers
-  // non-brigade tables) while the note claimed every day landed — six of
-  // seven days actually under the calorie floor. A standing brigade OWNS its
-  // span; hand-set tables carry neither marker and survive, still outranking
-  // the brigade at derivation exactly as designed.
   const plannedKeys = new Set(dates.flatMap((d) => brigade.slots.map((s) => `${d}|${s}`)));
   tables = tables.filter(
     (t) =>
@@ -902,11 +767,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
   /** tables this run wrote: the only ones the swap pass may change */
   const freshIds = new Set();
 
-  // pools + walks per slot, once. The RE-ROLL SALT (brigade.salt, bumped by
-  // PICK DIFFERENT MEALS and stored ON the brigade so every device agrees)
-  // reshuffles the walk: deterministic means same inputs, same week — so a
-  // re-roll must CHANGE an input, or the button hands back the identical
-  // seven days it promised to replace (David's question, 2026-08-30).
   const seed = `${brigade.id}${Number(/** @type {any} */ (brigade).salt) > 0 ? `#${Number(/** @type {any} */ (brigade).salt)}` : ""}`;
   /** @type {Record<string, Record<string, any>[]>} */
   const poolsBySlot = {};
@@ -924,9 +784,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
           // I-08; post-mortem 5: "1 is in rotation" hid a week of the same
           // cocoa balls)
           const only = kept.length === 1 ? kept[0] : undefined;
-          // the real reason when it is the backpack rule, not an allergy or
-          // avoid screen (shrike 2026-10-25, M3: egg drop soup passed both
-          // screens and was dropped for not being marked portable)
           const keptIds = new Set(kept.map((r) => String(r.id)));
           const backpack =
             slot === "snack" &&
@@ -951,11 +808,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
         );
       }
     }
-    // EVERY DINNER HAS MEAT (David, 2026-09-25: "each dinner has a meat
-    // protein. that will be a dealbreaker with elliot so cauliflower is not a
-    // meal"): the dinner pool keeps only dishes anchored on chicken, turkey,
-    // beef or pork. Nothing qualifying = say so and keep the pool, never an
-    // empty dinner.
     if (slot === "dinner" && /** @type {any} */ (brigade).dinnerMeat === true) {
       const meaty = pool.filter((r) => MEAT_CLASSES.has(String(recipeProteinClass(r))));
       if (meaty.length > 0) pool = meaty;
@@ -964,12 +816,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
           "dinner: no dish with meat passes every member's screen, so the full pool is used",
         );
     }
-    // LEFTOVER-FIRST DINNERS (David, 2026-10-17: "make them what the engine
-    // chooses for dinners"). A kitchen that does not cook every night eats
-    // each pot two or three times, so its dinners come from the dishes
-    // written for that: tagged "leftover-first" (big pot or the 9x13, hold
-    // 3 to 4 days, reheat well). A slot narrowed by hand (slotRecipes) wins;
-    // fewer than three such dishes passing everyone's screen = the full pool.
     if (
       slot === "dinner" &&
       !(Array.isArray(only) && only.length > 0) &&
@@ -1010,8 +856,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
   // and the nights whose protein class the variety rule remembers
   /** @type {Record<string, Map<string, string>>} */
   const cookedBySlot = {};
-  // the DISH each cook night's pot holds, plating included (2026-11-02): a
-  // leftover night eats that pot, so it eats the same proportions
   /** @type {Record<string, Map<string, Record<string, any>>>} */
   const cookedDishBySlot = {};
   for (const slot of liveSlots) {
@@ -1026,52 +870,14 @@ export function planBrigadeWeek(events, brigade, ctx) {
       if (!(/** @type {any} */ (t).leftoverOf) && dish) cookedDishBySlot[slot]?.set(t.date, dish);
     }
   }
-  // THE DINNER SCHEDULE, decided before any dish is (phase 1). Every no-cook
-  // night in the run is handed to one cook night: the candidates are the
-  // run's cook nights up to MAX_LEFTOVER_DAYS earlier, and the pick is the
-  // MOST RECENT pot. David, 2026-09-13: "have leftovers be on consecutive
-  // days, so if I make Tuesday, the same meal will be leftover on Wednesday."
-  // The 2026-09-05 round-robin (Sunday's pot on Tuesday and Thursday,
-  // Monday's on Wednesday) put a different dinner between a pot and its own
-  // leftovers, which is exactly what he did not want. Newest pot first means
-  // a cook night feeds the nights right after it; how far it stretches is
-  // bounded by the dish's safeDays (phase 2 picks a dish that keeps that
-  // long), and a night no safe pot reaches cooks after all. A night already
-  // stamped leftoverOf an existing SAFE pot keeps it on a mid-week run
-  // (idempotence).
   /** @type {Map<string, string | null>} no-cook date -> cook date (null = nothing to eat from) */
   const leftoverPlan = new Map();
   /** @type {Map<string, string[]>} cook date -> the no-cook dates it feeds */
   const fedBy = new Map();
-  // THE SUNDAY BATCH (David, 2026-09-24: "Tue + Wed: ONE separate meal,
-  // batch-cooked on SUNDAY"). `brigade.batches` names weekdays eaten from a
-  // second pot cooked on `cookDay`. The first such night in the run is the
-  // batch's own table, stamped `preparedOn` its cook date; the later ones are
-  // its leftovers. The pot's safe window runs from the prep day. A prep day
-  // already past counts only if that pot was cooked or bought, the same rule
-  // as any past pot; otherwise the nights are planned like any other.
   /** @type {Map<string, string>} batch head date -> prep date */
   const preparedOnMap = new Map();
   /** @type {Set<string>} */
   const batchNights = new Set();
-  // SUNDAY'S DINNER IS THE BATCH (David, 2026-10-18: "Sunday dinner is always
-  // the batch"; 2.0, I-14). With `sundayBatch` on, Sunday cooks ONE pot: no
-  // second Sunday dish is planned, and the no-cook nights after it eat
-  // Sunday's dinner by the most-recent-pot rule below, so with Sun Fri Sat
-  // cook nights the Sunday pot feeds Mon to Thu and gets the batch rules
-  // (keeps, reheats, never fish). The live rule said `batches: Sun for Mon to
-  // Thu` and Sunday was two dinners (P3a). A second pot ALREADY SET for a
-  // Sunday (kept by SET MY WEEK, cooked, or bought) stays exactly as it is.
-  // planBrigadeWeek reads only `true`; the app applies the default ON
-  // (sundayBatchOn) before it plans, so every rule here plans as written.
-  // SUNDAY COOKS TWO POTS (David, 2026-10-25: "meal A eaten Sun and Mon;
-  // meal B for Tue, Wed, Thu, fully prepped Sunday ... EXCEPT the meat"). With
-  // `sundayTwoPots` on (the app applies the default through sundayTwoPotsOn)
-  // and at least three nights after Sunday that do not cook, Sunday's dinner
-  // is meal A, eaten again Monday by the newest-pot rule, and meal B is a
-  // batch prepped Sunday for the nights after Monday up to Thursday, from the
-  // dishes whose meat cooks fresh each night (cadence.js freshProteinOk).
-  // Saved Sunday batches give way to it, as they do to the one-pot batch.
   const twoPots =
     /** @type {any} */ (brigade).sundayBatch === true &&
     /** @type {any} */ (brigade).sundayTwoPots === true
@@ -1086,11 +892,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       (b) =>
         b && Number.isInteger(Number(b.cookDay)) && Array.isArray(b.feeds) && b.feeds.length > 0,
     );
-    // a rule made after 1.95 with the setting ON saves no `batches`, so on
-    // Sunday night with Sunday unset nothing stood in for the Sunday pot and
-    // Mon to Thu came back uncovered (Tribunal Final Gate 1.95, loop 2). The
-    // planner reads an implicit Sunday batch for the nights after Sunday up
-    // to the next cook night, on this copy only, never written to his rule.
     /** @type {number[]} */
     const afterSunday = [];
     for (let w = 1; w <= 6 && !cookDaySet.has(w); w++) afterSunday.push(w);
@@ -1115,10 +916,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       for (const [prep, fed] of groups) {
         const head = /** @type {string} */ (fed[0]);
         const ex = byId.get(brigadeTableId(brigade.id, head, "dinner"));
-        // a Sunday OUTSIDE the run (SET MY WEEK after the 7:30 pm cutoff
-        // plans from Monday) with no dinner set for it has no pot for Mon to
-        // Thu to eat, so the old batch head stands in: Monday's dish, prepped
-        // Sunday (Tribunal Final Gate 1.95: Mon to Thu came back empty)
         const sundayPotMissing =
           prep < (dates[0] ?? ctx.today) &&
           !byId.has(brigadeTableId(brigade.id, prep, "dinner"));
@@ -1137,9 +934,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
         )
           continue;
         const real =
-          // the CALENDAR day, not the planning day: after the 7:30 pm cutoff
-          // planning starts tomorrow, but a batch prepped tonight is still
-          // real (2026-10-16: a Sunday-night SET made Monday a cook night)
           prep >= (ctx.calendarToday ?? ctx.today) ||
           (ex &&
             /** @type {any} */ (ex).preparedOn === prep &&
@@ -1163,13 +957,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
   }
   if (liveSlots.some((s) => LEFTOVER_SLOTS.has(s)) && cookDaySet) {
     const cookNights = dates.filter(isCookDay);
-    // a cook night's dinner set BEFORE the run is a pot too, when it is
-    // tonight's (the calendar day) or was cooked or bought. PICK DIFFERENT
-    // MEALS on Sunday night plans from Monday and drops each night's old
-    // leftover link, so Sunday's set pot was missing from "newest pot first"
-    // and Mon to Thu came back as four cooked dinners (Tribunal Final Gate
-    // 1.95, loop 2). A past pot never feeds a night past a later cook night:
-    // that pot was sized for the nights before it and is gone (loop 3).
     const runStart = dates[0] ?? ctx.today;
     const pastPots = [...(cookedBySlot.dinner ?? new Map()).keys()].filter((c) => {
       if (c >= runStart || !isCookDay(c)) return false;
@@ -1186,9 +973,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       const ex = byId.get(brigadeTableId(brigade.id, d, "dinner"));
       const exSrcId = /** @type {any} */ (ex)?.leftoverOf;
       const exSrc = typeof exSrcId === "string" ? byId.get(exSrcId) : undefined;
-      // a PAST pot counts only if it was cooked or its food was bought: a
-      // Tuesday nobody shopped for is not Thursday's dinner (found live
-      // 2026-09-24, a week whose shopping never happened)
       const potReal =
         exSrc &&
         // the CALENDAR day, as for the batch above: on Sunday night the
@@ -1290,36 +1074,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
   const composedDays = [];
   /** @type {Map<number, Record<string, any>>} the bake each snack batch of this run uses */
   const snackBakes = new Map();
-  // A SET MEAL IS KEPT ONLY IF ITS FOOD WAS BOUGHT (David, 2026-09-06: "there's
-  // an overlap... I don't even know what we're making Sunday"). The plain SET
-  // used to keep every fully-set day as "already bought", which protected a
-  // Sunday bulgogi nobody had shopped for. `ctx.bought` says whether a table's
-  // fresh ingredients are in the kitchen or ticked on the list; an unbought,
-  // uncooked table is composed again with the rest of the week, from today's
-  // pantry. Absent = the old behaviour, so every existing caller is unchanged.
-  // Since 2.0 the app's SET passes `keepSet` (below), so this rule now decides
-  // only PICK DIFFERENT MEALS and past pots; the plain SET keeps set meals.
-  //
-  // a PINNED table is a dish a person chose for that night by hand (David,
-  // 2026-09-07: "switch the beef kofta with the lentil bolognese"): kept
-  // through every plain SET whatever the pantry says, and never cost-swept.
-  //
-  // SET MY WEEK FILLS ONLY EMPTY MEALS (Mise 2.0, I-01; post-mortem 10/18:
-  // a Saturday-night SET re-picked every unbought dinner the night he shopped).
-  // With `keepSet`, every set table counts as kept on a plain SET: its dish
-  // stays, its portions and cook re-solve, and the plate screen still swaps a
-  // dish someone at the table cannot eat. PICK DIFFERENT MEALS (regenerate)
-  // still re-rolls. Past pots keep the cooked-or-bought rule below.
-  // ...but only while the dish still fits the rule as it stands now: a slot
-  // that names its recipes (EDIT, then SET) replaces a set meal no longer on
-  // that list (Tribunal Realist, 2.0 loop 1: an edited breakfast list never
-  // reached a week already set)
-  // A NAMED LIST THAT GREW (shrike item 15, 10/25): "add another breakfast
-  // to vary it" did nothing, because every set breakfast was still on the
-  // list. A breakfast or snack slot whose named recipes (those that pass
-  // everyone, so a snack the backpack rule drops never counts) include one no
-  // set meal of the run uses is re-planned where it is not bought. Dinners
-  // never take this path.
   const runDates = new Set(dates);
   /** @type {Set<string>} */
   const grownSlots = new Set();
@@ -1337,8 +1091,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       grownSlots.add(slot);
   }
   const fitsRuleNow = (/** @type {import("./tables.js").TableEvent} */ t) => {
-    // a batch pot already cooked (preparedOn today or earlier) is food that
-    // exists, whatever the rule now names (Tribunal Engineer, 2.0 loop 2)
     const prep = /** @type {any} */ (t).preparedOn;
     if (typeof prep === "string" && prep <= (ctx.calendarToday ?? ctx.today)) return true;
     if (grownSlots.has(t.slot)) return false;
@@ -1352,15 +1104,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
     Boolean(ctx.keepSet && !ctx.regenerate && fitsRuleNow(t)) ||
     !ctx.bought ||
     ctx.bought(t);
-  // THE ONE SCREEN AT THE PLATE (Tribunal Red Team, 2026-10-16, rounds 1-2):
-  // every seat, member or guest, is checked against the dish actually being
-  // written, on EVERY path that writes or keeps a table (composed, pinned,
-  // cooked, bought, leftover, the settled-day branch and its leftover
-  // repair). A seat whose profile refuses the dish, or cannot be read, is
-  // skipped with the reason and the dish stays for everyone else. A human
-  // decline is never touched. A seat the screen skipped earlier is served
-  // again the moment it passes (the allergy was removed, the dish changed).
-  // Mutates `rows`; returns whether any seat changed.
   /** @type {Map<string, { id: string, slot: string, meal: Record<string, any> }[]>} */
   const screenedByDate = new Map();
   const plateScreen = (
@@ -1413,26 +1156,12 @@ export function planBrigadeWeek(events, brigade, ctx) {
     if (!ctx.regenerate) {
       replanned += liveSlots.filter((slot) => !boughtFor(existingBySlot[slot])).length;
     }
-    // A BOUGHT DAY KEEPS ITS DISHES, NOT ITS PORTIONS (2026-10-16). This
-    // path used to skip the whole day once its food read as bought, which
-    // froze the old seat sizes and the old rotating cook: after David turned
-    // "take turns" off and moved his cook nights, Thursday kept a plan made
-    // for the old rule and landed 3,100 kcal, Friday 5,145, with Elliot still
-    // named cook. Only a day whose every meal is cooked (or pinned by hand)
-    // is left alone now; a bought day is composed again with each bought
-    // dish pinned below, so only the portions and the cook move.
     const allSettled = liveSlots.every((slot) => {
       const t = /** @type {any} */ (existingBySlot[slot]);
       return Boolean(t?.cookedAt || t?.pinned);
     });
     // (without a `bought` reader the caller predates the rule: unchanged)
     if (allExisting && !ctx.regenerate && allBought && (!ctx.bought || allSettled)) {
-      // idempotent — except for THE ONE THING a leftover night must never be:
-      // a different dish from the pot it eats (found live 2026-09-06: a cost
-      // sweep swapped Monday's curry after Wednesday had been fixed to the
-      // earlier pick, so Wednesday said "leftovers of Monday" and named
-      // another dinner). A drifted leftover table is repaired here to its
-      // pot's dish at the portion rule, so one SET puts the week right.
       for (const slot of liveSlots) {
         const t = existingBySlot[slot];
         const srcId = /** @type {any} */ (t)?.leftoverOf;
@@ -1479,9 +1208,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
           `${date} ${slot}: repaired to ${dish.name ?? src.recipeId}, the pot it eats from (it had drifted to another dish)`,
         );
       }
-      // a settled day is still screened at the plate (Tribunal Red Team,
-      // round 2): pinned or cooked food is kept, but never served to someone
-      // whose profile refuses it. Written only when a seat actually changed.
       for (const slot of liveSlots) {
         const t = byId.get(brigadeTableId(brigade.id, date, slot));
         const dish = t ? ctx.bankById.get(String(t.recipeId)) : undefined;
@@ -1495,21 +1221,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       continue;
     }
 
-    // the stateless START pick per slot: a pure function of (brigade, slot,
-    // date). Honest scope of the H2 guarantee (Final Gate Red Team): the
-    // COMPOSED result also depends on coverage and the in-run recency
-    // window, so two UNSYNCED devices regenerating with different inputs
-    // can land different recipes under the same table id — same class of
-    // divergence any coverage-aware engine has. Synced devices hit the
-    // idempotent path and write nothing; the id-keyed merge keeps the
-    // first writer's week.
-    // NO-COOK NIGHTS eat the pot the schedule handed them (phase 2): the
-    // slot's pool collapses to that one dish (the seats still solve their own
-    // portions of it) and the table is stamped leftoverOf. A night whose pot
-    // never materialized, or is past its safe window, cooks after all and
-    // says so. A COOK night that feeds later nights draws only from dishes
-    // safe until its last leftover night, batch dishes first when there are
-    // enough of them to choose among.
     /** @type {Record<string, { date: string, recipeId: string, recipe: Record<string, any> }>} */
     const leftoverBySlot = {};
     /** @type {Record<string, Record<string, any>>} */
@@ -1521,19 +1232,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
     /** slots whose dish (and its plating) is already fixed for this day */
     const lockedSlots = new Set();
     for (const slot of liveSlots) {
-      // A PINNED DISH IS THE SLOT'S ONLY CANDIDATE (David, 2026-09-07): the
-      // day composes and sizes every plate around it. Without this the keep
-      // rule compared the committee's pick to the pinned dish, found them
-      // different, and overwrote Friday's kofta with a minestrone.
-      // ...and so is a dish already COOKED: a re-roll may never re-plan food
-      // that exists (it held only by coincidence of the seeded walk until the
-      // 2026-09-24 snack batches changed the day around it)
-      // ...and so is a dish whose food is already in the kitchen (the
-      // bought-day rule above): its portions re-solve, the dish stays, BUT
-      // only while it still passes every person at the table (Tribunal Red
-      // Team, 2026-10-16: a roommate linked after the buy, or a guest, could
-      // otherwise get a plate of a dish their allergy screen refuses).
-      // Fails closed: a person whose targets cannot be read blocks the keep.
       const boughtSafe = (/** @type {any} */ t) => {
         const dish = t ? ctx.bankById.get(String(t.recipeId)) : undefined;
         if (!dish) return false;
@@ -1565,8 +1263,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
         /** @type {any} */ (existingBySlot[slot])?.cookedAt ||
         (!ctx.regenerate &&
           existingBySlot[slot] &&
-          // a leftover night is not its own dish: it takes the leftover
-          // branch below so its pot chain survives (review, 2026-10-16)
           !(/** @type {any} */ (existingBySlot[slot])?.leftoverOf) &&
           ctx.bought &&
           boughtFor(existingBySlot[slot]) &&
@@ -1600,10 +1296,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       let pool = /** @type {Record<string, any>[]} */ (walksBySlot[slot]);
       const feeds = LEFTOVER_SLOTS.has(slot) ? (fedBy.get(date) ?? []) : [];
       let prepDay = LEFTOVER_SLOTS.has(slot) ? preparedOnMap.get(date) : undefined;
-      // A BATCH MUST KEEP (shrike H6/item 6, 10/25): counted from its prep
-      // day, a batch pot's dish has to keep to its last night. When nothing
-      // in the pool does, the batch is not offered: this night cooks its own
-      // pot, named in `nights.uncovered`, and its later nights eat that
       if (prepDay) {
         const fromPrep = prepDay;
         const needPrep = Math.max(...[date, ...feeds].map((d) => dayOffset(d) - dayOffset(fromPrep)));
@@ -1622,12 +1314,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
         const need = Math.max(...[date, ...feeds].map((d) => dayOffset(d) - dayOffset(from)));
         const safe = pool.filter((r) => safeDaysOf(r) >= need);
         if (safe.length > 0) pool = safe;
-        // THE DISH HAS TO FIT THE PAN (David, 2026-10-17: "confirm every dish
-        // scales ... if a bake can't hold 8, say so"). A recipe may declare
-        // `maxServings`, what its pot or the 4.3 L Pyrex holds; a cook night
-        // only picks a dish that holds every portion its pot must feed (each
-        // eater's own portion, every night the pot covers). Honest relax: if
-        // nothing fits, the pool stands and the prep block says "two dishes".
         const potNights = [date, ...feeds];
         const potEstimate = (/** @type {Record<string, any>} */ r) =>
           potNights.length *
@@ -1660,14 +1346,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
         }
         const batch = pool.filter(isBatchDish);
         if (batch.length >= 3) pool = batch;
-        // a Sunday BATCH sits in the fridge for days before it is eaten: it
-        // must reheat well (David, 2026-09-24: "not fish, not crispy things,
-        // nothing that turns mushy"), so batch-style dishes only, never fish,
-        // and a dish that keeps a day past the need when there is one.
-        // The same holds for a cook night whose OWN pot feeds three or more
-        // nights (David, 2026-10-18: "Sunday dinner is always the batch"):
-        // with no separate batch, Sunday's dinner pot is the one that sits in
-        // the fridge until Thursday, so it gets the batch rules too (P4, P7).
         if (prepDay || feeds.length >= 3) {
           const keeps = pool.filter(
             (r) =>
@@ -1693,11 +1371,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
         }
         dayPools[slot] = pool;
       }
-      // SNACKS ARE BATCHES (David, 2026-09-24: "a batch of muffins lasts
-      // about 3 to 4 days"). One bake feeds SNACK_BATCH_DAYS days in a row;
-      // the pool collapses to that bake so the day only sizes portions. A new
-      // bake every day bought a jar of syrup, two bags of chips and a bag of
-      // cranberries for three days of snacks.
       if (slot === "snack") {
         const keeps = pool.filter((r) => safeDaysOf(r) >= SNACK_BATCH_DAYS - 1);
         if (keeps.length > 0) pool = keeps;
@@ -1708,11 +1381,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
         let bake = snackBakes.get(batchNo);
         if (!bake) {
           const prev = snackBakes.get(batchNo - 1);
-          // with prices known, the bake that costs least THIS TRIP (whole
-          // packages, minus the pantry), never the previous batch's twice;
-          // without prices, the seeded rotation as before
-          // the bake that adds least to THIS trip: whole packages the kitchen
-          // lacks, nothing for what the pantry or the week's other picks buy
           /** @type {Set<string>} */
           const weekFoods = new Set();
           if (ctx.tripItems) {
@@ -1741,18 +1409,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
                     ((hash(`${seed}|${slot}|${batchNo}|${a.id}`) >>> 0) % 997) -
                     ((hash(`${seed}|${slot}|${batchNo}|${b.id}`) >>> 0) % 997),
                 );
-          // THE BAKE THAT LANDS, CHEAPEST FIRST (the calorie-floor bug,
-          // found live 2026-09-25): cost alone picked the 210-kcal protein
-          // muffin for the whole batch, and three servings of it cannot
-          // carry an afternoon, so Fri, Sat and Sun sat under the floor until
-          // David unticked it by hand. The batch is still ONE bake, still the
-          // cheapest, but "cheapest" is judged among bakes that let every
-          // seat land on the batch's first day; the lock happens below, once
-          // the day's other dishes are known (dinner is picked after snack).
-          // A different bake from last batch is still preferred, but it no
-          // longer outranks the floor: the previous bake goes LAST in line,
-          // so it is chosen again only when nothing else lands (David,
-          // 2026-08-30: "repetition is a feature, not a cost").
           const cands = [
             ...ranked.filter((r) => r.id !== prev?.id),
             ...ranked.filter((r) => r.id === prev?.id),
@@ -1793,19 +1449,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       const cov = coverage.get(m.id);
       const covered = cov?.coveredByDate[date] ?? { calories: 0, protein: 0 };
       const targets = ctx.targetsById.get(m.id) ?? null;
-      // slots this member is not eating from the pot: their own pinned/OUT
-      // entry wins (declining by pinning, amendment 4), and a carried HUMAN
-      // skip stays skipped. A machine-stamped skip (auto: true) is
-      // recomputed fresh every run — carrying it would keep a member off the
-      // pot forever after they unpin (the resurrect-the-decline bug, inverted)
-      // A SLOT THE MEMBER TURNED OFF (`targets.skipSlots`, written by the SYS
-      // "Your meals" card when a meal is switched off): treated like a blocked
-      // slot, SKIPPED with auto, recomputed every run, so switching it back on
-      // seats them again. Explicit opt-out ONLY: the first cut keyed on the
-      // profile's mealSlots list, and David's profile had never listed
-      // "snack" (the brigade added that slot on 08-28), so he was silently
-      // off the bake for one build. A brigade slot nobody opted out of is
-      // eaten by everyone, as before.
       const skipSlots = Array.isArray(targets?.skipSlots) ? targets.skipSlots : [];
       const blockedSlots = new Set(
         liveSlots.filter((slot) => cov?.blocked.has(`${date}|${slot}`) || skipSlots.includes(slot)),
@@ -1817,10 +1460,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
           return old?.status === "skipped" && !(/** @type {any} */ (old).auto);
         }),
       );
-      // the planned slots' SHARE of this member's remaining day (SLOT_WEIGHT
-      // arithmetic): a subset brigade must never force-feed a whole day into
-      // one pot. Slots already covered (a swipe, a fixed slot, their own
-      // pin) are out of both sides — their calories sit in `covered`.
       const weightOf = (/** @type {string} */ s) => slotWeights[s] ?? 1;
       const memberSlots = /** @type {string[]} */ (
         Array.isArray(targets?.mealSlots) && targets.mealSlots.length > 0
@@ -1835,13 +1474,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       const wPlanned = participating.reduce((sum, s) => sum + weightOf(s), 0);
       const wRest = restUncovered.reduce((sum, s) => sum + weightOf(s), 0);
       const share = wPlanned + wRest > 0 ? wPlanned / (wPlanned + wRest) : 1;
-      // a hand-edited portion binds while the dish is unchanged — and ONLY a
-      // portion the human explicitly stamped (`edited: true`, written by
-      // patchSeat). The previous build INFERRED edits by comparing servings
-      // against quantized rawServings, which misread 80% of the composer's
-      // own output as human and froze regenerations (Final Gate, 2026-08-30).
-      // Intent is stamped, never derived. The recipeId travels with the
-      // constraint so a swap drops it (composeDay applies it per-tuple).
       /** @type {Record<string, { servings: number, recipeId: string }>} */
       const fixed = {};
       for (const slot of liveSlots) {
@@ -1944,10 +1576,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
     /** @type {ReturnType<typeof composeDay>} */
     let composed;
     if (pendingBake) {
-      // lock the batch's bake: the cheapest candidate under which every
-      // eating seat lands (band or floor) today; if none lands, the one that
-      // lands the most seats, cheapest on a tie. One compose per candidate,
-      // on the batch's first day only.
       const every = (
         /** @type {ReturnType<typeof composeDay>} */ r,
         /** @type {(s: string) => boolean} */ ok,
@@ -2014,12 +1642,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
     });
   }
 
-  // THE WEEK-LEVEL COST SWEEP (David's yes, 2026-08-30). Runs AFTER the
-  // whole week composes, so it sees the final freshness landscape a per-day
-  // greedy cannot: a swap is accepted only when the day gets strictly
-  // cheaper, no seat's day-status degrades, and the incoming dish is fresh
-  // in its slot's window on BOTH sides. Monotone by construction — the
-  // swept week is never dearer than the blind one it starts from.
   const swept = { swaps: 0, saved: 0 };
   /** @type {{ trip: number, perPerson: number, cap: number } | null} */
   let budgetCheck = null;
@@ -2038,11 +1660,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       }
       return sum;
     };
-    // resolve one exact tuple: composeDay over singleton pools evaluates
-    // just that tuple with the same solve, statuses and hand-edit rules
-    // every slot but the one being swapped keeps its dish AND its plating:
-    // a feeding dinner or a first-day bake re-proportioned here would drift
-    // from the nights composed against it (code review, 2026-11-02)
     const resolve = (
       /** @type {any} */ cd,
       /** @type {Record<string, any>} */ picks,
@@ -2088,12 +1705,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       }
       return n;
     };
-    // The slot's repeat pressure, in the composer's own units (Σ 1/gap over
-    // same-recipe pairs inside the window). The sweep's variety contract is
-    // NOT "never repeat" — a 7-day week over a 6-dish pool must repeat once,
-    // and composeDay itself only prices repeats as a tie-break — it is "no
-    // worse than the blind week": a swap may move a repeat onto a cheaper
-    // dish or push it farther apart, never pack the menu tighter.
     const repeatMetric = (
       /** @type {string} */ slot,
       /** @type {Map<string, string>} */ assignments,
@@ -2112,20 +1723,7 @@ export function planBrigadeWeek(events, brigade, ctx) {
       }
       return metric;
     };
-    // THE TRIP, NOT THE PLATE (David, 2026-09-24: "the planner NEEDS to have
-    // pantry, ingredient overlap and budget, that is like the whole point").
-    // With tripItems, a swap is scored by what it adds to THIS trip: every
-    // food the kitchen lacks costs its whole package, once for the whole
-    // week, so a food another meal already buys costs nothing (overlap) and
-    // one on the shelf costs nothing (pantry). Without it, the eaten-cost
-    // sweep runs exactly as before.
     const itemsOf = (/** @type {string} */ id) => (ctx.tripItems ? ctx.tripItems(id) : []);
-    // THE POT, NOT THE WRITTEN RECIPE (2026-09-25, the $200 week the cap
-    // read as $59): with `priceNeed`, every food is summed over the week at
-    // the size each pot is actually cooked (its own night plus the leftover
-    // nights it feeds) and priced once, in whole packages. Seven mornings of
-    // yogurt are seven mornings of yogurt, not one recipe's worth. Without
-    // `priceNeed` the package-per-food view below runs as before.
     const priceNeed = ctx.priceNeed;
     const potServings = (/** @type {any} */ cd, /** @type {string} */ slot) => {
       let total = 0;
@@ -2266,9 +1864,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
               const served = servedBySlot[slot] ?? new Map();
               const nextServed = new Map(served);
               nextServed.set(cd.date, String(alt.id));
-              // the budget may repeat a breakfast or a snack, never a dinner
-              // (David, 2026-09-25: "Fri and Sat are two separate meals ... no
-              // dinner repeats across the week except the batch")
               if (
                 (!relaxVariety || slot === "dinner") &&
                 repeatMetric(slot, nextServed) > repeatMetric(slot, served) + 1e-9
@@ -2307,14 +1902,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       }
     };
     runPasses(false);
-    // THE BUDGET, as a cap (same ruling): the kitchen's trip for this run,
-    // split per person, against each person's weekly budget scaled to the
-    // run's days. Over it, one more sweep may repeat dishes (variety gives
-    // way; the bands never do). Still over, it says so in words.
-    // THE WHOLE TRIP (David, 2026-11-06: "100 total"): the weekly budget is
-    // the house's store trip, not each person's, so the cap is judged against
-    // the trip itself. Before this, $100 a person let a $185 trip for two
-    // pass as "fits" and the cheaper, shared-ingredient sweep never ran.
     if (ctx.tripItems && Number(ctx.budgetUsd) > 0) {
       const tripNow = () => [...weekKeys(null, null).values()].reduce((a, b) => a + b, 0);
       const cap = (Number(ctx.budgetUsd) * dates.length) / 7;
@@ -2326,9 +1913,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
         cap: Math.round(cap * 100) / 100,
       };
       if (share > cap + 0.5) {
-        // a slot narrowed to named recipes can only swap among those: say so,
-        // or "the cheapest week the bands allow" blames the bands for a rule
-        // the kitchen set (2026-09-25: breakfast locked to a $17 yogurt bowl)
         const locked = liveSlots.filter(
           (sl) => /** @type {any} */ (brigade.slotRecipes?.[sl] ?? []).length > 0,
         );
@@ -2362,9 +1946,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
         if (finalDish && (finalDish.id !== meal.id || !sameRatio(finalDish.ratio, meal.ratio)))
           meal = finalDish;
       }
-      // an existing bought table with the same dish stays byte-identical
-      // only when its cook and portions already match what this run solved
-      // (2026-10-16: skipping it outright froze the old rule's plates)
       const keepIfSame = Boolean(
         existing &&
           !ctx.regenerate &&
@@ -2389,12 +1970,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
             ? 1
             : Math.min(BRIGADE_SERVINGS_MAX, Math.max(SERVINGS_MIN, Math.round(raw3 * 4) / 4));
         const edited = sameDish && /** @type {any} */ (old)?.edited === true;
-        // a seat whose own pinned/OUT entry wins this slot is written
-        // SKIPPED with auto: true — never silently seated at a fallback
-        // portion the cook would shop and cook for nobody (Final Gate:
-        // 1.25 servings of gyudon bought for a person eating their own
-        // pinned pasta). auto marks it machine-stamped: recomputed every
-        // run, unlike a human decline, which carries.
         if (seat?.blockedSlots?.has(slot)) {
           return {
             id: m.id,
@@ -2437,23 +2012,11 @@ export function planBrigadeWeek(events, brigade, ctx) {
               ? g.servings
               : (solvedS ?? (sameDish ? g.servings : 1)),
           ...(raw3 !== undefined ? { rawServings: raw3 } : {}),
-          // a MACHINE skip (auto) is recomputed by the plate screen every run;
-          // carrying its status without `auto` turned it into a permanent
-          // human decline (Tribunal Engineer, round 2)
           ...(g.status && !(/** @type {any} */ (g).auto) ? { status: g.status } : {}),
           ...(edited ? { edited: true } : {}),
         });
       }
       plateScreen(seatRows, meal, date, slot);
-      // WHO COOKS THIS POT, one answer on every row it touches (2.0, I-14;
-      // P3d: the Sunday card said Elliot cooks "plus the batch", Monday's
-      // batch named David, and the leftover nights named whoever's turn the
-      // eating night was, so each phone told its owner "you cooked it"). A
-      // batch is cooked on its PREP day, so that day's cook owns it (Tribunal
-      // loop 2, 2026-10-18); a leftover night cooks nothing, so it names the
-      // cook of the pot it eats. The keep test below compares against this
-      // same answer: comparing against the eating night's turn kept a wrong
-      // cook forever.
       const potCook = wantLeftoverOf ? byId.get(wantLeftoverOf)?.cookId : undefined;
       const cookNow =
         typeof potCook === "string" && memberIdSet.has(potCook)
@@ -2463,10 +2026,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
                 ? /** @type {string} */ (preparedOnMap.get(date))
                 : date,
             );
-      // meal B: a Sunday-prepped pot whose meat is cooked fresh (cadence.js)
-      // "once" = the first B night cooks all of B's meat (the default, David's
-      // latest: "maybe make the ground beef ... on Tuesday"); "daily" = each
-      // night cooks its own share (`meatDaily` on the rule)
       const wantFresh =
         LEFTOVER_SLOTS.has(slot) && freshHeads.has(date) && freshProteinOk(meal)
           ? /** @type {any} */ (brigade).meatDaily === true
@@ -2496,8 +2055,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
         date,
         slot,
         recipeId: meal.id,
-        // THE PLATING (2026-11-02): the pot's protein and starch multipliers
-        // when the plan re-proportioned the recipe; absent = as written
         ...(meal.ratio ? { ratio: { ...meal.ratio } } : {}),
         seats: seatRows,
         // the pot's cook (above): a batch's prep-day cook, a leftover
@@ -2510,13 +2067,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
           ? { preparedOn: preparedOnMap.get(date) }
           : {}),
         ...(wantFresh ? { proteinFresh: wantFresh } : {}),
-        // ONE LIST, ONE BUYER (David, 2026-10-18: "taking turns on cooking
-        // should not be dependent or even affect who buys the list ... there
-        // should only be one list compiled and one list bought"): when cooks
-        // take turns, every table is bought by the kitchen's shopper (the
-        // rule's named cook). A buyer someone claimed by hand still wins.
-        // a buyer that came from the rule ("buyerFrom: rule") follows the
-        // rule's current shopper; only a hand claim is kept as it was
         ...(existing?.buyerId && /** @type {any} */ (existing).buyerFrom !== "rule"
           ? { buyerId: existing.buyerId }
           : brigade.rotateCooks
@@ -2542,10 +2092,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       for (const s of eating) {
         const solved = composed.seats[s.id];
         if (!solved) continue;
-        // a seat the plate screen took off a dish does not eat it: the
-        // report subtracts that plate, and the day can no longer read as met
-        // (Tribunal Engineer, round 2: Elliot screened off a pinned dinner
-        // still reported "band")
         let offKcal = 0;
         let offProtein = 0;
         for (const x of screenedByDate.get(date) ?? []) {
@@ -2572,11 +2118,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
         });
       }
     }
-    // a member with no usable targets is still seated (at 1 serving) but
-    // never solved — the report says so instead of letting the view claim
-    // "everyone lands" over a seat nobody ever computed (Final Gate Red
-    // Team: a new member who hasn't filled targets in was silently unfed
-    // and affirmatively covered up)
     for (const s of seats) {
       if (s.bands || s.exclude.size >= liveSlots.length) continue;
       report.push({
@@ -2598,11 +2139,6 @@ export function planBrigadeWeek(events, brigade, ctx) {
       `${replanned} set ${replanned === 1 ? "meal was" : "meals were"} planned again because nothing for ${replanned === 1 ? "it" : "them"} had been bought or cooked`,
     );
   }
-  // USE WHAT YOU HAVE, OR ARE ALREADY BUYING (David, 2026-11-07: "the whole
-  // point of the mise app is to make changes to recipies to uswe ingridients
-  // you already have or already are buying"): the dishes this run wrote may
-  // trade an ingredient for one the pantry holds or the week already buys,
-  // when it saves money, screens clean and keeps every day in band (swaps.js)
   /** @type {ReturnType<typeof assignSwaps>["chosen"]} */
   let swapped = [];
   if (ctx.held && ctx.priceNeed && freshIds.size > 0) {

@@ -1,18 +1,3 @@
-// PLATE TAILORING, THE DETERMINISTIC HALF (P8 plates).
-//
-// David, 2026-09-13: "ai tailoring needs to be fixed and better." The 09-07
-// breakfast table's tailor told him to add a scoop of protein powder (out of
-// the bowl since 08-29) and to build the base from every topping "as cooked".
-// Two causes, both fixed here:
-//  1. A per-portion dish (the bowl, a smoothie, a plate) has no pot to tailor.
-//     Each seat is its own portion of today's list, which is arithmetic, so
-//     `bowlTailor` writes those plates and no model is asked.
-//  2. A cooked dish's model saw the recipe AS WRITTEN and guessed the rest.
-//     `dishContext` hands it the WHOLE POT at the table's real total and
-//     `seatSay` each seat's share of it; `screenTailorToDish` then drops any
-//     line that names a food the pot does not hold, powders and supplements
-//     first. Code enforces it after the model, the same shape as the avoid
-//     screen (council 2026-07-23): never an AI judgment.
 import { avoidMatcher, labelChecks } from "./plan.js";
 import { cookPlan, scaleQty } from "./portions.js";
 import { rotateComponents, rotates } from "./rotate.js";
@@ -34,15 +19,6 @@ const liveSeats = (/** @type {Seat[]} */ seats) =>
 /**
  * Per-seat plates for a dish everyone assembles for themselves: today's list
  * (the rotation's picks on a rotating recipe, the recipe as written
- * otherwise), scaled to the seat's own portion, macros to match.
- *
- * Each seat's plate is screened against that seat's own avoid list (shrike
- * audit 10/25, S-H1: an optional peanut butter row was printed on a peanut
- * seat's card, because "optional" never trips the hard screen). An optional
- * row the seat avoids is LEFT OFF their plate and named, the plate form of the
- * serve step's "no X" note. A required row they avoid, or an allergy list that
- * could not be read (null), gets no plate at all: fails closed. A seat with no
- * entry in `avoidBySeat` is plated as before (the caller did not screen).
  * @param {Record<string, any>} recipe
  * @param {Seat[]} seats
  * @param {string} dateIso the table's date, so the rotation is THAT day's
@@ -124,7 +100,6 @@ export function bowlTailor(recipe, seats, dateIso, avoidBySeat = {}) {
 /**
  * The dish as the model should see it: the WHOLE POT for these seats, at the
  * table's real total, every amount scaled. Per-serving macros stay the
- * recipe's own so the model can weigh a plate honestly.
  * @param {Record<string, any>} recipe
  * @param {Seat[]} seats
  * @returns {{ name: string, servings: number, calories: number, protein: number, carbs: number, fat: number, ingredients: string[] }}
@@ -275,9 +250,6 @@ function namesDishFood(line, words) {
 /**
  * Drop every tailored line that names a food the pot does not hold: the NEVER
  * list outright (unless the dish itself lists that food), and any line that
- * adds something without naming one of the dish's own foods. Portion lines
- * and omissions pass. A seat left with nothing is dropped, as the avoid
- * screen does; the same rule reads the cook notes.
  * @param {{ seats: Record<string, { portionGrams?: number, plate: string[], estCalories: number, estProtein: number }>, cook: string[] }} tailor
  * @param {Record<string, any>} recipe
  * @returns {Tailor}
@@ -306,8 +278,6 @@ export function screenTailorToDish(tailor, recipe) {
 /**
  * A rotating recipe's picks for ONE viewer (shrike item 3, 10/25): the rows
  * they avoid are left off and named, the same rule bowlTailor applies per
- * seat. An unread avoid list (null) refuses every row: an unread profile is an
- * unread allergy.
  * @param {Record<string, any>[]} rows today's kept and rotated components
  * @param {string[] | null | undefined} avoid
  * @returns {{ mine: Record<string, any>[], left: Record<string, any>[] }}

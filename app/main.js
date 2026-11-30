@@ -263,28 +263,14 @@ export const APP = { name: "Mise", version: "0.3.0" };
 
 let checkGen = 0;
 
-// Five tabs (David, 2026-07-25). Home only ever linked to Cook, and Cook and
-// Plan showed the same week twice, so Plan absorbed Cook and Home retired.
-// CARNET holds everything that is neither planning nor shopping: the daily
-// check-in, the scanners, the chatbot, tables and brigades.
 const TABS = [
   { hash: "#/plan", view: "plan", icon: "⬒", label: "Plan" },
   { hash: "#/list", view: "list", icon: "☑", label: "List" },
-  // "Table" not "Today": under a brigade the page lists the whole week's
-  // shared meals, and the app's own vocabulary has always been SET A TABLE
-  // (David, 2026-08-30: "that's clearly not today, that's clearly the
-  // whole week")
-  // "People" (David, 2026-10-16): who eats from the kitchen and who comes to
-  // dinner; the week's meals are read on Plan
   { hash: "#/tables", view: "tables", icon: "◫", label: "People" },
   { hash: "#/system", view: "system", icon: "☰", label: "Settings" },
 ];
 
 function App() {
-  // the active profile id. Declared FIRST because half the component reads it
-  // and it depends on nothing; when it lived further down, a memo added above
-  // it threw "Cannot access 'me' before initialization" and killed the app
-  // for anyone whose household list was non-empty (2026-07-26).
   const me = activeProfile() ?? "david";
   const [route, setRoute] = useState(
     /** @type {{ view: string, id?: string, from?: string, servings?: number, entry?: string, table?: string, date?: string }} */ ({
@@ -299,11 +285,6 @@ function App() {
   /** @type {["installing" | "ready" | "failed", (s: "installing" | "ready" | "failed") => void]} */
   const [sw, setSw] = useState(/** @type {"installing" | "ready" | "failed"} */ ("installing"));
   const [sync, setSync] = useState(getSyncStatus());
-  // THE RELEASE TRAIN'S SANDBOX (docs/RELEASE_TRAIN.md). Which data branch this
-  // origin writes, whether the sandbox branch exists, and the re-seed heal: the
-  // seed script stamps `sandbox-seed.json`; when its `seededAt` differs from
-  // what this install last saw, the local cache is disposable and is cleared,
-  // but never silently over unsaved writes.
   const branch = dataBranch();
   const [branchState, setBranchState] = useState(
     /** @type {"ok" | "missing" | "unknown" | "n/a"} */ ("n/a"),
@@ -374,11 +355,6 @@ function App() {
   const planLoadedRef = useRef(false);
   const [targets, setTargets] = useState(/** @type {Record<string, any> | null} */ (null));
 
-  // Kroger's consent redirect lands back here with the customer's tokens in
-  // the URL FRAGMENT (never sent to a server). Consume it BEFORE the router
-  // reads the hash, or the router sees `#kroger_access=...` as a route and
-  // the link silently never completes — the exact "built but never called"
-  // failure app/lib/synth.js is this repo's standing lesson about.
   const [krogerLinkNote, setKrogerLinkNote] = useState("");
   useEffect(() => {
     const r = krogerConsumeRedirect();
@@ -390,10 +366,6 @@ function App() {
       setKrogerLinkNote("Kroger sign-in did not complete. Try LINK KROGER again.");
   }, []);
 
-  // KITCHEN EQUIPMENT (P6/P7). Writes the profile's own targets, so the
-  // generator's pool filter and the "what would this unlock" counter both
-  // read one declared list. Goes through writeTargetsOf, which writes the
-  // canonical path and mirrors the legacy one.
   const handleSaveEquipment = useCallback(async (/** @type {string[]} */ owned) => {
     const me = activeProfile();
     const cur = /** @type {any} */ (await readTargetsOf(me)) ?? {};
@@ -401,12 +373,9 @@ function App() {
     setTargets(/** @type {any} */ (await readTargetsOf(me)));
   }, []);
 
-  // YOUR WEEKLY FOOD BUDGET (P5, David 2026-09-24): a field, not a session.
-  // Through writeTargetsOf, so the canonical and legacy targets stay mirrored.
   const handleSaveBudget = useCallback(async (/** @type {number} */ usd) => {
     const me = activeProfile();
     const cur = /** @type {any} */ (await readTargetsOf(me)) ?? {};
-    // the number typed in Settings is this person's own (David, 2026-11-27)
     await writeTargetsOf(me, { ...cur, weeklyBudgetUsd: usd, budgetPer: "person" });
     setTargets(/** @type {any} */ (await readTargetsOf(me)));
   }, []);
@@ -432,9 +401,6 @@ function App() {
     [],
   );
 
-  // YOUR BUY DAY (P4, P7, David 2026-09-25: "sunday was not a good day to
-  // buy... lets switch the buy day to friday"). BUILD shops the seven days
-  // that open on it. Same path as the budget, so both targets stay mirrored.
   const handleSaveBuyDay = useCallback(async (/** @type {number} */ day) => {
     const me = activeProfile();
     const cur = /** @type {any} */ (await readTargetsOf(me)) ?? {};
@@ -442,11 +408,6 @@ function App() {
     setTargets(/** @type {any} */ (await readTargetsOf(me)));
   }, []);
 
-  // WHICH MEALS YOU PLAN (P2). David, 2026-09-13: "get rid of smoothie". The
-  // slot list was written once at onboarding and nothing in the app could
-  // change it; this is the button. A fixed dish in a dropped slot goes with
-  // it, or the generator would keep a "smoothie every day" rule for a slot
-  // that no longer exists. Takes effect at the next GENERATE MY WEEK.
   const handleSaveMealSlots = useCallback(async (/** @type {string[]} */ slots) => {
     const me = activeProfile();
     const cur = /** @type {any} */ (await readTargetsOf(me)) ?? {};
@@ -456,10 +417,6 @@ function App() {
     const fixed = fixedIn
       ? Object.fromEntries(Object.entries(fixedIn).filter(([s]) => keep.includes(s)))
       : null;
-    // skipSlots is the EXPLICIT opt-out the brigade honours: a meal switched
-    // off here is skipped for this person on a shared table too; switched
-    // back on, it leaves the list. Slots never listed (a brigade's snack) are
-    // not touched, so a shared meal is never dropped by omission.
     const was = Array.isArray(cur.mealSlots) ? cur.mealSlots : [];
     const prevSkip = Array.isArray(cur.skipSlots) ? cur.skipSlots : [];
     const skipSlots = SLOT_KEYS.filter(
@@ -474,18 +431,6 @@ function App() {
     setTargets(/** @type {any} */ (await readTargetsOf(me)));
   }, []);
 
-  // NEVER SUGGEST THIS AGAIN (P3, P12). David, 2026-08-24, about a recipe the
-  // generator kept buying $12 of dates for: "I don't need almond date flax
-  // energy bites like what the fuck even is this."
-  //
-  // `targets.avoidRecipes` has been honoured by the pool filter since the
-  // office-lunch-box incident, but NOTHING IN THE APP EVER WROTE IT -- its one
-  // entry was put there by hand, which is the standing-rule failure exactly:
-  // he could not remove a recipe he disliked without asking someone to edit
-  // JSON for him.
-  //
-  // A toggle, not a delete. The recipe survives, so a hasty tap costs nothing
-  // and the same button takes it back off the list.
   const handleAvoidRecipe = useCallback(
     async (/** @type {string} */ id, /** @type {boolean} */ avoid) => {
       const me = activeProfile();
@@ -499,16 +444,6 @@ function App() {
     [],
   );
 
-  // A COMPOSED DINING-HALL TRAY GOES ON THE PLAN AS A SWIPE (P10).
-  // It is an `out` entry carrying the tray's own estimate, which is what
-  // dayTotals already understands: the calories COUNT (he eats them) and the
-  // protein counts toward the floor but not toward the money ceiling, because
-  // a swipe costs no groceries. That split is the fix quake shipped.
-  // A COMPOSED TRAY LANDS ON THE SLOT IT WAS PICKED FOR (P10).
-  // Opened from a swipe placeholder, it REPLACES that placeholder's estimate
-  // rather than adding a second entry beside it: the placeholder was always a
-  // guess standing in for a real tray, and two entries would double-count the
-  // day. Opened standalone, it appends to today.
   const handleHallTray = useCallback(
     async (
       /** @type {string} */ mealName,
@@ -581,17 +516,8 @@ function App() {
       setSw("failed");
       return;
     }
-    // P4: when a deploy's new SW takes over (skipWaiting+claim fire
-    // controllerchange), reload once so the page never keeps running a
-    // half-old module graph — the stale-mix that used to need two hard
-    // reloads. Guard: only when a controller existed before (an update,
-    // not the very first install) and only once.
     if (navigator.serviceWorker.controller) {
       let reloaded = false;
-      // NEVER MID-EDIT (Tribunal Realist, 2.0 loop 1; plan: "if the update
-      // lands while you have the app open with a form half filled in, nothing
-      // is lost"): the reload waits while a write is still queued or a form
-      // on screen has unsaved changes (data-unsaved), checking every 2 s
       const safe = () =>
         getSyncStatus().pending === 0 &&
         !getSyncStatus().flushing &&
@@ -608,11 +534,6 @@ function App() {
         location.reload();
       };
       navigator.serviceWorker.addEventListener("controllerchange", reloadWhenSafe);
-      // a write that never drains (offline all session, a stuck push) must not
-      // hold the old code forever: queued writes live in IndexedDB and survive
-      // a reload, so after a minute of waiting the page reloads the next time
-      // it goes to the background, unless a form still has unsaved edits
-      // (Tribunal Engineer, 2.0 loop 2)
       document.addEventListener("visibilitychange", () => {
         if (
           !reloaded &&
@@ -638,15 +559,8 @@ function App() {
     return onSyncChange(() => setSync(getSyncStatus()));
   }, []);
 
-  // recipes: cached-first, refreshed whenever sync activity changes the
-  // cache. Recipe-bank pilot: every profile's pool = shared bank (root
-  // recipes/, phases-filtered) + its own scoped recipes (override by id).
-  // For david the two reads are the same directory, so the merge is a no-op.
   const [bankRecipes, setBankRecipes] = useState(/** @type {Record<string, any>[]} */ ([]));
   const [ownRecipes, setOwnRecipes] = useState(/** @type {Record<string, any>[]} */ ([]));
-  // true once the bank has finished one full sync this launch: on a new or
-  // cleared phone the cache is partial for a while, and a week built from it
-  // came out with empty breakfasts and every day short (audit 2026-10-18)
   const [bankReady, setBankReady] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -688,14 +602,6 @@ function App() {
         targets?.avoidRecipes,
       ),
     );
-    // IDENTITY pool: bank+own merged with PREFERENCE screens off but SAFETY
-    // screens ON. Phase and avoidRecipes govern what is PICKABLE, never what
-    // an existing plan entry means — resolving a planned recipe through the
-    // fully screened pool made a newly banned recipe silently vanish from
-    // the shopping list and hand cook mode a null. But diet/avoidIngredients
-    // are allergy-class: a recipe that newly fails them must NOT keep being
-    // shopped and cooked through this pool (Red Team R4) — for those, the
-    // old vanish-everywhere behavior is the safe direction.
     setAllRecipes(
       mergeRecipePool(bankRecipes, ownRecipes, undefined, targets?.avoidIngredients, targets?.diet),
     );
@@ -706,13 +612,6 @@ function App() {
     let alive = true;
     planLoadedRef.current = false;
     const load = () => {
-      // THE STRADDLE READ (weeks open on SUNDAY since 2026-09-05). Plan files
-      // written under the old Monday-start rule keep that week's Sunday at
-      // the END of the earlier file, and that Sunday now belongs to THIS
-      // week. Any previous-file entry dated inside this week's seven days is
-      // adopted into the view, so no eaten day disappears from history; the
-      // next write of this week persists the adoption (ids are unique, so a
-      // second load is a no-op and the old file is never touched).
       const prevId = shiftWeek(weekId, -1);
       Promise.all([
         read(`plans/${weekId}.json`),
@@ -738,10 +637,6 @@ function App() {
     };
   }, [weekId, hasToken]);
 
-  // Tables (docs/tables-design.md): every house's events.json, cached-first,
-  // refreshed on sync activity. A guest seated at another house's table
-  // needs THAT house's file, so all houses load (a tiny in-repo set).
-  // readProfiles answered with its built-in default (no real list reachable)
   const [profilesFallback, setProfilesFallback] = useState(false);
   const [houseEvents, setHouseEvents] = useState(
     /** @type {{ house: string, events: import("./lib/tables.js").HouseEvents }[]} */ ([]),
@@ -750,13 +645,6 @@ function App() {
   const houseEventsRef = useRef(houseEvents);
   houseEventsRef.current = houseEvents;
   const [allProfiles, setAllProfiles] = useState(/** @type {Record<string, any>[]} */ ([]));
-  // CAPABILITIES (council 2026-08-02, shaped like targets.tracks): the list
-  // of extra surfaces this profile HAS. Absent = everything (David, legacy
-  // installs). The family defaults to [] — plan, list, dinners, settings,
-  // and nothing else. Values consumed today: "scoreboard", "money"
-  // ("checkin" retired 2026-08-09 — tracking lives in Crystal, the value is
-  // ignored). Hand-edited in profiles.json; no SYS UI until a second
-  // household needs one.
   const myCaps = /** @type {string[] | undefined} */ (
     allProfiles.find((p) => p.id === me)?.capabilities
   );
@@ -764,14 +652,10 @@ function App() {
 
   const allProfilesRef = useRef(allProfiles);
   allProfilesRef.current = allProfiles;
-  // WHO SEES WHOM (David, 2026-10-18; app/lib/privacy.js): logic keeps the
-  // raw lists, every VIEW gets these. A non-admin's screens show their own
-  // household plus guests seated at their own tables; the admin sees all.
   const visibleProfiles = useMemo(
     () => visibleProfilesFor(allProfiles, me, houseEvents, localIsoDate(new Date())),
     [allProfiles, me, houseEvents],
   );
-  // the seat read admits only these (Tribunal Red Team, 10/24, F5)
   const visibleProfilesRef = useRef(visibleProfiles);
   visibleProfilesRef.current = visibleProfiles;
   // names this phone does not show stay out of recipe titles (2.0, A-03)
@@ -795,12 +679,6 @@ function App() {
     if (!mine || profilesFallback) return;
     try {
       const verified = localStorage.getItem(verifiedKey(me)) === "1";
-      // a passkeyed profile this phone never opened through its passkey
-      // (the offline fallback row, or an old session) asks for it now
-      // ...and so does the admin row on a phone that was never his: David
-      // has no passkey yet, and the offline fallback row made any phone his
-      // with one tap (Tribunal Red Team BLOCK, 2.0 loop 1). His own phone
-      // carries ADMIN_DEVICE_KEY from v1.8, so he is never locked out.
       const adminDevice = localStorage.getItem(ADMIN_DEVICE_KEY) === "1";
       if ((keyOf(mine) || (mine.admin === true && !adminDevice)) && !verified) {
         localStorage.removeItem("mise.activeProfile");
@@ -808,7 +686,6 @@ function App() {
         return;
       }
       localStorage.setItem(DEVICE_HOUSE_KEY, String(mine.household ?? "home"));
-      // the admin's phone only after a verified open (Tribunal Red Team)
       if (mine.admin === true && verified) localStorage.setItem(ADMIN_DEVICE_KEY, "1");
     } catch {
       // storage refused: the chooser falls back to asking for a name
@@ -838,14 +715,8 @@ function App() {
           })),
         );
         if (!alive) return;
-        // the guests seated at this house's tables stay readable, or the
-        // plate screen (fail closed) would skip them on this phone's SET
-        // only tables from a week back to three weeks ahead: the weeks a SET
-        // or the plate screen can touch (an old table never re-admits anyone)
         const from = localIsoDate(new Date(Date.now() - 7 * 86400000));
         const to = localIsoDate(new Date(Date.now() + 21 * 86400000));
-        // no events file read at all (offline, cold): keep the remembered
-        // guests rather than purge their targets (Tribunal Engineer, loop 2)
         const anyEvents = loaded.some((h) => (h.events?.tables ?? []).length > 0);
         if (anyEvents)
           await setScopeGuests(
@@ -908,23 +779,6 @@ function App() {
         if (s) setShopping(/** @type {any} */ (normalizeShoppingList(/** @type {any} */ (s))));
         setListLoaded(true);
       });
-      // pantry is HOUSEHOLD-shared (B2): one kitchen, one fridge, one file at
-      // households/<h>/pantry.json. The path derives from profiles.json every
-      // load, so moving household in Settings re-points you on the next sync tick
-      // (B3). Pre-B2 per-profile pantries are read as a fallback and seeded
-      // into the household file once, so no data is lost and old devices
-      // keep limping on the legacy path until they update.
-      //
-      // THE SEED IS SCOPED TO THE PRE-B2 HOUSEHOLD (David, 2026-08-26). It used
-      // to fire for ANY household with no file yet, which made a one-time
-      // migration into a permanent trap: moving into the Wayne house created
-      // households/wayne/pantry.json by COPYING the old house's legacy pantry,
-      // so a kitchen whose shelves were bare reported 52 staples — white rice,
-      // oats, whey protein — at "plenty", and the shopping list then refused to
-      // buy the things that were not there. A DECLARED HOUSEHOLD IS A NEW
-      // KITCHEN AND STARTS EMPTY. Only the undeclared default, which is what a
-      // pre-B2 profile resolves to, describes the same kitchen the legacy file
-      // did, so only that one inherits it.
       void (async () => {
         const prof = await readProfiles();
         if (!alive) return;
@@ -945,10 +799,6 @@ function App() {
           }
         }
         if (!src) return;
-        // drop perishables past their shelf life on the way in (a 2-week-old
-        // bag of spinach or a week-old chicken breast leaves on its own); if
-        // anything expired, persist the trimmed pantry. normalizePantry first:
-        // pre-P1 perishables self-heal stable ids (persisted on next write)
         const {
           pantry: fresh,
           expired,
@@ -989,16 +839,7 @@ function App() {
     };
   }, [hasToken]);
 
-  // Latest-value refs, declared up here with inert initials and assigned
-  // further down where their values exist. They are read ONLY inside
-  // callbacks, so the initial value is never observed — and declaring them
-  // early is what lets the handlers that read them sit above their sources
-  // without a temporal dead zone (2026-07-26).
   const viewPlanRef = useRef(/** @type {any} */ (null));
-  // Every profile's targets IN STATE, cached-first (per-person-plates spec
-  // 10 / Engineer H1): deriving plates and freezing pots needs each seated
-  // profile's targets synchronously. Reads are intentionally house-wide
-  // (spec 8.7); shas ride along for the frozen pot's input fingerprint.
   const [houseTargets, setHouseTargets] = useState(
     /** @type {Map<string, { data: Record<string, any> | null, sha: string | null, dirty: boolean }>} */ (
       new Map()
@@ -1019,11 +860,6 @@ function App() {
   const weekRef = useRef(weekId);
   weekRef.current = weekId;
 
-  // The live inputs the P1 manifest refresh needs. Kept in one box declared
-  // here so the single plan-write point below can stay the single write point:
-  // targets, recipes and the daily log are all set up hundreds of lines later,
-  // and hoisting three pieces of state to satisfy one callback would be the
-  // tail wagging the dog. Filled on every render, just below where they exist.
   const manifestInputs = useRef(
     /** @type {{
      *   targets: Record<string, any> | null,
@@ -1048,20 +884,10 @@ function App() {
       // the merged viewPlan, whose pinned table entries would otherwise
       // survive into the write) live in events.json, never in a plan file
       let clean = { ...next, entries: stripTableEntries(next.entries) };
-      // P1, re-checked after EVERY edit (2026-08-19, session koenig). The
-      // stored manifest described the week as generated, so any edit after
-      // that — an away toggle, a switched meal, a serving change — left the
-      // Plan tab reporting a week that no longer existed. Doing this at the
-      // one write point rather than in each handler is the point: the next
-      // handler somebody adds gets it for free.
       if (/** @type {any} */ (clean).manifest) {
         clean = /** @type {any} */ ({
           ...clean,
           manifest: remanifest(/** @type {any} */ (clean).manifest, {
-            // the week as eaten, shared meals included: measuring the
-            // stripped plan left every brigade meal out of the floors and
-            // protein lines (engine audit, 2026-10-16). Callers hand in the
-            // merged view plan; the fingerprint ignores table rows.
             plan: next,
             targets: manifestInputs.current.targets,
             recipes: manifestInputs.current.recipes,
@@ -1119,12 +945,6 @@ function App() {
       void write(path, next, { raw: true });
       return;
     }
-    // Profiles have not resolved yet, so the household is not known. This used
-    // to fall back to the legacy per-profile `pantry.json`, which since B2 is a
-    // DIFFERENT KITCHEN: a scan landing there is lost from this household and
-    // injected into another one (David, 2026-08-26). Resolve the household
-    // first instead — the read is cache-first, so the write is late by
-    // milliseconds rather than misfiled forever.
     void (async () => {
       const prof = await readProfiles();
       const resolved = pantryPathFor(householdOf(prof.profiles, activeProfile()));
@@ -1134,10 +954,6 @@ function App() {
   }, []);
   updatePantryRef.current = updatePantry;
 
-  // in-app confirm (roadmap A2): one modal at the App root replaces every
-  // window.confirm. askConfirm(message) resolves true on OK, false on
-  // CANCEL/Escape/overlay tap; only one question can be pending at a time
-  // (a second ask while one is open auto-cancels the first).
   const [confirmAsk, setConfirmAsk] = useState(
     /** @type {{ message: string, resolve: (ok: boolean) => void } | null} */ (null),
   );
@@ -1156,10 +972,6 @@ function App() {
     });
   }, []);
 
-  // undo toast (roadmap G3): destructive actions restore with one tap for
-  // 5 seconds instead of interrogating first — more forgiving than a
-  // confirm, per the 2026-07-12 Tribunal. One toast at a time; a new one
-  // replaces the old (the old restore is simply gone, same as timing out).
   const [undoToast, setUndoToast] = useState(
     /** @type {{ message: string, restore: () => void } | null} */ (null),
   );
@@ -1200,10 +1012,6 @@ function App() {
   const shoppingPathFor = (id) =>
     id === "david" ? "shopping.json" : `profiles/${id}/shopping.json`;
 
-  // Has ANYONE in the house confirmed groceries for this week? A brigade has
-  // one cook and one receipt, so a gate keyed to each profile own plan would
-  // hide every instruction from the three people who never scan anything.
-  // Read-only, same raw-path pattern as the combined shopping lists.
   const [houseShopped, setHouseShopped] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -1291,12 +1099,6 @@ function App() {
     };
   }, [hasToken, weekId]);
 
-  // receipt → catalogue freshness loop: merge the reviewed receipt lines into
-  // the shared prices.json (raw, root file) and persist. Real receipt prices
-  // overwrite the estimates for that store.
-  // what a bought row puts on the shelf: the whole package for a food that
-  // keeps a month (bulk.js, David 2026-11-07), priced at my store (the store
-  // choice is defined further down, so it is read through a ref)
   const myPriceStoreRef = useRef(/** @type {() => string} */ (() => ""));
   const packOfBought = () => {
     const cat = priceCatalogueRef.current;
@@ -1313,16 +1115,8 @@ function App() {
       const today = localIsoDate(new Date());
       const me = activeProfile();
       const prevPlan = /** @type {import("./lib/plan.js").Plan} */ (planRef.current);
-      // the receipt IS the groceries-bought confirmation (honest-state rule):
-      // it unlocks the week's cook reminders and the eaten tracking. Its trip
-      // total is the spend leg of the one ledger (PF.3): recorded on the
-      // plan, so spent-vs-budgeted stops being estimates-only.
       const tripSpend =
         Math.round(lines.reduce((s, l) => s + (Number(l.price) || 0), 0) * 100) / 100;
-      // the receipt IS proof of shopping, so it also guarantees the fallback
-      // exists (7.2): a user who skips GOING TO THE STORE and scans straight
-      // at the till still gets the shopped plan saved before anything can
-      // reshape it (diff review 2026-08-19)
       const shoppedBase = prevPlan.fallback ? prevPlan : saveFallback(prevPlan, today);
       updatePlan(
         setPlanShopped(
@@ -1331,25 +1125,9 @@ function App() {
           tripSpend > 0 ? { store, date: today, total: tripSpend } : null,
         ),
       );
-      // the trip is DONE: every row the till confirms (plus anything ticked in
-      // the aisle) leaves the list and lands on a shelf. A fully-bought list
-      // ends up empty, which is the whole point — the list is a to-do, not a
-      // record of what you own.
-      // BANK ONCE, FROM THE MERGED TRIP (Tribunal BLOCK, 2026-08-01). The
-      // HOUSEHOLD tab the shopper walked is everyone's lists SUMMED, minus the
-      // shared pantry once; the pantry must gain exactly what that trip
-      // bought. Banking from this profile's own rows alone recorded a
-      // fraction (or nothing) of the food now physically in the fridge, and
-      // fridge-first then re-bought it every week. A row ticked by ANY
-      // source counts bought — the HOUSEHOLD tick writes through to all.
       const prevShopping = shoppingRef.current;
       const prevPantry = pantryRef.current;
       const prevOthers = otherListsRef.current;
-      // a row counts BOUGHT per source list: till-confirmed, or ticked in
-      // that list itself. Merging first and then marking any-source-checked
-      // over-banked (Tribunal B2): a row David ticked on his solo tab that
-      // the receipt never read would have banked all four portions while
-      // three of them stayed on housemates' lists.
       const onReceipt = new Set((lines ?? []).map((l) => canonicalFood(l.name)));
       const boughtOf = (/** @type {import("./lib/shopping.js").ShoppingList} */ list) => ({
         items: (list.items ?? []).filter((i) => i.checked || onReceipt.has(canonicalFood(i.food))),
@@ -1365,10 +1143,6 @@ function App() {
         fridgeFirst: true,
         packOf: packOfBought(),
       });
-      // receipt lines NO list carried are still food that entered the kitchen
-      // (PF.3: "receipt says bought, pantry says absent" was a live identity
-      // hole). Bank them too: a state-tracked pantry item flips to plenty, an
-      // unknown food lands as a dated row with the receipt's pack size.
       const listKeys = new Set(mergedTrip.items.map((i) => canonicalFood(i.food)));
       const strayLines = (lines ?? []).filter((l) => !listKeys.has(canonicalFood(l.name)));
       const strayRows = strayLines.map((l, n) => {
@@ -1408,17 +1182,8 @@ function App() {
         otherListsRef.current = nextOthers;
         setOtherLists(nextOthers);
       }
-      // PRICE LEARNING runs before the toast so its outcome can be reported in
-      // the same message. It used to run after, and to bail silently when the
-      // catalogue had not loaded, so a scan with no signal taught the app
-      // nothing while the toast still said "applied". Silence here is exactly
-      // why receipts felt like a no-op for weeks.
       let priceNote;
       const cat = priceCatalogue;
-      // captured for undo: price learning writes the SHARED prices.json
-      // immediately, so the undo tap must put the old catalogue back too — a
-      // misread receipt otherwise poisons every household member's totals
-      // (diff review, 2026-08-19)
       const prevCat = priceCatalogue;
       let catChanged = false;
       if (!cat) {
@@ -1484,14 +1249,6 @@ function App() {
     [],
   );
 
-  // ticking a combined item buys it for EVERYONE who wants it: write through
-  // to every source profile's own list (active via updateShopping, others raw).
-  // The write carries the SOURCE's qty, not the stored row's: when a member's
-  // trip contribution was narrowed to some days, their stored row still holds
-  // the whole week's amount, and checking that amount would later bank the
-  // unbought remainder into the shared pantry at the receipt step. A row the
-  // stored list no longer has (their plan changed after their last build) is
-  // appended, so an aisle tick is never a silent no-op.
   const handleCombinedToggle = useCallback(
     (
       /** @type {string} */ itemId,
@@ -1511,8 +1268,6 @@ function App() {
             ...list,
             items: items.map((i) => {
               if (i.id !== itemId) return i;
-              // statement-level cast: prettier reflows inline casts inside a
-              // spread into a shape tsc rejects (broke once, 2026-08-16)
               const weekQty = /** @type {any} */ (i).weekQty;
               return {
                 ...i,
@@ -1530,10 +1285,6 @@ function App() {
                   ? {
                       ...i,
                       checked: true,
-                      // a narrowed contribution bought LESS than their stored
-                      // week row: record the bought amount (so the receipt
-                      // banks the truth) and stash the week total in weekQty
-                      // for the untick restore
                       ...(src.qty && src.qty < i.qty ? { weekQty: i.qty, qty: src.qty } : {}),
                     }
                   : i,
@@ -1573,12 +1324,6 @@ function App() {
     [updateShopping],
   );
 
-  // The daily check-in row and the calorie targets, cached-first. The lifting
-  // half of this block left with the Train tab on 2026-08-18. fitness/daily.json
-  // keeps its legacy path and is now SHARED with anvil, which writes sleep,
-  // weight and pushups into the same row Mise writes water, supplements and the
-  // daily dozen into; both go through the same sha-and-merge path, so a
-  // field-wise merge keeps them from clobbering each other.
   const [dailyLog, setDailyLog] = useState(
     /** @type {{ days: Record<string, any>[] }} */ ({ days: [] }),
   );
@@ -1618,12 +1363,6 @@ function App() {
   const allRecipesRef = useRef(allRecipes);
   allRecipesRef.current = allRecipes;
 
-  // id → recipe map for the shopping view's HOUSEHOLD tab, which re-derives a
-  // member's partial-week trip contribution with deriveShoppingList. Built
-  // from the UNSCREENED shared bank plus my pool: my own diet/avoid screen
-  // must not hide a housemate's recipe from THEIR trip derivation. (Their
-  // profile-scoped personal recipes can still miss; the view refuses to
-  // narrow and says so rather than dropping meals.)
   const recipeIndex = useMemo(
     () => recipesById([...bankRecipes, ...allRecipes]),
     [bankRecipes, allRecipes],
@@ -1632,9 +1371,6 @@ function App() {
   /**
    * fromDate for deriveShoppingList: only the CURRENT calendar week filters
    * already-eaten days. A past week must derive in full (undefined), or its
-   * every entry would be filtered and a stray build from a browsed-back week
-   * would wipe the one global shopping list. Future weeks are unaffected
-   * either way.
    * @param {string} week
    * @returns {string | undefined}
    */
@@ -1650,10 +1386,6 @@ function App() {
   // One pins save + one prices save per run, and only when something moved.
   const [repriceNote, setRepriceNote] = useState("");
 
-  // THE one store answer for headless callers (the repricer and the money
-  // ledger) — same resolveHomeStore chain the List view renders with, same
-  // stale-pick rule, so the tile and the engine can never disagree about
-  // which store the user is in (Tribunal, 2026-08-30)
   const myPriceStore = useCallback(() => {
     const catStores = priceCatalogueRef.current?.stores ?? [];
     let picked = "";
@@ -1702,13 +1434,8 @@ function App() {
           avoid: targetsRef.current?.avoidIngredients ?? [],
           todayIso: localIsoDate(new Date()),
           api: { pricesById: krogerPricesById, search: krogerSearch },
-          // one plain line, not a progress counter (David, 2026-10-18)
           onProgress: () => setRepriceNote("checking today's prices…"),
         });
-        // the run took long enough for the user to have tapped $?, confirmed
-        // a pin, or applied a receipt: their write wins. If the live books
-        // moved, replay the run's ops onto them (reapplyOps skips any
-        // food+store a human touched) instead of saving the stale snapshot.
         const raced = pinsRef.current !== book || priceCatalogueRef.current !== cat;
         if (raced) {
           const merged = reapplyOps(
@@ -1725,8 +1452,6 @@ function App() {
           if (res.pinsChanged) handleSavePins(res.pins);
           if (res.pricesChanged) handleSavePrices(res.prices);
         }
-        // THE ONE LINE (2026-10-18): what David reads after BUILD. The
-        // engine's detail (re-priced, auto-picked, misses) stays out of it.
         const where = String(normalizePins(book).stores?.[store]?.name ?? "your store");
         setRepriceNote(
           (res.checkedToday ?? 0) > 0
@@ -1750,11 +1475,6 @@ function App() {
       const cur = /** @type {import("./lib/plan.js").Plan} */ (planRef.current);
       const now = new Date();
       const start = planStartIso(now);
-      // THE BUY DAY (David, 2026-09-25): BUILD shops the seven days that open
-      // on the buy day, Friday by default, reading both week plans the trip
-      // spans. A past week (browsing back) keeps its whole-week derive.
-      // JUST SOME DAYS (David, 2026-10-23): the picked days, up to a week from
-      // the first day still to plan, replace the trip when there are any
       const trip = buildDays(
         tripFor(cur.week, localIsoDate(now), start, buyDayOf(targetsRef.current)),
         only?.dates,
@@ -1802,8 +1522,6 @@ function App() {
         recipesById(bankRecipesRef.current),
       );
       updateShopping(built);
-      // BUILD always answers (Tribunal Usability: the chip changed count with
-      // nothing saying the list was rebuilt); an empty-days note wins
       const toBuy = (built.items ?? []).filter((/** @type {any} */ i) => !i.checked).length;
       setBuildNote((n) => n || `List rebuilt: ${toBuy} ${toBuy === 1 ? "item" : "items"} to buy.`);
       // fire-and-forget: BUILD prices its own list when the network is there
@@ -1845,14 +1563,6 @@ function App() {
   // callbacks can body-reference it without a use-before-define
   const listBrigadeRef = useRef(/** @type {{ iShop: boolean, seats?: number } | null} */ (null));
   const handleJustBought = useCallback(() => {
-    // fridgeFirst only when this list IS the rendered trip — a solo profile,
-    // or the brigade's shopper, whose list is the whole kitchen's one buy
-    // (hiding the HOUSEHOLD tab under a brigade removed the only other
-    // subtraction site — Tribunal Engineer, 2026-08-30). A non-brigade
-    // household member's list is a PORTION of the merged HOUSEHOLD trip, and
-    // reducing each portion against the same shared stock banks ~nothing
-    // (Tribunal BLOCK 2026-08-01); their manual path banks verbatim, and the
-    // canonical household flow is the receipt, which banks the merged sum.
     const result = applyJustBought(
       shoppingRef.current,
       pantryRef.current,
@@ -1910,11 +1620,6 @@ function App() {
       /** @type {"sweep" | "add"} */ mode = "sweep",
     ) => {
       const today = localIsoDate(new Date());
-      // a scan tagged with a shelf is a SWEEP: those photos are the whole
-      // truth about that location, so they replace it. An untagged scan keeps
-      // the old additive behaviour. mode "add" (fresh-start wizard's "another
-      // photo of the same shelf") is additive but still lands on the shelf —
-      // a second fridge photo must extend the first, not erase it.
       updatePantry(
         location && location !== "unsorted" && mode === "sweep"
           ? applySweep(
@@ -1934,10 +1639,6 @@ function App() {
     [updatePantry],
   );
 
-  // EMPTY THE PANTRY. The undo toast does not carry here the way it does for
-  // the list: the pantry is shared by the whole house, and the toast only
-  // exists on the device that pressed the button. So this names the blast
-  // radius first, and says where the lasting undo actually is.
   const handleEmptyPantry = useCallback(
     async (/** @type {boolean} */ keepStaples) => {
       const prev = pantryRef.current;
@@ -1958,16 +1659,6 @@ function App() {
     [updatePantry, askConfirm],
   );
 
-  // refs keep the drop/remove callbacks identity-stable (so the drag engine's
-  // listeners never re-attach mid-gesture) while still seeing fresh state —
-  // planRef is also advanced inside updatePlan so back-to-back drops chain
-  // correctly even before the next render commits
-
-  // 7c: auto-advance the week pointer when the calendar rolls into a new
-  // ISO week while the app is open — this only changes which week is
-  // DISPLAYED, it never writes a plan. Backs off for an hour after a
-  // manual week nav (onWeek below) so paging back to check last week isn't
-  // yanked forward mid-look.
   const manualNavRef = useRef(0);
   const handleWeekNav = useCallback((/** @type {number} */ delta) => {
     manualNavRef.current = Date.now();
@@ -1994,12 +1685,6 @@ function App() {
     };
   }, []);
 
-  // THE LIST OPENS ON THE LIST'S WEEK (P4, 2026-11-09): entering the List
-  // while the view sits on today's week and the stored list was built for a
-  // later week moves the view to the list's week, so BUILD and GOING TO THE
-  // STORE act on the week the list is for (listWeekOnOpen). Going back to
-  // Plan puts it on today's week, unless he paged somewhere himself; a recipe
-  // or cook view opened from the List keeps the list's week under it.
   const listMoveRef = useRef(
     /** @type {{ entered: boolean, from?: string, to?: string }} */ ({ entered: false }),
   );
@@ -2030,14 +1715,6 @@ function App() {
     }
   }, [route.view, listLoaded, shopping.generatedFrom, weekId]);
 
-  // THE FLUID WEEK (7.2, canon P4): the locked week is abolished. Shopping
-  // stores the plan as a FALLBACK and the plan stays freely changeable; the
-  // one governing rule — every bought perishable gets used before it dies —
-  // is watched by the coverage banner, not by a cage of refusals.
-
-  // SWITCH: the meal keeps its slot and its servings and becomes a different
-  // recipe. Replaces the old ✕, which could only delete (David, 2026-07-27).
-  // Works on a shopped week too (7.2): the coverage banner is the guard.
   const handleSwitchEntry = useCallback(
     (/** @type {string} */ id) => {
       const p = /** @type {import("./lib/plan.js").Plan} */ (planRef.current);
@@ -2056,9 +1733,6 @@ function App() {
     [updatePlan],
   );
 
-  // A DAY HE PICKS HIMSELF (P1, P2, P10; David's go relayed 2026-11-26): he
-  // taps the meal he is making for a slot, then SIZE THIS DAY sets the
-  // portions to his numbers. Neither touches any other day or the List's ticks.
   const handlePickMeal = useCallback(
     (/** @type {string} */ date, /** @type {string} */ slot, /** @type {string} */ recipeId) => {
       const p = /** @type {import("./lib/plan.js").Plan} */ (planRef.current);
@@ -2117,10 +1791,6 @@ function App() {
   const handleOpenEntry = useCallback((/** @type {Record<string, any>} */ entry) => {
     const rid = entry.recipeId ?? entry.viewRecipeId;
     if (!rid) return;
-    // the cook's device carries the table's pooled total (cookTotal) so a
-    // shared POT is cooked at the right size. A per-bowl dish has no pot:
-    // the yogurt bowl opened as "1.5 cup greek yogurt" for a two-seat table
-    // (David 2026-09-07) when each seat builds its own bowl. Own seat only.
     const recipe = allRecipesRef.current.find((r) => r.id === rid);
     const perBowl = isPerBowl(recipe);
     setPeek({
@@ -2138,10 +1808,6 @@ function App() {
     async (/** @type {string} */ date, /** @type {string} */ slot) => {
       let p = /** @type {import("./lib/plan.js").Plan} */ (planRef.current);
       let removed = false;
-      // marking a filled slot OUT deletes its planned meal (pins included) —
-      // one 44px tap, and un-toggling brings back an EMPTY slot, not the
-      // meal. So a filled slot always asks first. Turning OUT back off just
-      // empties the slot and never needs a gate.
       const marking = !outEntryAt(p.entries, date, slot);
       if (marking && entriesAt(p.entries, date, slot).length > 0) {
         if (
@@ -2167,8 +1833,6 @@ function App() {
       );
       updatePlan(next);
       const listBefore = shoppingRef.current;
-      // the tap removed a meal: the way back is one tap too, as on SWITCH.
-      // On a past day nothing else can bring that meal back (2026-11-12).
       if (removed) {
         setUndoToast({
           message: "meal removed",
@@ -2178,13 +1842,6 @@ function App() {
           },
         });
       }
-      // keep an already-built list truthful: the out meal's ingredients must
-      // not linger as things to buy (post-shop the re-derive IS the delta
-      // list, 7.2 — bought food already sits in the pantry and subtracts);
-      // an empty list stays empty — OUT never builds a list nobody asked for
-      // A PAST DAY NEVER TOUCHES THE LIST (review, 2026-11-12): its food was
-      // bought or skipped days ago, and on a browsed-back week this derive
-      // runs in full and would replace the one list with that old week's.
       if (date >= localIsoDate(new Date()) && shoppingRef.current.items.length > 0) {
         updateShopping(
           deriveShoppingList(
@@ -2209,9 +1866,6 @@ function App() {
     (/** @type {{ store: string, total: number, cap?: number } | null | undefined} */ trip) => {
       const p = /** @type {import("./lib/plan.js").Plan} */ (planRef.current);
       const today = localIsoDate(new Date());
-      // the List's priced trip is recorded as this week's spend (an estimate,
-      // replaced by any approved receipt), stamped with the cap it was shopped
-      // against, so next week's budget can carry an overage (P5, 2026-11-06)
       const saved = saveFallback(p, today);
       updatePlan(
         trip && trip.total > 0
@@ -2245,8 +1899,6 @@ function App() {
   /**
    * The food a tick took goes back when the tick does (2026-11-12). One
    * exception: while another night of the same batch is still marked eaten,
-   * the pot WAS cooked, so the record moves to that night instead of the raw
-   * food returning (review). Returns the plan change to make, if any.
    * @param {import("./lib/plan.js").Plan} p
    * @param {Record<string, any> | undefined} mine the meal being un-ticked, as stored
    * @returns {{ restored: boolean, moveTo?: string, took?: Record<string, any>[] }}
@@ -2268,7 +1920,6 @@ function App() {
       // the cook timer's END passes its recorded span (7.10) and never
       // un-cooks; Cook Mode's plain tap keeps the old toggle semantics
       if (seconds < 0 && entry?.cookedAt) {
-        // the un-tick: the food it took goes back with it (2026-11-12)
         const back = takeBackFood(plan, entry);
         const undone = toggleEntryCooked(plan, entryId, localIsoDate(new Date()));
         if (!back.restored) uneatenRef.current.add(entryId);
@@ -2280,12 +1931,7 @@ function App() {
           ? recordCook(plan, entryId, localIsoDate(new Date()), seconds)
           : toggleEntryCooked(plan, entryId, localIsoDate(new Date())),
       );
-      // cooking it EATS it (David, 2026-07-26): the meal's ingredients come
-      // off the shelves they were put on. Only on the way IN — un-ticking a
-      // meal cannot un-cook the food, so nothing is put back.
       if (!entry || entry.cookedAt) return;
-      // a tick taken back and pressed again on this phone took its food off
-      // the shelves the first time (review, 2026-11-12)
       if (uneatenRef.current.has(entryId)) return;
       // a batch is bought and cooked ONCE: the leftover days the generator
       // schedules are the same recipe again, and taking its ingredients off
@@ -2304,8 +1950,6 @@ function App() {
       );
       if (used.length === 0 && next === pantryRef.current) return;
       updatePantry(next);
-      // what left the shelves is written on the meal, so taking ATE IT back
-      // can put exactly that food back (2026-11-12)
       if (took.length > 0) {
         updatePlan(
           setEntryTook(
@@ -2351,22 +1995,8 @@ function App() {
   // what the last GENERATE's brigade run did, for the Plan tab's own tile
   const [brigadeRun, setBrigadeRun] = useState(/** @type {Record<string, any> | null} */ (null));
 
-  // TWO BUTTONS, one meaning each (David, 2026-09-24: the label that flipped
-  // from GENERATE to PICK DIFFERENT MEALS after one tap hid which one a tap
-  // was). SET (reroll false) fills what is missing and keeps anything bought
-  // or cooked; PICK DIFFERENT MEALS (reroll true) re-rolls the rest.
   const handleGenerateWeek = useCallback(
     async (reroll = false) => {
-      // body-level guard, not just the disabled button: this is the single
-      // most destructive path (clears every unpinned entry + overwrites the
-      // shopping list) and the one that caused the shopped-week wipe incident.
-      // The fluid week (7.2) replaced the flat refusal: a SHOPPED week asks
-      // first and snapshots itself as the fallback before being reshaped, so
-      // the shape you bought for can never be wiped, only stepped away from.
-      // The snapshot is CARRIED onto the generated plan rather than written
-      // first: generateWeek reads viewPlanRef (stale until the next render)
-      // and the final updatePlan(built) is a full replace, so an interim
-      // write would be clobbered a moment later (diff review 2026-08-19).
       /** @type {import("./lib/plan.js").Plan["fallback"]} */
       let carriedFallback;
       {
@@ -2384,13 +2014,6 @@ function App() {
       }
       const bs = buildStateRef.current;
       if (reroll || bs.salt === 0) bs.salt++;
-      // THE BRIGADE FIRST (David, 2026-09-05: "when on the plan tab you click
-      // generate my week it generates the week in the brigade. there is no
-      // reason that it should be necessary to go to the table tab"). When my
-      // house runs a standing brigade that covers this week's live days and I
-      // am in it, the shared meals are set first — and on PICK DIFFERENT MEALS
-      // re-rolled — and my own slots are then planned around them from the
-      // tables as just written, not from the render-stale derivation.
       /** @type {ReturnType<typeof deriveTables> | null} */
       let freshDerived = null;
       {
@@ -2450,10 +2073,6 @@ function App() {
           setBrigadeRun(null);
         }
       }
-      // P11, the loop: the week being generated reads the week just closed.
-      // Composed here rather than passed down from render so GENERATE never
-      // depends on which tab happened to be open. Waste events and uncooked
-      // planned meals are the only signals, both measured, never stated.
       /** @type {any} */
       let lastReview = null;
       try {
@@ -2474,13 +2093,6 @@ function App() {
         // no readable prior week is a working state, not a failure: a skipped
         // review never blocks the next week (canon P11)
       }
-      // BUDGET THE SWIPES BEFORE GENERATING (P5, P10, David 2026-08-24).
-      // The arbitrage only pays off on swipes that are IN the plan when the
-      // committees run, and nothing ever put one there: a seven-swipe meal
-      // plan only worked if he remembered to tap seven slots first, and if he
-      // forgot, the week bought protein he had already paid for.
-      // One a day, on the currency's preferred slot, up to its weekly
-      // allowance, never over a past day or a day already eating away.
       /** @type {import("./lib/plan.js").Plan} */
       let seeded = /** @type {any} */ (viewPlanRef.current);
       if (freshDerived) {
@@ -2529,13 +2141,6 @@ function App() {
         today: planStartIso(new Date()),
       });
       let built = result.plan;
-      // AUTO-APPLY substitutions (David, 2026-08-02: "there is no point in
-      // saying these are potential swaps if you don't do them"). Still MY week
-      // ONLY — the Tribunal veto on writing other people's plans stands;
-      // house-wide convergence happens because every phone's own generate does
-      // this same pass against the same house lists. One pass, no loop: swaps
-      // are computed from the freshly built week, applied, done. Swap targets
-      // come from the screened pickable pool, so nothing unsafe can land.
       if (otherListsRef.current.length > 0) {
         try {
           const idById = recipesById(allRecipesRef.current);
@@ -2552,9 +2157,6 @@ function App() {
             { profileId: me, list: myList },
             ...otherListsRef.current.map((o) => ({ profileId: o.profileId, list: o.list })),
           ]);
-          // generatorEligible: an unpromoted ai-special may propose and
-          // display, never auto-land in the plan (council 2026-07-23) — the
-          // taste-screened pool alone does not enforce that
           const swaps = substitutionPlan(
             combined,
             me,
@@ -2576,13 +2178,6 @@ function App() {
           // a swap pass that fails leaves the honestly generated week intact
         }
       }
-      // SWAP TO FIT (P5, 2026-08-19). The budget is a CONSTRAINT on generation,
-      // not a readout: "You review a week that already meets the number." So the
-      // week is priced here, against the real store, and changed until it fits
-      // or until it can say plainly that it cannot and by how much. Runs LAST,
-      // after the house swap pass, so it prices the week David will actually
-      // see. Measured on his real bank: about $93/week, and then it stops and
-      // says how far short it is rather than pretending.
       /** @type {Record<string, any> | undefined} */
       let fitReport;
       try {
@@ -2634,9 +2229,6 @@ function App() {
         // says so rather than reporting a fit that never happened
         fitReport = { ran: false, fits: false, swaps: 0, reason: "the fit pass failed to run" };
       }
-      // THE LAST GATE (P1, P5; council 2026-11-25). The two passes above trade
-      // recipes after the generator sized each day and keep the servings; a
-      // day they push outside his numbers goes back to the day as generated.
       /** @type {string[]} */
       let keptDays = [];
       try {
@@ -2658,10 +2250,6 @@ function App() {
         // a gate that throws leaves the week as the passes made it
       }
       if (fitReport) fitReport = { ...fitReport, keptDays };
-      // THE GENERATION MANIFEST (fix list 2.5, council 2026-08-18): compose
-      // the full subsystem report and persist it ON the plan, so every device
-      // sees what every engine did — the structural answer to four engines
-      // that shipped dark. Prior weeks load from cache for cooked-over-planned.
       try {
         const today = localIsoDate(new Date());
         const priorIds = [-1, -2, -3].map((d) => shiftWeek(built.week, d));
@@ -2677,10 +2265,6 @@ function App() {
             engine: {
               ...(result.report.manifest ?? {}),
               swapToFit: fitReport,
-              // P6: does the week physically fit the kitchen it will live in?
-              // Reports, never refuses: a person whose fridge is genuinely too
-              // small needs to know before they shop, not to be told their week
-              // is illegal.
               household: (() => {
                 const hh = manifestInputs.current.household ?? normalizeHousehold(null);
                 const cap = capacityCheck(
@@ -2739,16 +2323,6 @@ function App() {
     setBrigadeRun(null);
   }, [weekId]);
 
-  // recipes used in the previous two weeks — generation penalizes them so
-  // consecutive weeks ROTATE instead of re-picking the same favorites. Loaded
-  // per week from the prior plan files; empty (no penalty) when they're absent.
-  // (The next-week read that fed the closing-Sunday batch block is gone: the
-  // week opens on Sunday now, so Sunday's batch preps the week being shown.)
-
-  // last week's full plan + the household waste ledger feed the P11 review
-  // tile (read side of 7.1) — read-only, absent = the tile stays honest-dark
-  // its spend row also carries last trip's overage into this week's budget
-  // (P5, David 2026-11-06, weekBudget)
   const [prevWeekPlan, setPrevWeekPlan] = useState(
     /** @type {import("./lib/plan.js").Plan | null} */ (null),
   );
@@ -2757,11 +2331,6 @@ function App() {
   // households/<h>/pantry-notes.json, newest last
   const [pantryNotes, setPantryNotes] = useState(/** @type {Record<string, any> | null} */ (null));
 
-  // THE SHELF CHECK (P6/P11, David 2026-09-06): confirm, correct or remove a
-  // counted row before GENERATE reads the shelf. A downward correction and a
-  // GONE are write-offs in the waste ledger (reason "shelf-check"): food that
-  // left without a COOKED tap is waste or an untapped meal, and the review
-  // must see either. Same sibling-file write the expiry sweep uses.
   const appendShelfWaste = useCallback(
     async (/** @type {Record<string, any>[]} */ rows, /** @type {string} */ reason) => {
       const pantryPath = pantryPathRef.current;
@@ -2806,8 +2375,6 @@ function App() {
     },
     [me],
   );
-  // ENOUGH FOR THE WEEK? (David, 2026-09-07): the person states a count for a
-  // food the generated week needs; a lower count than believed is a write-off.
   const handleSetCount = useCallback(
     (/** @type {string} */ food, /** @type {string} */ saidQty) => {
       const r = setPantryCount(pantryRef.current, food, saidQty, localIsoDate(new Date()));
@@ -2838,10 +2405,6 @@ function App() {
       unsub();
     };
   }, [allProfiles, me]);
-  // The live inputs the P1 manifest refresh and the P11 review loop need,
-  // filled here because this is the first point in the component where every
-  // one of them exists. The box itself is declared beside the plan-write point
-  // that consumes it.
   manifestInputs.current = {
     targets,
     recipes,
@@ -2917,11 +2480,6 @@ function App() {
     runCheck();
   };
 
-  // G1 data backup: bundle the active profile's files into one downloadable
-  // JSON. Reads go through the normal cached-first store, so the export works
-  // offline and never needs its own network path. The shared recipe bank is
-  // deliberately excluded — it lives in mise-data's git history; this is the
-  // personal-data lifeboat.
   const handleExport = useCallback(async () => {
     const profileId = activeProfile();
     const now = new Date();
@@ -2970,10 +2528,6 @@ function App() {
     });
   };
 
-  // guided tour (docs/tutorial-design.md v3): offered once at a profile's
-  // first login on this device, resumable after an interruption, replayable
-  // from SYS. Progress persists per step so an app-kill mid-run leaves an
-  // honest { bailed, lastStep } record (the bail-point measurement).
   const tourProfileId = activeProfile() ?? "";
   const [tourRecord, setTourRecord] = useState(() =>
     tourProfileId ? readTourState(tourProfileId) : null,
@@ -3039,9 +2593,6 @@ function App() {
     [shopping, otherLists],
   );
 
-  // SUBSTITUTE: swaps proposed against MY week only (Tribunal veto: applying
-  // one to another profile plan would write their file from this device, and
-  // it would land having passed no diet screen on their phone).
   const substitutions = useMemo(
     () =>
       combinedForSwap.length > 0
@@ -3071,11 +2622,6 @@ function App() {
     [updatePlan],
   );
 
-  // claim counts for the List's HOUSEHOLD tile: upcoming dinners in my house
-  // with no EFFECTIVE buyer, and the ones that land on me. A brigade table
-  // with a named cook is bought by rule (effectiveBuyerOf), so it must never
-  // count as unclaimed — 28 false "nobody has claimed" nags otherwise
-  // (Tribunal, 2026-08-30).
   const dinnerClaims = useMemo(() => {
     const profilesById = new Map(allProfiles.map((p) => [p.id, p]));
     const house = profilesById.get(me)?.household ?? "home";
@@ -3129,14 +2675,6 @@ function App() {
   );
   const viewPlan = merged.plan;
 
-  // SETTLED HISTORY (David, 2026-09-05: "i want to always see what was
-  // cooked... if you skipped a meal or recipe or changed one you can look
-  // back"). A shared meal is a derived row that lives 14 days in the house's
-  // events file and then vanishes. Once its date is past, it is copied into
-  // MY plan as a real entry stamped `fromTable`, so what I ate outlives the
-  // table's retention and reads like any meal I cooked alone. deriveTables
-  // skips a table my plan has settled, so nothing shows twice. Only ever
-  // after THIS week's file has been read, never on the empty placeholder.
   useEffect(() => {
     if (!hasToken || !planLoadedRef.current || plan.week !== weekId) return;
     const today = localIsoDate(new Date());
@@ -3162,9 +2700,6 @@ function App() {
     updatePlan(next);
   }, [tableDerived, plan, weekId, hasToken, updatePlan]);
 
-  // the Plan tab's view of my house's standing arrangement (2026-09-05): the
-  // active brigade I am in and its tables for the shown week, so GENERATE can
-  // say what it plans and each day can show who is eating
   const plannerBrigade = useMemo(() => {
     const house = allProfiles.find((p) => p.id === me)?.household ?? "home";
     const todayIso = localIsoDate(new Date());
@@ -3185,9 +2720,6 @@ function App() {
     };
   }, [houseEvents, allProfiles, visibleProfiles, me, weekId]);
 
-  // the arrangement I was in that has ENDED, when none is active (pierogi,
-  // 2026-10-04): Wayne kitchen ran out on Oct 2, the Plan tab said nothing,
-  // and SET MY WEEK would quietly plan only me. Said on the Plan tab now (P2).
   const endedBrigade = useMemo(() => {
     if (plannerBrigade) return null;
     const house = allProfiles.find((p) => p.id === me)?.household ?? "home";
@@ -3199,11 +2731,6 @@ function App() {
     );
   }, [plannerBrigade, houseEvents, allProfiles, me]);
 
-  // the List's brigade posture. When my household runs an active brigade the
-  // List stops being a personal surface: the cook buys for the whole kitchen
-  // (effectiveBuyerOf), everyone else has nothing to buy. iShop = at least one
-  // upcoming table's buy lands on me. Which DAYS the build covers is the
-  // trip's business (tripFor), not the brigade's (2026-09-25).
   const listBrigade = useMemo(() => {
     const profilesById = new Map(allProfiles.map((p) => [p.id, p]));
     const house = profilesById.get(me)?.household ?? "home";
@@ -3229,9 +2756,6 @@ function App() {
     const iShop =
       myBuys.length > 0 || rawBuys > 0 || (upcoming.length === 0 && active.cookId === me);
     const cookName = profilesById.get(active.cookId)?.name ?? "The cook";
-    // THE DAYS SOMEONE ELSE BUYS, said out loud (Tribunal Realist, 2026-10-18):
-    // on "take turns" the list and the cart hold only my nights, and nothing
-    // on the List said so. The next seven days, by date, with who buys.
     const weekOut = localIsoDate(new Date(Date.now() + 6 * 86400000));
     /** @type {Map<string, string>} */
     const others = new Map();
@@ -3245,9 +2769,6 @@ function App() {
       name: active.name ?? "Brigade",
       iShop,
       nights: myBuys.length,
-      // how many people this one buy feeds — the budget tile judges MY
-      // per-seat share of the eaten figure, never the whole kitchen's bill,
-      // against my personal weeklyBudgetUsd (David, 2026-08-30)
       seats: Math.max(1, (active.memberIds ?? []).length),
       memberIds: /** @type {string[]} */ (active.memberIds ?? []),
       shopperName: cookName,
@@ -3257,8 +2778,6 @@ function App() {
     };
   }, [houseEvents, allProfiles, me, tableDerived]);
   listBrigadeRef.current = listBrigade;
-  // THE HOUSE'S WEEK FOR THE LIST: each person's own number added up (David,
-  // 2026-11-27). Mine from my targets, the others' from the house's.
   const listBudget = useMemo(() => {
     const ids = listBrigade?.memberIds?.length ? listBrigade.memberIds : [me];
     return houseBudget(ids.map((id) => (id === me ? targets : houseTargets.get(id)?.data)));
@@ -3345,12 +2864,6 @@ function App() {
 
   const writeHouseEvents = useCallback(
     (/** @type {string} */ house, /** @type {import("./lib/tables.js").HouseEvents} */ next) => {
-      // CLOBBER GUARD (2026-08-30: mise-data e7e29f1 wrote this file EMPTY —
-      // no brigades, no tables — mid-sync, a stale device write landing over
-      // the live state; the next write happened to restore it). No real flow
-      // on this surface erases a standing brigade AND a populated table set
-      // in one stroke — ending a brigade leaves tables, pruning leaves the
-      // brigade — so a write of that shape is refused as corruption.
       const cur = houseEventsRef.current.find((h) => h.house === house)?.events;
       if (
         (cur?.brigades?.length ?? 0) > 0 &&
@@ -3361,9 +2874,6 @@ function App() {
         console.warn("mise: refused an events write that would empty brigades AND tables", house);
         return;
       }
-      // the ref moves NOW, not at the next render: back-to-back writes (seat
-      // a guest on several nights in one tap) each build on the last one
-      // instead of on a render that may not have run yet (Tribunal, 2026-10-18)
       houseEventsRef.current = [
         ...houseEventsRef.current.filter((h) => h.house !== house),
         { house, events: next },
@@ -3373,13 +2883,6 @@ function App() {
     },
     [],
   );
-
-  // GROCERY CLAIMS (David, 2026-08-03, replacing the manual famdinner rows he
-  // rightly stopped trusting): a family dinner rides NOBODY's list until
-  // someone claims it. Claiming writes buyerId on the table; the buyer's
-  // DERIVED list then carries the batch natively — no manual rows, nothing
-  // to corrupt, the receipt clears it like any derived row, and the money
-  // ledger bills the buyer.
 
   /** rebuild MY list against a just-written events state, without waiting a
    *  render for the tableDerived memo to catch up */
@@ -3488,8 +2991,6 @@ function App() {
   /**
    * THE SHOPPED-WEEK FREEZE (David, 2026-08-10): a bought week is
    * untouchable. A table is treated as shopped when its date falls in the
-   * current plan week and that plan is marked shopped. Future weeks are
-   * unshopped by definition; past dates are frozen by definition.
    */
   const weekShoppedFor = async (/** @type {string} */ date) => {
     const today = localIsoDate(new Date());
@@ -3511,8 +3012,6 @@ function App() {
   /**
    * Live plate solve for one table, from this device's cached targets.
    * Plating always derives LIVE (spec §10: the frozen pot is a contract for
-   * money and buying, never for what lands on a plate) so no weekShopped
-   * freeze applies here. Null unless the recipe is tagged `plated`.
    * @param {import("./lib/tables.js").TableEvent} t
    */
   const liveSynthFor = (/** @type {import("./lib/tables.js").TableEvent} */ t) => {
@@ -3525,11 +3024,6 @@ function App() {
       /** @type {any} */ (t).swaps,
     );
     if (!recipe || recipe.assembly !== "plated" || t.sameForEveryone) return null;
-    // rung 0f for render-time consumers: on a BOUGHT week with NO frozen
-    // pot, the food in the house is uniform quantities — a solved plate
-    // instruction would tell the cook to serve food that was never bought.
-    // A valid pot means the buy WAS solved, so solved plates are honest.
-    // Unknown (still loading) fails toward frozen.
     if (!parsePot(/** @type {any} */ (t).pot, recipe)) {
       const today = localIsoDate(new Date());
       const wk = isoWeekId(parseLocalIso(t.date));
@@ -3537,11 +3031,6 @@ function App() {
         t.date < today || shoppedWeeksRef.current === null || shoppedWeeksRef.current.has(wk);
       if (frozen) return null;
     }
-    // GUESTS ARE SEATS (canon P8): "us plus two" is the same pot with two
-    // extra plates on the stated default profile. They join here rather than
-    // at the view, so the LIVE solve and the FROZEN pot below see the same
-    // table — a guest in one and not the other is a buy that does not match
-    // the plates.
     const seats = [...(t.seats ?? []), ...guestSeats(t)];
     const targetsById = new Map();
     /** @type {Record<string, number>} */
@@ -3564,16 +3053,10 @@ function App() {
   /**
    * Claim-time missing-plan warning (spec R6): only a CONFIGURED seat (their
    * profile carries a fitness phase, meaning a plan exists somewhere) whose
-   * targets are unreadable or unsynced on THIS device warns. An unconfigured
-   * seat is a normal plate, never a warning — that distinction is what keeps
-   * the warning from crying wolf into silence.
    * @param {import("./lib/tables.js").TableEvent} t
    * @returns {string | null}
    */
   const missingPlanWarning = (/** @type {import("./lib/tables.js").TableEvent} */ t) => {
-    // gated on the ENGINE (Red Team 6): at zero tags a plan affects
-    // nothing about this dinner, and a warning about a plan with no effect
-    // is the wolf-cry R6 exists to prevent
     const recipe = bankRecipesRef.current.find((r) => r.id === t.recipeId);
     if (!recipe || recipe.assembly !== "plated" || t.sameForEveryone) return null;
     const names = [];
@@ -3637,13 +3120,6 @@ function App() {
       const cur = houseEventsRef.current.find((h) => h.house === house)?.events;
       if (!cur) return;
       let next = setTableBuyer(cur, tableId, buyerId, localIsoDate(new Date()));
-      // THE FREEZE (spec 10): FIRST TRIGGER WINS. A claim freezes a solved
-      // pot only when no VALID one exists (a buyer swap must never silently
-      // recompute the money contract after groceries may be bought; only
-      // REDO PLATES re-freezes, deliberately). A broken or orphaned pot is
-      // repaired here, same C5 semantics as the cooked trigger. Releasing
-      // the claim drops the pot only while the meal is uncooked. Uniform
-      // tables produce null and carry no pot - the inert path.
       const claimed = next.tables.find((x) => x.id === tableId);
       if (claimed) {
         const recipe = bankRecipesRef.current.find((r) => r.id === claimed.recipeId);
@@ -3734,10 +3210,6 @@ function App() {
     if (items.length !== cur.items.length) updateShopping({ ...cur, items });
   }, [updateShopping]);
 
-  // ---- OCCASIONS: dated overrides that take days off the generator --------
-  // Read for EVERY profile in the house, raw, same pattern as the combined
-  // shopping lists: one person sets another's colonoscopy prep up on his phone,
-  // so the screen has to see and write somebody else's file.
   const [occasions, setOccasions] = useState(
     /** @type {import("./lib/occasions.js").Occasion[]} */ ([]),
   );
@@ -3757,12 +3229,6 @@ function App() {
             await read(occasionsPathFor(pr.id), { raw: true }).catch(() => null)
           );
           for (const o of file?.occasions ?? [])
-            // the DIRECTORY is the authority on whose occasion this is
-            // (writeOccasion always writes to the owner's path). A stored
-            // profileId is ignored: the §8.8 sweep auto-writes shared state
-            // from this data, and honoring a spoofed field would let one
-            // corrupt file silently skip ANOTHER person's seats
-            // household-wide on every device (security review M1).
             all.push({ ...o, profileId: pr.id });
         }
         if (alive) setOccasions(all);
@@ -3776,14 +3242,6 @@ function App() {
     };
   }, [hasToken]);
 
-  // THE OCCASION SWEEP (per-person-plates-design §8.8): tables materialized
-  // AFTER an occasion was applied never met tablesToLeave, so a prep-day
-  // seat could quietly come back. Every device re-runs the seat-patch block
-  // over its cached occasions at load and on sync — idempotent (already-
-  // skipped seats are filtered), and ONLY the seat patch: never
-  // writeOccasion/applyOccasion, which drop and regenerate plan entries on
-  // the occasion's dates and would wipe recorded days on every app open
-  // (Tribunal loop-2 C1).
   useEffect(() => {
     if (occasions.length === 0 || houseEvents.length === 0) return;
     const today = localIsoDate(new Date());
@@ -3801,21 +3259,10 @@ function App() {
     }
   }, [occasions, houseEvents]);
 
-  // Seat rules for the SERVE STEP (spec §7.1): the cook's device screens
-  // every seat with whatever it has cached — cached-first reads, so this is
-  // instant when synced and silently rule-less when a seat's file has never
-  // reached this phone (the hard screen still protects that person on their
-  // own device; this only decides what the cook is told).
   const [serveRules, setServeRules] = useState(
     /** @type {Record<string, { diet?: string, avoidIngredients?: string[], avoidRecipes?: string[] } | null>} */ ({}),
   );
   useEffect(() => {
-    // the serve tile lives on the RECIPE route since Cook Mode's removal
-    // (2026-08-19). Reviewer catch: this guard still said "cook", a view the
-    // router can no longer produce, so serveRules stayed {} forever and
-    // every allergen SET-ASIDE row silently degraded to a plain plate line
-    // — the exact screen whose job is telling the cook who must not get
-    // the dish.
     if (route.view !== "recipe" || !route.table) return;
     const t = houseEventsRef.current
       .flatMap((h) => h.events.tables)
@@ -3852,10 +3299,6 @@ function App() {
     // a plain plate line. Re-runs are cached-first reads, cheap.
   }, [route.view, route.table, houseEvents]);
 
-  // COOKED for a table (spec §7.2): set-once on the table event, the only
-  // honest adoption signal the instrument has. No pantry consumption here —
-  // batch consumption for shared pots is deploy-2 scope, and guessing at it
-  // now would eat food twice once the frozen pot lands.
   const handleMarkTableCooked = useCallback(
     async (/** @type {string} */ tableId) => {
       for (const { house, events } of houseEventsRef.current) {
@@ -3863,21 +3306,11 @@ function App() {
         if (!t) continue;
         const today = localIsoDate(new Date());
         let next = setTableCooked(events, tableId, today, today);
-        // second freeze trigger (spec 10): COOKED freezes a solved pot when
-        // no VALID one exists. PARSE-AND-VALIDATE the raw field (loop-2 C5)
-        // so a malformed, permuted, or orphaned pot (a pot on a table with
-        // neither buyer nor cooked stamp, the N5 merge state, checked on
-        // the PRE-write table) gets REPAIRED rather than laundered into a
-        // legitimate-looking money contract by the cookedAt stamp.
         const recipe = bankRecipesRef.current.find((r) => r.id === t.recipeId);
         const orphan = Boolean(t.pot) && !t.buyerId && !t.cookedAt;
         const stored = next.tables.find((x) => x.id === tableId);
         if (stored && (orphan || !parsePot(stored.pot, recipe))) {
           const pot = await potStringFor(stored);
-          // ATE EVERYTHING TODAY marks several tables in one tap; another
-          // mark may have been written while this one waited, so stamp the
-          // FRESH copy, never the one read before the await (Tribunal
-          // Red Team + Realist, 2026-10-18: the last write lost the others)
           const fresh = houseEventsRef.current.find((h) => h.house === house)?.events ?? events;
           next = setTablePot(
             setTableCooked(fresh, tableId, today, today),
@@ -3893,10 +3326,6 @@ function App() {
     [writeHouseEvents],
   );
 
-  // the Plan row's one-tap COOKED (parts audit, 2026-09-21: two confirmations
-  // in ten weeks with the button two screens deep). A table entry confirms the
-  // TABLE, exactly as the serve step does; a personal entry confirms itself.
-  // Valid after the fact, never asks first (doctrine: one tap, retroactive).
   const handleCookedEntry = useCallback(
     (/** @type {Record<string, any>} */ entry) => {
       if (entry.table) void handleMarkTableCooked(entry.table);
@@ -3905,12 +3334,6 @@ function App() {
     [handleMarkCooked, handleMarkTableCooked],
   );
 
-  // ATE IT TAKEN BACK (P11, P1; David, 2026-11-12: "i clicked eat it for a
-  // meal that i didnt eat and i cannot unclick it"). The Plan row's button is
-  // a switch: a shared meal un-confirms its table, a personal one loses its
-  // stamp, and a day marked eaten in full stops being one. Food the tick
-  // took off the shelves goes back (the meal's `took` record); a tick made
-  // before that record existed has nothing to put back.
   const handleUneatEntry = useCallback(
     (/** @type {Record<string, any>} */ entry) => {
       const today = localIsoDate(new Date());
@@ -3923,10 +3346,6 @@ function App() {
       }
       const p = /** @type {import("./lib/plan.js").Plan} */ (planRef.current);
       const date = String(entry.date ?? "");
-      // THE DAY MARK COVERED THE SHARED DINNER TOO (2026-11-12): the phone's
-      // "Ate everything" stamps no table, so un-ticking one meal used to
-      // un-mark that night's shared dinner with it. The day's other shared
-      // meals are confirmed the way ATE EVERYTHING in the app confirms them.
       if (dayAte(p, date)) {
         for (const t of tableDerived.entries) {
           if (t.table && t.date === date && t.table !== entry.table && !t.cookedAt)
@@ -3973,8 +3392,6 @@ function App() {
   /**
    * Write one profile's occasions file and every week plan the occasion
    * touches. An occasion can straddle two ISO weeks (a Sunday procedure
-   * with a Thursday prep day does), so the plan write is per week, never
-   * "this week" — that assumption is exactly how a prep day goes missing.
    * @param {Record<string, any>} o
    * @param {"apply" | "remove"} mode
    */
@@ -4012,9 +3429,6 @@ function App() {
   /**
    * Screen a draft occasion's food against the OCCASION OWNER's diet and
    * avoid list, not the device owner's. This is the whole reason it exists:
-   * David builds his mother's prep week on his own phone, so every recipe the
-   * picker offered was filtered through HIS allergens. Hers are the ones that
-   * matter. Returns recipeId -> reasons, empty when clean.
    * @param {string} profileId
    * @param {string[]} recipeIds
    */
@@ -4101,9 +3515,6 @@ function App() {
       if (house !== myHouseOf()) return; // amendment 5: foreign houses are read-only
       const cur = houseEventsRef.current.find((h) => h.house === house)?.events;
       if (!cur) return;
-      // cancelling a table cancels DINNER FOR THE WHOLE HOUSE, from any
-      // seat's phone — a tap that edits three other people's evenings gets a
-      // question first (Tribunal U2: "skip mine" is the personal exit)
       const seats = cur.tables.find((t) => t.id === id)?.seats?.length ?? 0;
       if (
         seats > 1 &&
@@ -4142,12 +3553,6 @@ function App() {
     [writeHouseEvents],
   );
 
-  // ---- brigades (S3): the standing table ---------------------------------
-  // Everything a brigade does is done by materializing ordinary tables, so
-  // only two things live here: creating/removing the rule, and running the
-  // factory. The factory needs every member's targets (portions come from
-  // each person's own numbers), and those are per-profile raw reads, so this
-  // is async where table creation is not.
   const handleCreateBrigade = useCallback(
     (
       /** @type {{ name: string, memberIds: string[], slots: string[], cookId?: string, from: string, until: string }} */ b,
@@ -4181,14 +3586,6 @@ function App() {
     [writeHouseEvents],
   );
 
-  // AN OPEN RULE ROLLS ITSELF (David, 2026-10-18: "the shared kitchen
-  // shouldn't have an end date"). When an open rule no longer reaches three
-  // weeks out, its 28-day window moves forward and is saved, so it never
-  // lapses and no phone, old or new, ever sees it end. A rule written before
-  // v1.5 (no `open` key at all) is turned open, with Purdue's breaks, once:
-  // that is what he asked for, and EDIT can turn it off (stored open: false).
-  // rolledRule returns null when nothing would move, and a roll the record
-  // refuses is not retried, so this cannot loop.
   useEffect(() => {
     const house = myHouseOf();
     // the ref, like every other writer: the clobber guard reads it too
@@ -4220,19 +3617,7 @@ function App() {
   /**
    * ONE MORE PERSON ON ONE DAY (canon P8, David 2026-09-05). Seats a real
    * profile on this day's shared meals, each plate sized from THEIR targets
-   * (seatServingsFor, the same rule the pot uses), so the cook's total and the
-   * buy grow by exactly those plates. Returns a plain line saying how much
-   * more food that is; the next PICK DIFFERENT MEALS re-solves the day
-   * jointly with them at the table.
    */
-  // USE IT THIS WEEK (David, 2026-10-18: "give you the link to the recipe
-  // online and you generate a recipe that complies with everything and you
-  // add it into the system"). P12, P3. A recipe scanned from a link goes on
-  // one night's dinner: the shared dinner when the kitchen eats together that
-  // night (every seated person screened first, fail closed), otherwise his
-  // own dinner (his screen first). Pinned, so SET MY WEEK keeps it; BUILD
-  // adds its food. It stays out of GENERATE: a scanned recipe is unpromoted
-  // until audited (untrustedForAutoPlan).
   const handleUseThisWeek = useCallback(
     async (/** @type {Record<string, any>} */ recipe, /** @type {string} */ date) => {
       const day = parseLocalIso(date).toLocaleDateString([], { weekday: "long" });
@@ -4249,7 +3634,6 @@ function App() {
       if (cur && table) {
         /** @type {Map<string, Record<string, any> | null>} */
         const targetsById = new Map();
-        // the cook night AND every night that eats its pot (Tribunal, v1.7b)
         const fedSeats = cur.tables
           .filter((x) => x.leftoverOf === table.id)
           .flatMap((x) => x.seats ?? []);
@@ -4303,9 +3687,6 @@ function App() {
         (cur?.brigades ?? []).find((b) => b.memberIds.includes(me) && brigadeCovers(b, date)) ??
         null;
       if (!cur || !active) return { note: "No standing brigade covers that day.", retry: false };
-      // only someone this phone already shows may be seated, so a stray id
-      // cannot pull another house's profile onto it (Tribunal Red Team,
-      // 10/24, F5); readTargetsForSeat refuses the same way
       const mayShow = visibleProfilesRef.current.map((p) => String(p.id));
       if (!mayShow.includes(profileId))
         return { note: "Not added: that person is not on this phone's People list.", retry: false };
@@ -4360,7 +3741,6 @@ function App() {
   /**
    * LINK A ROOMMATE (People tab, 2026-10-16): they join this house and, when
    * a standing kitchen runs, its members, so every shared meal from the next
-   * SET MY WEEK on is cooked for them too.
    */
   const handleLinkRoommate = useCallback(
     async (/** @type {string} */ id) => {
@@ -4388,13 +3768,6 @@ function App() {
   );
 
   /** a brand-new person: the guest questionnaire, then straight back to Plan */
-  // JOIN BY LINK (guesthouse spec §8, 2026-09-14): mint a single-use code
-  // with THIS device's token and hand back the link to send. The invitee's
-  // phone never gets a token; the Worker writes their profile for them.
-  // AN ALLERGY FOR A HOUSEMATE (David, 2026-11-07: "no tree nuts for
-  // elliot"): the kitchen's admin may ADD an allergy to someone in the
-  // kitchen, through their own targets file, the same field their own
-  // profile edits. Add only: taking one off stays the person's own call.
   const handleAddAllergy = useCallback(
     async (/** @type {string} */ id, /** @type {string} */ key) => {
       const cur = /** @type {any} */ (await readTargetsOf(id));
@@ -4435,11 +3808,6 @@ function App() {
   /**
    * Run a brigade over a week — THE week engine since 2026-08-30 (monolith):
    * deterministic picks (the FNV walk) sized by the day composer so every
-   * member's day lands inside their own calorie and protein bands, offline,
-   * with a per-seat per-day report. ANY member may call it: the ids are
-   * deterministic, so whoever gets there first fixes the week and a second
-   * device's write merges onto the same rows. `cookId` decides who shops,
-   * not who is allowed to generate.
    */
   const handleRunBrigade = useCallback(
     async (/** @type {string} */ brigadeId, /** @type {string} */ week, regenerate = false) => {
@@ -4461,8 +3829,6 @@ function App() {
         );
         plansById.set(id, raw ? normalizePlan(raw, week) : null);
       }
-      // GUEST SEATS (2026-09-05): anyone seated on this brigade's tables who is
-      // not a member but is a real profile is composed from THEIR targets
       const knownIds = new Set(allProfilesRef.current.map((p) => p.id));
       const guestIds = new Set(
         cur.tables
@@ -4482,10 +3848,6 @@ function App() {
       const run = regenerate
         ? { ...brigade, salt: (Number(/** @type {any} */ (brigade).salt) || 0) + 1 }
         : brigade;
-      // THE COMPOSER SEES COST (David's yes, 2026-08-30): per-serving eaten
-      // cost at my store for every bank recipe, computed once per run.
-      // Unpriced recipes get the bank MEDIAN — neither free nor banned —
-      // and with no catalogue or store the composer runs exactly as before.
       const cat = priceCatalogueRef.current;
       const store = myPriceStore();
       /** @type {((recipeId: string) => number) | undefined} */
@@ -4495,9 +3857,6 @@ function App() {
       /** @type {((food: string, qty: number, unit: string) => number) | undefined} */
       let priceNeed;
       if (cat && store) {
-        // TRIP cost, not eaten cost (David, 2026-09-24: "how can 3 days of
-        // food be $121"): what each recipe adds to THIS trip, whole packages
-        // for what the kitchen lacks, nothing for what it holds
         const has = kitchenHas(pantryRef.current, shoppingRef.current);
         /** @type {Map<string, number>} */
         const perServing = new Map();
@@ -4516,18 +3875,9 @@ function App() {
         for (const r of bankRecipesRef.current)
           items.set(r.id, recipeTripItems(r, cat, store, has));
         tripItems = (rid) => items.get(rid) ?? [];
-        // the week's summed need for one food, in whole packages (the cap
-        // reads the pot-sized trip, not the written recipes: 2026-09-25)
         priceNeed = (food, qty, unit) => itemCost({ food, qty, unit }, cat, store)?.cost ?? 0;
       }
-      // the kitchen's per-person weekly budget: the members who set one
-      // each person's own number, added up (David, 2026-11-27: "the $50 is
-      // just for me ... they pay their own 50")
       const baseBudget = houseBudget(brigade.memberIds.map((id) => targetsById.get(id)))?.house;
-      // LAST WEEK'S OVERAGE COMES OFF THIS WEEK (David, 2026-11-06: "if
-      // necessary can go above but that means next weeks should be less"):
-      // the members' plans for the week before this run, whichever recorded
-      // the house trip
       let prevForBudget = null;
       for (const id of brigade.memberIds) {
         const raw = /** @type {any} */ (
@@ -4546,8 +3896,6 @@ function App() {
       const budgetUsd = wk ? Math.max(1, wk.cap) : baseBudget;
       const budgetCarried = wk?.carried ?? 0;
       const bankById = recipesById(bankRecipesRef.current);
-      // `bought` (David, 2026-09-06) still decides PICK DIFFERENT MEALS and
-      // past pots; a plain SET keeps every set table via keepSet (2.0, I-01)
       const pantryNow = pantryRef.current;
       const listNow = shoppingRef.current;
       // SUNDAY'S DINNER IS THE BATCH unless the rule saved it off (2.0,
@@ -4556,7 +3904,6 @@ function App() {
       const planned = {
         ...run,
         sundayBatch: sundayBatchOn(run),
-        // TWO SUNDAY POTS unless the rule saved one (David, 2026-10-25)
         sundayTwoPots: sundayTwoPotsOn(run),
       };
       const { events, made, thin, report, swept, notes, nights } = planBrigadeWeek(cur, planned, {
@@ -4594,12 +3941,6 @@ function App() {
       // when no new meal was made
       if (made > 0 || events.tables.length !== cur.tables.length) writeHouseEvents(house, out);
 
-      // the RUNNER's dining swipes land in their plan right now, pinned, so
-      // the covered credit the composer just counted is visible food on the
-      // Plan tab, not an invisible assumption (the 2026-08-24 lesson) — and
-      // the run REPORTS both its own seeding and the swipes it merely
-      // ASSUMES for housemates, whose plans are theirs alone to write
-      // (Tribunal veto): "named, not implied" (Final Gate Usability).
       const me = activeProfile();
       const myTargets = targetsById.get(me);
       const buffet = (myTargets?.currencies ?? []).find(
@@ -4660,14 +4001,8 @@ function App() {
   );
   runBrigadeRef.current = handleRunBrigade;
 
-  // Tribunal amendment 1a: creation-time diet/avoid screen per prospective
-  // seat, reading each profile's own targets (raw paths per SCHEMAS.md)
   const handleSeatScreen = useCallback(async (/** @type {string} */ recipeId) => {
     const recipe = recipesById(bankRecipesRef.current).get(recipeId);
-    // fails closed (schelkin, 10/23): an unread profile used to screen as
-    // clean, and with the 2.0 sync scope an unseated guest always reads as
-    // unread. seatScreen names it, so the seat is refused, not waved on.
-    // A dish not in the bank refuses every seat too (terrigen, 10/27)
     return screenSeats(recipe, allProfilesRef.current, (id) => readTargetsOf(id).catch(() => null));
   }, []);
 
@@ -4717,12 +4052,6 @@ function App() {
       if (live.length === 0) throw new Error("everyone skipped this table, nothing to tailor");
       const facts = await handleDinerFacts(live.map((s) => s.id));
       const today = localIsoDate(new Date());
-      // A PER-PORTION DISH IS ARITHMETIC, NOT AI (David, 2026-09-13: "ai
-      // tailoring needs to be fixed"). The 09-07 bowl came back telling him to
-      // add a scoop of protein powder (out of the bowl since 08-29) and to
-      // build the base from every topping "as cooked", because the model was
-      // handed the whole pool as one pot. Each seat of a bowl is its own
-      // portion of today's list; no model is asked.
       const result = isPerBowl(recipe)
         ? // each seat's own avoid list, so an optional row they avoid is
           // left off their plate; an unread list (null) gets no plate
@@ -4733,10 +4062,6 @@ function App() {
             Object.fromEntries(facts.map((f) => [f.id, f.unconfirmed ? null : f.avoid])),
           )
         : // a cooked dish: the model sees the WHOLE POT at the table's real
-          // total and each seat's share of it, and every line it returns is
-          // screened against the dish's own ingredients afterwards (code,
-          // never an AI judgment): no powders, no supplements, no food the
-          // pot does not hold.
           screenTailorToDish(
             await tailorTable(
               dishContext(recipe, live),
@@ -4760,9 +4085,6 @@ function App() {
     [writeHouseEvents, handleDinerFacts],
   );
 
-  // the human half of the auto-plan trust fence: one tap sets promoted:true
-  // on an AI-written bank recipe (hbp-annotated / ai-special), letting the
-  // week generator and brigades use it. Writing the flag IS the audit.
   const handlePromoteRecipe = useCallback(async (/** @type {Record<string, any>} */ recipe) => {
     const promoted = { ...recipe, promoted: true };
     await write(`recipes/${recipe.id}.json`, /** @type {any} */ (promoted), { raw: true });
@@ -4785,19 +4107,6 @@ function App() {
         // ("quick stir-fry") never overwrite each other's recipe
         recipeId = `special-${slug(s.name)}-${date}`;
         const effort = s.totalTime <= 15 ? "assembly" : s.totalTime <= 30 ? "cook" : "project";
-        // SPECIALS ARE FULL BANK CITIZENS on the fields the promise suite
-        // enforces (found 2026-08-29 scorch: six week-run smoothie specials
-        // landed as equipment-less "dinners" with no safeDays and no audited
-        // key, failing P7, P12 and the equipment fence at once — this writer
-        // predated the 2026-08-28 smoothie/snack slots and stamped every
-        // special "dinner"). mealType follows the SLOT it was invented for;
-        // audited is explicitly null (P12's legal "never audited" state — a
-        // guest of the plan, fenced from auto-planning by its ai-special
-        // tag, never a silent absence); safeDays is a conservative window
-        // (a blended drink keeps a day, anything else three, matching the
-        // bank's own audited specials); equipment is the slot's honest
-        // minimum: a smoothie needs the blender, a cooked special needs a
-        // burner, an assembly plate needs nothing.
         const recipe = {
           id: recipeId,
           name: s.name,
@@ -4828,9 +4137,6 @@ function App() {
   /**
    * Add one decided shared meal to a house's events: the table plus, when
    * the decision carries per-person plate specs, its tailor block. Pure over
-   * `events` so a week of meals composes into ONE events write. `buyerId`
-   * pre-claims the groceries (the week runner shops today — 21 I'LL-BUY-THIS
-   * taps is not a flow).
    * @type {(events: any, decision: Record<string, any>, participantIds: string[], recipeId: string, date: string, slot: string, name: string, today: string, targetsById?: Map<string, any>) => any}
    */
   const tableFromDecision = useCallback(
@@ -4843,17 +4149,11 @@ function App() {
           date,
           slot,
           recipeId,
-          // seats sized from each person's own targets (E3, 2026-08-30) —
-          // the old `: 1` fallback fed a 3700 kcal and a 2850 kcal person
-          // identical plates and shrank the buy to match
           seats: participantIds.map((id) => {
             const servings =
               recipe && targetsById?.get(id)
                 ? seatServingsFor(targetsById.get(id), slot, recipe)
                 : 1;
-            // the plate screen on the AI pick too (Tribunal Realist, round
-            // 2): a person whose profile refuses the dish, or cannot be read,
-            // is seated skipped with the reason, never served it
             const no = seatScreen(recipe, targetsById?.get(id));
             return no.length > 0
               ? {
@@ -4914,11 +4214,6 @@ function App() {
     [writeHouseEvents, decisionRecipeId, tableFromDecision],
   );
 
-  // Adherence scoreboard (David, 2026-07-24): every household member's
-  // CURRENT-week score from the same raw files the honest-state features
-  // write (plan cookedAt/shoppedAt + daily logs). Same yardstick for
-  // everyone — that's what makes the leaderboard a competition. Purely
-  // derived, nothing stored.
   const [scoreboard, setScoreboard] = useState(
     /** @type {{ id: string, name: string, emoji: string, score: number, cooked: { done: number, total: number }, shopped: boolean }[]} */ ([]),
   );
@@ -4942,10 +4237,6 @@ function App() {
             return { p, planRaw };
           }),
         );
-        // ONE receipt per house per week is the designed flow — the scanner's
-        // shoppedAt credits every housemate's scoreboard, same houseShopped
-        // rule the recipe gate already learned (Tribunal U9: a family with
-        // one shopper must not cap three people at 80 all week)
         const anyShopped = raws.some((r) => Boolean(/** @type {any} */ (r.planRaw)?.shoppedAt));
         const rows = raws.map(({ p, planRaw }) => {
           const credited =
@@ -4980,12 +4271,6 @@ function App() {
   const [ledger, setLedger] = useState(normalizeLedger(null));
   const ledgerRef = useRef(ledger);
   ledgerRef.current = ledger;
-  // THE RECORDER WAITS FOR THE READ (pierogi, 2026-10-04): the recorder used
-  // to run against the EMPTY initial ledger whenever the house events loaded
-  // first, so it wrote only the entries it could rebuild (tables still within
-  // retention) and the merge read every older entry as a deletion. Live:
-  // 62 unsettled entries became 33 on one page load. No ledger write until
-  // the house ledger file has been read at least once.
   const [ledgerLoaded, setLedgerLoaded] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -5072,8 +4357,6 @@ function App() {
 
   const moneyBalances = useMemo(() => balancesFor(ledger, me), [ledger, me]);
 
-  // CONFIRMED MONEY (David, 2026-10-05): a person records who paid and how
-  // much; the meal records above only weight the split.
   const myHouseNow = /** @type {string} */ (
     allProfiles.find((p) => p.id === me)?.household ?? "home"
   );
@@ -5081,10 +4364,6 @@ function App() {
     () => allProfiles.filter((p) => (p.household ?? "home") === myHouseNow).map((p) => p.id),
     [allProfiles, myHouseNow],
   );
-  // what each of us eats from the shared meals of the 7 days a trip starts:
-  // the house tables priced at their eaten share (planned ones included,
-  // since the groceries are bought FOR them), plus recorded meals that date
-  // range for tables that already left the events file
   const moneyWeightsFor = useCallback(
     (/** @type {string} */ from) => {
       try {
@@ -5169,14 +4448,6 @@ function App() {
   );
 
   const publicAlarm = repo?.privacy === "PUBLIC";
-  // A DEAD TOKEN MUST BE LOUD, not a two-word badge in a corner.
-  // The statusline already flips to "⚠ n UNSAVED" when a push fails, and that
-  // is not enough: you press GENERATE, watch a whole week appear on screen,
-  // and nothing tells you it will evaporate on reload. `tokenBroken` covers
-  // BOTH failure modes and they need opposite instructions — "invalid" means
-  // renew it, "norepo" means the token is fine and its repository access is
-  // wrong, and telling someone to renew in the norepo case is the instruction
-  // that cost David five tokens on 2026-08-16.
   const syncDead = savingDead(repo?.auth, sync.pending);
   // throttling is not a broken token and must not send anyone to regenerate a
   // working one; it says so and gets out of the way
@@ -5188,11 +4459,6 @@ function App() {
   // planned recipe — bans govern picking, not what an existing entry means
   const recipeById = (/** @type {string | undefined} */ id) => allRecipes.find((r) => r.id === id);
 
-  // WHO CANNOT EAT A PLANNED DINNER, per seat, for the Plan rows (shrike
-  // 2026-10-25: a housemate adds an allergy and the plan keeps the unsafe
-  // dinner with no warning). The kitchen rule's own screen (plateRefusal); a
-  // seat whose targets are not read yet shows nothing here, the Table tab
-  // still fails closed on it. Keyed by table id.
   /** @type {Record<string, { name: string, reasons: string[] }[]>} */
   const seatClashes = {};
   for (const t of plannerBrigade?.tables ?? []) {
@@ -5214,15 +4480,9 @@ function App() {
 
   const loading = recipes.length === 0 && hasToken;
 
-  // Cook Mode is gone (David 2026-08-19): the recipe page carries the timer
-  // (entry COOKED write) and the serve tile (table COOKED write). The serve
-  // model derives here exactly as the old cook route did (spec §7.1).
   const routeTable = route.table
     ? houseEvents.flatMap((h) => h.events.tables).find((t) => t.id === route.table)
     : undefined;
-  // the quick card over the plan shows the dish the same way the page does
-  // (audit 2026-11-06, finding 2: it showed the full meat while the list
-  // bought the proportioned amount)
   const peekTable = peek?.tableId
     ? houseEvents.flatMap((h) => h.events.tables).find((t) => t.id === peek.tableId)
     : undefined;
@@ -5446,10 +4706,6 @@ function App() {
         tableId=${routeTable?.id}
         tableUnresolved=${Boolean(route.table && !routeTable)}
         potRows=${(() => {
-          // spec 11.5: a solved table's recipe page shows TONIGHT'S pot.
-          // Uniform (every untagged dish) renders cookPlan verbatim. Once a
-          // pot is FROZEN it is the contract for what was bought (spec 10)
-          // and wins over a live re-solve; live covers pre-freeze only.
           const rt = routeTable;
           if (!rt) return undefined;
           const bank = bankRecipes.find((r) => r.id === rt.recipeId);
@@ -5492,9 +4748,6 @@ function App() {
             : []
         }
         avoid=${
-          // the viewer's own list; null while it is unread, so the page says
-          // "not checked" and lists no optional extra rather than every one
-          // (1.96 Final Gate, Engineer M2 / Red Team F4: it failed open)
           targets ? (targets.avoidIngredients ?? []) : null
         }
       />`
@@ -5609,16 +4862,10 @@ function App() {
       />`
     }
     ${
-      // GUEST PROFILE (guesthouse spec §8, David's yes 2026-08-29): the
-      // same questionnaire the gate uses, stamped guesthouse, never a
-      // sign-in — hand the phone over, they fill it, the reload lands
-      // back on Tables with them seatable
       route.view === "guest" &&
       html`<${ProfileGateView}
         guest
         onDone=${() => {
-          // back to wherever the questionnaire was opened from (the Plan
-          // tab's "+ add someone", 2026-09-05), Tables by default
           let back = "#/tables";
           try {
             back = sessionStorage.getItem("mise.guestBack") || back;
@@ -5863,29 +5110,9 @@ function App() {
 
 /**
  * ?fresh=1 — the one-tap cure for a wedged install.
- *
- * David, 2026-07-26: after a deploy his phone painted the Plan page but no
- * button responded. That is the signature of a half-updated service worker:
- * the old SW keeps serving some cached modules while the page runs newer
- * ones, so the tree renders and then never wires up. The controllerchange
- * reload above handles the normal case, but if the SW itself is stuck there
- * is nothing on a phone to clear it: no devtools, and the installed PWA has
- * no address bar.
- *
- * So the escape hatch is a URL. Opening the app with ?fresh=1 unregisters
- * Mise's worker, drops Mise's caches, and reloads clean. It runs BEFORE the app
- * renders, and it never touches localStorage, so the token, the profile and
- * every queued write survive.
  */
 /**
  * ?notour=1 — drop the guided-tour state for every profile on this device.
- *
- * The tour overlay is a full-screen fixed layer, so a run that gets stuck
- * takes the whole app with it and there is nothing left to tap, including
- * anything that would end the tour. The overlay now always carries its own
- * CLOSE button, but a device already wedged needs a lever from outside, and
- * on a phone the only lever is a URL. Deliberately narrow: this clears the
- * tour keys and nothing else, so the token, profile and queued writes stay.
  */
 if (location.search.includes("notour")) {
   for (const k of Object.keys(localStorage)) {
@@ -5897,11 +5124,6 @@ if (new URLSearchParams(location.search).get("fresh") === "1") {
   const clean = location.href.split("?")[0] + location.hash;
   void (async () => {
     try {
-      // OWN worker and caches only (audit 2026-11-06, finding 4): every PWA
-      // on janniksin.github.io shares this origin, and clearing them all
-      // left Tally, Finesse and the rest without their offline copy, the
-      // same failure sw.js's activate handler was fixed for on 2026-08-18.
-      // register("./sw.js") scopes the worker to this page's folder.
       const own = new URL("./", location.href).href;
       const regs = await navigator.serviceWorker?.getRegistrations?.();
       for (const r of regs ?? []) if (r.scope === own) await r.unregister();
@@ -5915,16 +5137,6 @@ if (new URLSearchParams(location.search).get("fresh") === "1") {
 
 /**
  * Show the error instead of dying quietly.
- *
- * David, 2026-07-26: "none of the buttons work. i can scroll on the plan page
- * but that is it." That is what a throw during re-render looks like from the
- * outside: the last good screen stays painted, scrolling still works because
- * the compositor owns it, and every tap runs a handler that dies on the way
- * back. Nothing on screen says so, and on a phone there is no console to ask.
- *
- * So the app now says so itself. A fixed banner, above everything, carrying
- * the real message and a COPY button, so the failure can be read off the
- * device that actually has it instead of guessed at from another machine.
  */
 function showCrash(/** @type {string} */ what, /** @type {any} */ err) {
   const message = err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err);
@@ -5958,11 +5170,6 @@ window.addEventListener("unhandledrejection", (e) => showCrash("promise", e.reas
 /**
  * A GUEST'S PHONE (David, 2026-10-18: his invite link "just pulls up to the
  * GitHub thing ... It just says David as a profile and then add another
- * profile"). A fresh phone has no chosen profile, so the boot below used to
- * render the profile chooser, with the built-in default profile, before the
- * router ever saw #/join: an invited guest never reached the invite form.
- * An invite or status link now renders on its own, with no profile, no
- * token and no household data on the device; every other route is unchanged.
  */
 function GuestLinkRoot() {
   const [route, setRoute] = useState(() => parseRoute(location.hash));
@@ -5971,8 +5178,6 @@ function GuestLinkRoot() {
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
-  // v1.6 (David, 2026-10-18): Welcome to Mise with LOG IN / SIGN UP; once
-  // in, only the guest's own meals and their recipes
   const [session, setSession] = useState(() => guestSession());
   const signedIn = (/** @type {string} */ s) => {
     setGuestSession(s);

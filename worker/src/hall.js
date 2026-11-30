@@ -1,23 +1,3 @@
-// PURDUE DINING PROXY (P10).
-//
-// This exists for exactly one reason, and it is worth writing down because I
-// argued against it an hour before writing it: **Purdue's API sends no
-// Access-Control-Allow-Origin header.** It is public and keyless, so curl and
-// node reach it happily, and a browser will not. The app's CSP already allowed
-// api.hfs.purdue.edu and that was never the blocker; CORS was. The first click
-// on a real device said "Failed to fetch" and that is what found it.
-//
-// So the Worker proxies. Two routes, both dumb pass-throughs that add nothing
-// but a CORS header, because the parsing lives in `app/lib/dininghall.js`
-// where it is pure and tested and must not be duplicated here.
-//
-//   POST /hall/day    { court, date }  -> the published day menu
-//   POST /hall/items  { ids: [...] }   -> nutrition for many dishes AT ONCE
-//
-// The batch on /hall/items is the other reason this is a win rather than a
-// tax: the item endpoint is the only place nutrition lives, so a dinner menu
-// is ~40 separate lookups. Doing them from a phone on dorm wifi is forty round
-// trips; doing them here is one.
 
 const API = "https://api.hfs.purdue.edu/menus/v2";
 

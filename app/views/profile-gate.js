@@ -45,16 +45,6 @@ const stored = (key) => {
 /**
  * Full-screen profile chooser: shown by main.js when localStorage's
  * mise.activeProfile is unset (fresh install, or after System's "switch
- * profile" clears it). Tapping a profile sets the key and reloads — same
- * clean pattern as token entry — so every scoped read/write re-derives from
- * the new value on next boot.
- *
- * ADD PROFILE is a questionnaire, not a bare name field: height/weight/age/
- * activity/goal feed targetsFromQuestionnaire (Mifflin-St Jeor) so the new
- * profile boots with working macro targets, meal slots, and Daily Dozen —
- * no Claude session required to onboard a household member. Recipes come
- * from the shared bank (phases-filtered), so an empty profiles/<id>/recipes/
- * is a working state, not a broken one.
  * @returns {import("preact").VNode}
  */
 /** Allergen preset ids — must match ALLERGEN_TERMS keys in app/lib/targets.js. */
@@ -157,10 +147,7 @@ export function ProfileGateView({
   const [budget, setBudget] = useState(/** @type {"tight" | "normal" | "loose"} */ ("normal"));
   const [stores, setStores] = useState("");
   const [shopsPerWeek, setShopsPerWeek] = useState(1);
-  // richer-survey additions (2026-07-19): shorten the chat onboarder to pennies
   const [household, setHousehold] = useState("home");
-  // family layer (2026-07-21): family = who you ARE (the gate groups by it);
-  // household = who you shop with right now (movable in Settings)
   const [family, setFamily] = useState("");
   // typical restaurant/free meals per week — pre-fills nothing yet, but the
   // assistant and the OUT-slot suggestions will read it (targets.mealsOutPerWeek)
@@ -205,21 +192,15 @@ export function ProfileGateView({
     };
   }, []);
 
-  // THE ADMIN ROW NEEDS ITS PASSKEY (Tribunal plan gate, 2026-10-18: on a
-  // roommate's phone, tapping the admin's name would have shown the family)
   const [askPin, setAskPin] = useState(/** @type {string | null} */ (null));
   const [pin, setPin] = useState("");
   const [pinErr, setPinErr] = useState("");
   const [typedName, setTypedName] = useState("");
-  // NO TOKEN, NO NAMES (David, 2026-11-02, P3): a phone that was never
-  // connected lists nobody, so nobody lands in the admin's profile
   const noToken = !guest && !invite && !edit && !getToken();
   const [connecting, setConnecting] = useState(false);
   const [tokenDraft, setTokenDraft] = useState("");
   const [tokenErr, setTokenErr] = useState("");
   const [checking, setChecking] = useState(false);
-  // check the token before opening the kitchen: a refused one would only
-  // bring back the built-in default list (David, 2026-11-02)
   const saveToken = async () => {
     if (!tokenDraft.trim() || checking) return;
     setToken(tokenDraft);
@@ -236,8 +217,6 @@ export function ProfileGateView({
     setTokenErr(problem);
   };
   const adminDevice = stored(ADMIN_DEVICE_KEY) === "1";
-  // a new profile joins this device's own house unless this is the admin's
-  // device (Tribunal Red Team: "+ add profile" could be typed into the family)
   const mayPlaceAnywhere = !boundaryOn(profiles) || adminDevice;
   const houseForNew = () =>
     allowedNewHouse(profiles, stored(DEVICE_HOUSE_KEY), adminDevice, household);
@@ -272,8 +251,6 @@ export function ProfileGateView({
       return;
     }
     if (!(await maySwitchTo(target, withPin, adminDevice, { profiles, deviceHouse }))) {
-      // a miss wipes the box (David, 2026-10-18: old digits stayed, so every
-      // retry was the old digits plus the right passkey and never matched)
       setPin("");
       setPinErr(
         keyOf(target) || crossHouse
@@ -282,8 +259,6 @@ export function ProfileGateView({
       );
       return;
     }
-    // a sign-in from the built-in default list (offline, empty cache) never
-    // verifies the profile on this phone (Tribunal Red Team, loop 1)
     signIn(id, !fallback);
   };
 
@@ -305,9 +280,6 @@ export function ProfileGateView({
     numeric.weightLb >= 60 &&
     numeric.weightLb <= 500;
 
-  // YOUR PROFILE, EDITED (v1.8, P3): the survey pre-filled from the file
-  // in edit mode a person with no body numbers on file starts with no sex
-  // picked (Tribunal Realist: the "f" default would save a female body)
   const [sexPicked, setSexPicked] = useState(!edit);
   const [statedCal, setStatedCal] = useState("");
   const [statedPro, setStatedPro] = useState("");
@@ -468,9 +440,6 @@ export function ProfileGateView({
   };
 
   const addProfile = async () => {
-    // the login boxes live at the top of a long form: a tap with them empty
-    // says so up there instead of a grey button that never explains itself
-    // (audit 2026-10-18)
     if (formValid && !saving && !busy && !extraValid) {
       onExtraInvalid?.();
       return;
@@ -498,15 +467,7 @@ export function ProfileGateView({
       name: trimmedName,
       emoji: emoji.trim(),
       phase: targets.phase,
-      // INVERTED DEFAULT (council 2026-08-02): a new profile starts at the
-      // family minimum — plan, list, dinners, settings. Extra surfaces
-      // (check-in, scoreboard, money) get hand-added to capabilities when
-      // that person actually wants them; features argue their way IN.
       capabilities: /** @type {string[]} */ ([]),
-      // "home" (or blank) is the default: store as absent, not a string.
-      // A guest lands in the guesthouse, always: an explicit slug that
-      // belongs to nobody (the spec's correction 1 — no household at all
-      // would silently mean "home", a real kitchen with real shelves)
       ...(guest
         ? { household: "guesthouse" }
         : houseForNew().trim() && houseForNew().trim().toLowerCase() !== "home"
@@ -526,10 +487,6 @@ export function ProfileGateView({
       );
       return;
     }
-    // await the cache writes (not the network flush, which queues and
-    // survives fine) so the reload below never races the local records.
-    // Both paths are raw: the gate runs BEFORE a profile is chosen, so
-    // scoping must not apply. profiles.json is never scoped anyway.
     await writeTargetsOf(id, targets);
     // G2: append against the REAL list, never this component's snapshot —
     // a device that hadn't synced used to erase every profile it didn't
@@ -1218,20 +1175,11 @@ export function ProfileGateView({
         </p>`
       }
       ${
-        // family = the top-level grouping (David's structure, 2026-07-21):
-        // people belong to a family; households are the movable shopping
-        // unit inside SYS. Headers only appear once 2+ families exist.
         (() => {
           const famOf = (/** @type {Record<string, any>} */ p) => p.family ?? "";
-          // §5: a guesthouse profile is never a sign-in identity — Sam must
-          // not see Priya, so nobody is ever "inside" the guesthouse. And
-          // only this device's own household (privacy.js, 2026-10-18): a
-          // fresh device lists no one and asks for a name below.
           const offerable =
             chooserRows(profiles, getToken(), stored(DEVICE_HOUSE_KEY), adminDevice) ?? [];
           const fams = [...new Set(offerable.map(famOf))];
-          // family headings are the admin's view: on a roommate's phone the
-          // heading named the admin's family (Tribunal Realist, 2026-10-18)
           const showHeaders =
             (!boundaryOn(profiles) || adminDevice) &&
             fams.filter(Boolean).length > 0 &&
@@ -1263,10 +1211,6 @@ export function ProfileGateView({
       }
       ${
         askPin &&
-        // dots, not digits (David, 2026-11-02: "cause it is a password. so
-        // i mean should see how many characters but not the actual
-        // character"; this replaces his 10/18 "you can show the numbers");
-        // the number pad stays; the box gets the full width, OPEN under it
         html`<form
           class="tile pin-form"
           onSubmit=${(/** @type {any} */ e) => {
@@ -1293,8 +1237,6 @@ export function ProfileGateView({
         </form>`
       }
       ${
-        // a fresh device only (Tribunal Red Team): on a device that already
-        // belongs to a household, a typed name could reach another one
         !guest &&
         !invite &&
         !noToken &&

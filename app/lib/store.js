@@ -1,11 +1,3 @@
-// Offline-first store (CLAUDE.md Part 2, rule 3). Views read and write HERE,
-// never against the network directly.
-//
-//   read:  cache answers instantly; a background revalidate refreshes clean
-//          files from GitHub and notifies subscribers.
-//   write: lands in the cache immediately (dirty + queuedAt), then flush()
-//          pushes queued files in order — with sha, merging on conflict —
-//          whenever we're online. Offline writes simply stay queued.
 
 import { dbDeleteIfClean, dbGet, dbGetAll, dbUpdate, dbDelete } from "./db.js";
 import { listDir, readFile, writeFile, dataBranch } from "./github.js";
@@ -41,15 +33,6 @@ export function activeProfile() {
 /**
  * THE ONE PLACE THE SCOPING RULE EXISTS. David stays at the data-repo root
  * (his live synced mise-data repo is never migrated); every other profile's
- * files live under `profiles/<id>/`. `profiles.json` is the one path that is
- * NEVER scoped — it has to be readable before a profile is even chosen.
- *
- * The comment above `scoped()` used to call itself "the one scoping
- * chokepoint" while SEVENTEEN open-coded copies of this same ternary lived in
- * main.js, each rebuilding a cross-profile path by hand. That is why this
- * takes the profile id as an argument: cross-profile reads are the majority
- * of the call sites, and a chokepoint only the active profile can pass
- * through is not one.
  * @param {string} id
  * @param {string} path
  * @returns {string}
@@ -62,7 +45,6 @@ export function pathFor(id, path) {
 /**
  * `pathFor` bound to whoever is signed in.
  * Exported only so tests can exercise it directly — views never call this;
- * they always go through read/write/readCollection below.
  * @param {string} path
  * @returns {string}
  */
@@ -72,46 +54,12 @@ export function scoped(path) {
 
 /**
  * Does this profile keep recipe overrides separate from the shared bank?
- *
- * False for david, and NOT as an optimization: `pathFor("david", "recipes")`
- * resolves to `"recipes"`, which IS the shared bank root. Reading that as his
- * "own" recipes would merge all 126 bank recipes into the per-profile pool a
- * second time. This is a semantic predicate, which is why it cannot be
- * absorbed into the path helper.
  * @param {string} id
  * @returns {boolean}
  */
 export function hasOwnRecipes(id) {
   return id !== "david";
 }
-
-// ---------------------------------------------------------------------------
-// THE FOOD PROFILE IS NOT FITNESS DATA (David, 2026-08-22)
-//
-// Mise and Anvil are separate apps. Everything Mise needs to plan food —
-// macros, calorie floor and ceiling, protein band, phase, meal slots, food
-// groups, avoided ingredients, weekly budget — has been living in a file
-// called `fitness/targets.json` since before the split, next to genuinely
-// fitness-owned fields. The path is a leftover, and it is the wrong shape for
-// two apps that no longer share a purpose.
-//
-// The canonical home is now `profile/targets.json`. The migration is
-// deliberately boring, because this is the most load-bearing file in the app
-// (P1 numbers, P3 knows-you, P8 plates all read it) and four people use Mise
-// daily:
-//   - reads try the new path and FALL BACK to the legacy one, so a profile
-//     that has not been migrated behaves exactly as it did yesterday;
-//   - writes go to the new path AND mirror to the legacy one, because Anvil
-//     still reads `fitness/targets.json` as its calorie and protein spine
-//     (anvil/app/lib/github.js, MISE_TARGETS) and refuses in code to write it.
-//     Mise is the only writer of both, so the mirror cannot diverge.
-// The mirror is removed, and the legacy file deleted, once Anvil is repointed.
-// Until then, deleting `fitness/targets.json` breaks Anvil.
-//
-// `fitness/daily.json` is NOT touched and is not the same problem: both apps
-// write it on purpose, through one sha-and-merge path, and merge.js resolves
-// it field-wise. That is a designed sharing, not leftover mixing.
-// ---------------------------------------------------------------------------
 
 /** Where a profile's food targets live now. */
 export const TARGETS_PATH = "profile/targets.json";
@@ -137,11 +85,6 @@ export async function readTargetsOf(id, readFn = read) {
 /**
  * A stored profile's avoid list, widened to today's allergen terms (Tribunal
  * Engineer + Red Team, 2026-10-18): the terms behind an allergy chip are
- * copied into avoidIngredients only when the survey is saved, so a profile
- * saved before the chip learned "mozzarella" never got it. Every read adds
- * the current terms for its stored `allergens` ids. Only ever ADDS terms
- * (stricter), keeps the stored order first, and returns the input untouched
- * when there is nothing to add.
  * @param {any} t
  * @returns {any}
  */
@@ -224,8 +167,6 @@ export const writeOccasionsOf = (id, data) =>
 /**
  * Cache-first read of profiles.json used by readProfiles. Offline-first: the
  * cached file is the source of truth for the gate (it must list every profile
- * even with no token / no signal). Falls back to the network only when nothing
- * is cached yet, and caches that result.
  * @param {string} path
  * @returns {Promise<{ data: Record<string, unknown>, sha: string } | null>}
  */
@@ -233,21 +174,6 @@ async function defaultProfilesRead(path) {
   const key = scoped(path);
   const rec = await dbGet(key);
   if (rec) {
-    // A CACHED PROFILE LIST IS NOT A FROZEN ONE (David, 2026-08-28).
-    //
-    // This return used to be bare, which made profiles.json the ONE file in
-    // the app that never refreshed: every other read goes through `read()`,
-    // which fires `revalidate` on the way past. So a device that had cached
-    // the list once kept serving that version forever. The symptom that found
-    // it: David moved into the Wayne house and Elliot was added, both landing
-    // in profiles.json — and his laptop went on reporting him in "thornton"
-    // with no Elliot anywhere, which silently pointed the whole app (pantry,
-    // ledger, events, the shopping trip) at the wrong kitchen and left the
-    // "add housemate" picker with nobody to offer.
-    //
-    // `revalidate` skips dirty records, so an unflushed local profile edit
-    // still wins, and it emits on change, so the views listening to
-    // onSyncChange re-read and repaint.
     void revalidate(key);
     return { data: rec.data, sha: rec.sha ?? "" };
   }
@@ -266,8 +192,6 @@ async function defaultProfilesRead(path) {
 /**
  * Reads the ROOT profiles.json — every profile chooser (the gate, System's
  * "switch profile") calls this. Cache-first via defaultProfilesRead. Falls
- * back to a single default David profile when the file is missing (fresh
- * install) or unreachable, so a fresh or pre-multi-profile install still boots.
  * @param {(path: string) => Promise<{ data: Record<string, unknown>, sha: string } | null>} [readFn]
  * @returns {Promise<{ profiles: Record<string, any>[] }>}
  */
@@ -282,9 +206,6 @@ export async function readProfiles(readFn = defaultProfilesRead) {
         // no profile chosen yet syncs nothing personal (activeProfile's
         // "david" default is the admin, which would sync everything)
         const chosen = localStorage.getItem("mise.activeProfile");
-        // v1.8 set mise.adminDevice with no check, so it counts only while the
-        // admin has no passkey; once he sets one, only a verified open does
-        // (Tribunal Red Team, 2.0 loop 2)
         const adminHasKey = Boolean(keyOf(profiles.find(isAdmin)));
         const trusted =
           Boolean(chosen) &&
@@ -299,10 +220,6 @@ export async function readProfiles(readFn = defaultProfilesRead) {
   } catch {
     // offline, no token, or read failure — fall back to David-only below
   }
-  // fallback: true tells choosers this is the built-in default, NOT the real
-  // list — they must say so ("your other profiles are safe, reconnect") and
-  // must never write a whole-array replacement built from it (see
-  // patchProfiles; that write is what erased a profile on 2026-07-20).
   return /** @type {{ profiles: Record<string, any>[], fallback?: boolean }} */ ({
     ...DEFAULT_PROFILES,
     fallback: true,
@@ -312,15 +229,6 @@ export async function readProfiles(readFn = defaultProfilesRead) {
 /**
  * The one safe WRITE path for profiles.json (G2). Loads the REAL list
  * (cache first, then network), applies `fn`, writes the result — so a
- * mutation can only ever be expressed against the true current profiles,
- * never against the David-only fallback. Returns false (writing nothing)
- * when the real list cannot be established:
- *  - network error / no token and nothing cached → refuse (the file may
- *    hold profiles this device has never seen);
- *  - confirmed 404 (fresh data repo) → allowed only with allowSeed, which
- *    the profile-creation flows pass — creating the first profile on a
- *    brand-new repo is the one legitimate from-scratch write.
- * The io params exist for tests only; views call it bare.
  * @param {(profiles: Record<string, any>[]) => Record<string, any>[]} fn
  * @param {{
  *   allowSeed?: boolean,
@@ -425,22 +333,10 @@ const fileCheckedAt = new Map();
 /** @type {Map<string, number>} */
 const passDoneAt = new Map();
 
-// THE SYNC SCOPE (Mise 2.0, A-03; David, 2026-10-18: "Nobody in West
-// Lafayette should be able to see my family"). A phone that has not verified
-// the admin syncs only its own household: a path under another household, or
-// under a profile outside its house and the guests at its tables (guests:
-// their targets files only, GUEST_FILES; guests.json and invites.json: the
-// admin's phone only), reads as
-// missing without asking GitHub, is never cached, and is purged from the
-// phone when the scope is set. The shared GitHub key can still reach those
-// files from devtools; a Worker or a split repo is the full fix (2.1).
 /** @type {((path: string) => boolean) | null} */
 let syncScope = null;
 /** @type {{ profileIds: string[], houses: string[] } | null} */
 let scopeBase = null;
-// guests seated at this phone's own tables, kept across launches so a cold
-// start never purges their targets before the events load (Tribunal
-// Engineer, 2.0 loop 1: offline, SET then skipped a guest as unreadable)
 const SCOPE_GUESTS_KEY = "mise.scopeGuests";
 /** @type {Set<string>} */
 let scopeGuests = new Set(
@@ -454,15 +350,9 @@ let scopeGuests = new Set(
   })(),
 );
 let scopeKey = "all";
-// David's own files sit at the data root (pathFor): they belong to the scope
-// only when he does. The shared bank, prices and the roster stay readable.
-// Keep in step with pathFor and docs/SCHEMAS.md: an unlisted root file is
-// readable by every phone. `david` is hard-coded exactly as in pathFor.
 const ROOT_PROFILE_FILES = /^(plans\/|fitness\/|profile\/|health\/|shopping\.json$|occasions\.json$|pantry\.json$)/;
 // guest passkey hashes and live invite codes: the admin's phone only
 const ADMIN_ONLY_FILES = /^(guests\.json|invites\.json)$/;
-// a guest is in scope only through their targets: the plate screen needs
-// those, nothing else of theirs (Tribunal Red Team, 2.0 loop 1)
 const GUEST_FILES = /^profiles\/[^/]+\/(profile|fitness)\/targets\.json$/;
 
 /**
@@ -524,7 +414,6 @@ async function applySyncScope() {
 /**
  * Limit this phone to some profiles and households and remove what it
  * already holds outside them; `null` lifts the limit (the admin's phone, or
- * a roster with no admin yet). Set by readProfiles on every read.
  * @param {{ profileIds: string[], houses: string[] } | null} scope
  * @returns {Promise<number>} how many cached files were removed
  */
@@ -551,20 +440,6 @@ export function setScopeGuests(ids) {
 /**
  * The targets of the ONE person being seated, read for real before the plate
  * screen runs (Mise 2.0, D-01, schelkin 10/23). A guest not yet seated is
- * outside this phone's SYNC SCOPE, so every read of her answered null and the
- * screen could only refuse her; seating is the deliberate act that admits
- * her, so it admits her targets files (GUEST_FILES, nothing else of hers)
- * first, then waits for GitHub (readNow). Not remembered across launches: the
- * next setScopeGuests, from the house's tables, keeps her if she was seated
- * and drops her again if she was not. The admin's phone has no scope, so
- * this is only the wait.
- *
- * Only someone this phone may already show is admitted (Tribunal Red Team,
- * 10/24, F5): an id from `mayShow` (the phone's visible profiles) or a guest
- * already seated at this household's tables (scopeGuests). Any other id
- * answers null before anything is fetched or the scope widens, so a typed or
- * stale id cannot pull a stranger's allergies onto this phone; the caller
- * fails closed on the null.
  * @param {string} id
  * @param {Iterable<string>} mayShow the profile ids this phone's screens show
  * @returns {Promise<Record<string, unknown> | null>}
@@ -581,11 +456,6 @@ export async function readTargetsForSeat(id, mayShow) {
 /**
  * Cached-first read. Returns the local record immediately (null if never
  * fetched); kicks off a background refresh for clean files when online,
- * at most once per file per 30 s (5 minutes for a missing file). A path
- * outside this phone's SYNC SCOPE reads as null and is never fetched.
- * `raw: true` skips profile scoping — the path is used verbatim. Cross-profile
- * features (combined shopping list, the shared recipe bank) read other
- * profiles' files this way; everything else stays scoped.
  * @param {string} path
  * @param {{ raw?: boolean }} [opts]
  * @returns {Promise<Record<string, unknown> | null>}
@@ -601,16 +471,6 @@ export async function read(path, opts) {
 /**
  * A read that WAITS for GitHub before it answers, for a decision that cannot
  * be taken on a guess. Seating a guest is one (Mise 2.0, D-01; David's live
- * guest test, Sun 10/18 about 10 pm: a guest signed up and he added her to
- * that night's curry from People, and "it doesn't work"). Her targets had just
- * been written from her own phone, so his phone had never cached them: the
- * cached-first read answered null, the plate screen refused her as
- * unreadable, and only a second tap, after the background fetch had landed,
- * seated her. Here the check runs first (joining one already in flight, and
- * within the usual 30 s window answering from the cache); a file remembered
- * as missing is asked for again when nothing is cached, because a profile
- * made minutes ago is exactly the case. Offline, out of scope, or a failed
- * fetch with nothing cached: null, and the caller fails closed.
  * @param {string} path
  * @param {{ raw?: boolean }} [opts]
  * @returns {Promise<Record<string, unknown> | null>}
@@ -627,10 +487,6 @@ export async function readNow(path, opts) {
 /**
  * Cached-first read that also reports PROVENANCE, for the frozen-pot input
  * fingerprint (per-person-plates-design §10, Red Team R1/N5): `sha` is the
- * GitHub blob sha — content-addressed and identical on every device that
- * has fetched the same bytes, unlike the local `rev` write counter, which
- * would report skew that does not exist. A dirty (locally-edited,
- * unflushed) record stamps dirty: its sha is stale by construction.
  * @param {string} path
  * @param {{ raw?: boolean }} [opts]
  * @returns {Promise<{ data: Record<string, unknown> | null, sha: string | null, dirty: boolean }>}
@@ -644,12 +500,6 @@ export async function readMeta(path, opts) {
   return { data: rec.data, sha: rec.sha ?? null, dirty: Boolean(rec.dirty) };
 }
 
-// ONE FETCH PER FILE, AND A MISSING FILE IS REMEMBERED (Mise 2.0, A-02 /
-// I-03: a new phone asked GitHub for Elliot's absent week plan 2,113 times,
-// because every emit re-reads and every read refetched, and a 404 left no
-// trace). A read joins the fetch already in flight; a file checked in the
-// last 30 s is not asked for again, a missing one not for 5 minutes. A local
-// write forgets the path, so the next read after it checks again.
 /** @type {Map<string, Promise<void>>} */
 const fileChecks = new Map();
 // also the rest after a collection's full pass (revalidateCollection, I-03)
@@ -730,7 +580,6 @@ function cacheRemote(path, data, sha) {
 /**
  * Cached-first collection read (e.g. "recipes"). Returns everything cached
  * under the directory immediately; kicks off a background listing that
- * fetches new/changed files by sha and drops files deleted upstream.
  * @param {string} dir
  * @returns {Promise<Record<string, unknown>[]>}
  */
@@ -748,18 +597,10 @@ export async function readCollection(
   return cached.map((r) => r.data);
 }
 
-// ONE PASS PER DIRECTORY (audit 2026-10-18: a first launch made about
-// 94,000 GitHub requests). Every emit() re-reads collections, and each read
-// used to start a fresh pass while earlier ones were still fetching. Now a
-// read joins the pass already running, and `freshDirs` records a directory
-// that has finished one full pass, so screens can wait for the real bank.
 /** @type {Map<string, Promise<void>>} */
 const passes = new Map();
 /** @type {Set<string>} */
 const freshDirs = new Set();
-// a pass that could not finish (offline, no token, rate-limited, a file that
-// would not download): the cache is all this launch has, and a phone in a
-// store with no signal must still plan from it (Tribunal loop 1)
 /** @type {Set<string>} */
 const stalledDirs = new Set();
 
@@ -857,9 +698,6 @@ async function revalidatePass(scopedDir) {
         changed = true;
       }
     }
-    // fresh only when EVERY file came down (Tribunal loop 1: a rate-limited
-    // cold phone was marked ready with a partial bank); a short pass is
-    // stalled, and the next emit tries again
     const first = !freshDirs.has(scopedDir) && failed === 0;
     if (failed === 0) {
       freshDirs.add(scopedDir);
@@ -882,7 +720,6 @@ async function revalidatePass(scopedDir) {
 /**
  * Optimistic local write: cached instantly, queued, flushed when possible.
  * `raw: true` skips profile scoping (see read) — combined-list write-through
- * ticks update OTHER profiles' shopping files by their full path.
  * @param {string} path
  * @param {Record<string, unknown>} data
  * @param {{ raw?: boolean }} [opts]
@@ -890,8 +727,6 @@ async function revalidatePass(scopedDir) {
  */
 export async function write(path, data, opts) {
   const scopedPath = opts?.raw ? path : scoped(path);
-  // a guest's edits are kept on this phone and never queued, so connecting
-  // and switching profile later cannot push them (P3, 2026-11-02)
   const queue = activeProfile() !== LOCAL_GUEST;
   fileCheckedAt.delete(scopedPath);
   await dbUpdate(scopedPath, (cur) => ({
@@ -912,13 +747,6 @@ export async function write(path, data, opts) {
 
 /**
  * Turn a failed write into something the person holding the phone can ACT on.
- *
- * The three real cases, and they need three different actions:
- *  - 404: the token is valid but cannot see the data repo. Renewing it is the
- *    one thing that cannot help. Say so, and name the two things that can.
- *  - 401/403 with a rate-limit message: nothing is wrong. Wait.
- *  - 401/403 otherwise: the token really was rejected.
- * Anything else is reachability, which the heartbeat retries on its own.
  * @param {string} msg
  * @returns {string}
  */
@@ -927,8 +755,6 @@ export function writeErrorMessage(msg) {
     return "this origin has no data branch, so nothing saves from here (the live app and the sandbox each have theirs)";
   }
   if (/HTTP 404/.test(msg) && dataBranch() === "sandbox") {
-    // a missing sandbox branch answers 404 to a PUT; sending someone to audit
-    // token scopes over it is the wrong instruction (Red Team, 2026-09-07)
     return "the sandbox data branch is gone: re-seed it (tools/seed-sandbox-data.ps1)";
   }
   if (/HTTP 404/.test(msg)) {
@@ -948,16 +774,6 @@ export function writeErrorMessage(msg) {
 
 /**
  * FLUSH, AND TELL ME THE TRUTH.
- *
- * Every write in this app is queued and optimistic, which is right for a
- * shopping list in a basement with no signal and WRONG for the moment someone
- * finishes a sign-up survey. `write()` and `patchProfiles()` resolve as soon
- * as the write is QUEUED, so an onboarding flow could say "you're all set"
- * while nothing had left the phone. That is exactly how a roommate's profile
- * came to exist only in his own IndexedDB.
- *
- * This forces a push pass and reports what actually happened, so a caller
- * that NEEDS durability can say so honestly instead of assuming.
  * @param {{ timeoutMs?: number }} [opts]
  * @returns {Promise<{ landed: boolean, pending: number, conflicts: number, error: string | null }>}
  */
@@ -984,11 +800,9 @@ export async function flushNow({ timeoutMs = 20000 } = {}) {
 /**
  * Push every queued write, oldest first. Network failure stops the pass
  * (writes stay queued for the next reconnect); a conflict that survives
- * merge retries is counted and skipped so one bad file can't block the rest.
  * @returns {Promise<void>}
  */
 async function flush() {
-  // a guest with no token keeps every write on this phone (P3, 2026-11-02)
   if (status.flushing || !navigator.onLine || activeProfile() === LOCAL_GUEST) return;
   status.flushing = true;
   status.conflicts = 0;
@@ -1000,12 +814,6 @@ async function flush() {
     const here = dataBranch();
     status.mismatched = 0;
     for (const rec of queued) {
-      // BRANCH GUARD (release train). A record with no stamp predates the
-      // train: it was written on this install, so it belongs to this install's
-      // branch, and is stamped on the way past (a read-time heal, never a
-      // refusal, or every write queued before the release would be stranded).
-      // A record stamped with ANOTHER branch is refused and counted; SYS
-      // offers to discard it. Nothing crosses branches on its own.
       if (rec.branch === undefined) {
         rec.branch = here;
         await dbUpdate(rec.path, (cur) => (cur ? { ...cur, branch: here } : null));
@@ -1030,17 +838,6 @@ async function flush() {
           status.conflicts++;
           continue; // stays dirty; next flush retries the merge
         }
-        // network/auth failure — stop, everything stays queued, and SAY WHY
-        // (A5). THREE states, not two (2026-08-22). A 404 on a write means
-        // the token authenticates fine but cannot SEE the data repo, which is
-        // what a fine-grained PAT left on GitHub's default "Public
-        // repositories" radio does — the trap that cost David five tokens on
-        // 2026-08-16. That case used to fall through to "can't reach GitHub
-        // right now (auto-retrying)" and retry forever, while the cache-first
-        // read made the app look like it had saved. `checkDataRepo` was given
-        // a distinct `norepo` state for exactly this on the READ path; the
-        // write path never got it. Telling someone to renew a working token
-        // is the one instruction that can never work, so it gets its own line.
         const msg = e instanceof Error ? e.message : String(e);
         status.lastError = writeErrorMessage(msg);
         break;
@@ -1055,8 +852,6 @@ async function flush() {
 /**
  * Drop every queued write stamped with a data branch other than this
  * install's (release train). Only ever called from SYS on the person's word,
- * after the count has been shown; the records are disposable by definition
- * (a sandbox edit on the live install, or the reverse).
  * @returns {Promise<number>} how many were dropped
  */
 export async function discardMismatched() {

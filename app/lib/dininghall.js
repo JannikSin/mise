@@ -1,27 +1,3 @@
-// THE DINING-HALL TRAY COMPOSER (P10).
-//
-// Canon: "a dining-hall meal can be composed to a stated calorie and protein
-// quota from live menu data." Nothing in the app referenced Purdue dining at
-// all, so this half of P10 had no code behind it: an away meal could be
-// declared and the day rebalanced around a flat estimate, but the meal itself
-// could not be BUILT.
-//
-// The composer is pure and the network lives at the caller. That split matters
-// here more than usual: the day endpoint carries no nutrition, so composing a
-// real tray means fetching each candidate item, and a pure composer is the only
-// way to test the promise without a live dining hall.
-//
-// TWO RULES CARRIED IN FROM ELSEWHERE.
-//
-//   1. P3's obligation, recorded on this promise when the menu screen shipped:
-//      the moment a composed tray can enter the plan, it must be screened
-//      against declared allergens. Purdue publishes a per-item allergen table,
-//      which is better data than a photographed menu gives, and it is used
-//      here as a hard screen rather than a note.
-//   2. The court-serving caveat, loud. A dining court portion is whatever the
-//      server puts on the plate. Every number this returns is an estimate of
-//      an estimate, and the composer says so rather than quoting a tray to the
-//      calorie and letting the Plan tab imply precision it does not have.
 
 /** Purdue's allergen labels, mapped to the preset ids in targets.js. */
 const ALLERGEN_ALIASES = /** @type {Record<string, string>} */ ({
@@ -80,10 +56,6 @@ export function itemsForMeal(day, mealType) {
 
 /**
  * Pull calories and protein off an item payload.
- *
- * Returns null when the hall has not published numbers, and a null must never
- * be treated as a zero: an item with no nutrition is an item this composer
- * cannot reason about, not a free one.
  * @param {Record<string, any> | null} item the /items/<id> payload
  * @returns {{ id: string, name: string, calories: number, protein: number,
  *   servingSize: string, allergens: string[] } | null}
@@ -120,8 +92,6 @@ const TOPPING_WORDS =
 export function isTopping(item) {
   const serving = String(item.servingSize ?? "").trim();
   if (/\b(tbsp|tablespoons?|tsp|teaspoons?)\b/i.test(serving)) return true;
-  // a garnish word counts only on a garnish-sized serving: "Shredded Cheddar,
-  // Ounce" is a topping, "Shredded Chicken, 4 oz" is a main (Tribunal Realist)
   const small = serving === "" || /^(1\s*)?(oz|ounce)$/i.test(serving) || /^1\/4\s*cup/i.test(serving);
   return small && TOPPING_WORDS.test(String(item.name ?? ""));
 }
@@ -146,20 +116,6 @@ function unsafeFor(
 /**
  * Build a tray that meets a calorie and protein quota from what the hall is
  * actually serving.
- *
- * Greedy on protein density first, because protein is the binding macro and
- * the expensive one everywhere else in this app; then calories are topped up
- * from whatever is left. Servings are whole, because you cannot ask for 1.3
- * scoops of anything.
- *
- * OVERSHOOTING PROTEIN HERE IS DELIBERATE, and it is the one place in Mise
- * where that is true. P5 calls protein above target a budget leak because
- * every gram is bought; at a dining court the meal is already paid for, so the
- * marginal cost of another scoop of chicken is zero and the arbitrage runs the
- * other way: eat the expensive macro where it is free and let the grocery list
- * buy less of it. Whole servings mean the tray lands above the quota, never
- * below, and that is the correct direction here.
- *
  * @param {{ id: string, name: string, calories: number, protein: number,
  *   servingSize?: string, allergens?: string[] }[]} items priced menu items
  * @param {{ calories: number, protein: number }} quota what this SLOT owes
@@ -174,9 +130,6 @@ function unsafeFor(
  */
 export function composeTray(items, quota, opts = {}) {
   const avoid = new Set((opts.avoidAllergens ?? []).map((a) => String(a).toLowerCase()));
-  // TWO HELPINGS AT MOST (David, 2026-10-18: "Am I actually getting that?"):
-  // on the real Purdue menus three scoops of one thing, 12 oz of shawarma,
-  // was how a tray reached 90 g. Nobody eats that; two is a real second plate.
   const maxEach = Math.max(1, opts.maxServingsPerItem ?? 2);
   const ceiling = Number(opts.calorieCeiling) > 0 ? Number(opts.calorieCeiling) : quota.calories * 1.15;
 
@@ -188,9 +141,6 @@ export function composeTray(items, quota, opts = {}) {
       excluded.push({ name: it.name, because: ["the hall published no numbers for it"] });
       continue;
     }
-    // a topping is not a meal: 3x bacon bits and 3x shredded cheese padded
-    // real trays to their quota (2026-10-18). Spoon-sized servings and the
-    // garnish words stay off the tray.
     if (isTopping(it)) {
       excluded.push({ name: it.name, because: ["a topping, not part of the tray's count"] });
       continue;
@@ -248,9 +198,6 @@ export function composeTray(items, quota, opts = {}) {
     servings: r.servings,
     calories: Math.round(r.item.calories * r.servings),
     protein: Math.round(r.item.protein * r.servings),
-    // the court's own stated serving ("4 oz", "1 each"): without it on the
-    // pick, "2x Fajita Chicken" is unactionable at the counter (David
-    // 2026-08-29: "the portions are very hard to look at and decide")
     servingSize: String(r.item.servingSize ?? ""),
   }));
   return {

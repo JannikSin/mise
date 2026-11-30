@@ -1,19 +1,3 @@
-// The serve step (per-person-plates-design §7, deploy 1): who gets what,
-// rendered as the LAST step of Cook Mode, gated by the COOKED button.
-//
-// Deploy-1 data source is stored-seat MASS SHARE (spec §7.1): every dish is
-// effectively `mixed` until the engine ships, so each person gets ONE mass
-// line (spec §5.2), phrased as a kitchen fraction of the pan. Amounts derive
-// from `seats[].servings`, which is durable in events.json and changes only
-// when a human changes a seat — that is the stability rule (spec §7.3).
-// When the transform lands, the same seat blocks render solved plates and
-// the layout does not change.
-//
-// The denominator is EVERY non-skipped seat (spec §7.1, loop-2 B1):
-// eligibility only changes how a seat's share is RENDERED — a plate line,
-// or a named SET ASIDE block for a seat that must not be handed a plate
-// instruction (hard diet/avoid conflict). Plates + set-asides partition the
-// pot exactly once; nothing is ever redistributed.
 import { labelChecks, recipeConflicts, softAvoidMatches } from "./plan.js";
 import { guestSeats } from "./tables.js";
 
@@ -64,9 +48,6 @@ export function panFraction(share) {
 /**
  * Build the serve model for one table. Pure; screens with whatever seat
  * rules the device has cached — a seat whose targets could not be read gets
- * a plain plate line with no note (the hard screen still protects that
- * person on their own device; this screen only decides what the COOK is
- * told to do).
  * @param {import("./tables.js").TableEvent} t
  * @param {Record<string, any> | undefined} recipe the BANK recipe
  * @param {Record<string, any>[]} profilesOrder profiles.json order — THE seat order
@@ -78,18 +59,7 @@ export function panFraction(share) {
  * @returns {ServeModel}
  */
 export function buildServe(t, recipe, profilesOrder, rulesBySeat, synth) {
-  // THE DENOMINATOR RULE (spec §7.1, Loyalist precision): every seat whose
-  // food is in the pot. Before anyone claims the buy, a skipped seat's food
-  // was never bought, so they are out. Once `buyerId` is set the food IS in
-  // the pan, and a later skip changes RENDERING only: the seat becomes a
-  // named SET ASIDE, never a shrunken denominator that regrows everyone
-  // else's share (that is the B1 over-plate, priced out twice).
   const bought = Boolean(t.buyerId);
-  // GUESTS ARE SEATS (canon P8, 2026-08-19). They belong in the DENOMINATOR
-  // as well as the render: before this, two guests ate a third of the pan
-  // that the arithmetic had already promised to the household, so every
-  // resident's pan fraction was overstated on exactly the nights the pot was
-  // most crowded.
   const seats = /** @type {(import("./tables.js").Seat & { guest?: true, name?: string })[]} */ ([
     ...(t.seats ?? []).filter((s) => bought || s.status !== "skipped"),
     ...guestSeats(t),
@@ -108,8 +78,6 @@ export function buildServe(t, recipe, profilesOrder, rulesBySeat, synth) {
     const rules = rulesBySeat[p.id];
     const name = p.name ?? p.id;
     if (seat.status === "skipped") {
-      // a seat the plate screen took off this dish is an ALLERGY, never a
-      // "save it for later" (Tribunal Realist, round 2): say so plainly
       const blocked = /** @type {any} */ (seat).blocked;
       rows.push({
         id: p.id,
@@ -120,11 +88,6 @@ export function buildServe(t, recipe, profilesOrder, rulesBySeat, synth) {
       });
       continue;
     }
-    // fails closed (Tribunal Realist, round 2): a profile that was read and
-    // came back empty (null) is an unread allergy, so no plating instruction.
-    // Rules still loading (undefined) are not read yet either, so they get
-    // no plating instruction until they are (schelkin, 10/23: this used to
-    // plate them, and a guest outside the sync scope never stops loading)
     const hard =
       rules === null
         ? ["their profile could not be read"]
@@ -132,12 +95,6 @@ export function buildServe(t, recipe, profilesOrder, rulesBySeat, synth) {
           ? recipeConflicts(recipe, rules.diet, rules.avoidIngredients, rules.avoidRecipes)
           : ["still loading their allergies"];
     if (hard.length > 0) {
-      // never hand the cook an instruction to plate this seat (spec §5.5):
-      // their food is still in the pan (they count in the denominator), so
-      // it is a named set-aside, not a silent absorption by the table.
-      // On a SOLVED table the aside says the solved amounts (a conflicted
-      // seat is still in the live solve) — the pan fraction would
-      // contradict the bill their perSeat share produces (Realist R13).
       const asideLines = synth?.synthMode === "solved" ? plateLines(synth, p.id) : null;
       rows.push({
         id: p.id,
@@ -145,9 +102,6 @@ export function buildServe(t, recipe, profilesOrder, rulesBySeat, synth) {
         kind: "aside",
         fraction,
         ...(asideLines && asideLines.length > 0 ? { lines: asideLines } : {}),
-        // the same words as a blocked seat's: an aside that only said
-        // "(contains roux)" read as "plate his share apart" (1.96 Final
-        // Gate, Red Team F3)
         note: rules ? `not for ${name}: ${hard[0]}. Do not plate it.` : hard[0],
       });
       continue;
@@ -156,12 +110,6 @@ export function buildServe(t, recipe, profilesOrder, rulesBySeat, synth) {
     // a packaged row whose allergen status is the brand's (shrike S-H3, 10/25)
     const label = rules ? labelChecks(recipe, rules.avoidIngredients) : [];
     const notes = [...(soft.length > 0 ? [`no ${soft.join(", no ")}`] : []), ...label];
-    // SOLVED plates (spec §7.3): when the engine ran for this table, each
-    // seat's line is their actual amounts — protein in grams to the nearest
-    // 25 (a scale exists and David wants it used), starch in household
-    // quarters, vegetables as adjectives, flavor rows silent. The engine
-    // upgrading this screen changes ZERO layout: same seat blocks, richer
-    // lines. Falls back to the pan fraction whenever the solve is uniform.
     const solvedLines = synth?.synthMode === "solved" ? plateLines(synth, p.id) : null;
     rows.push({
       id: p.id,
@@ -174,10 +122,6 @@ export function buildServe(t, recipe, profilesOrder, rulesBySeat, synth) {
       ...(notes.length > 0 ? { note: notes.join(". ") } : {}),
     });
   }
-  // GUEST PLATES, after the household in seat order, because they arrive
-  // after the household does. A guest has no profile, so there are no diet
-  // rules to screen against and no set-aside case: their plate is solved
-  // against the stated default in tables.js and rendered like any other.
   for (const g of seats) {
     if (!(/** @type {any} */ (g).guest)) continue;
     const share = (Number(g.servings) || 0) / total;
@@ -242,13 +186,6 @@ function plateLines(synth, seatId) {
       out.push(`${label} cup${quarters > 1 ? "s" : ""} ${food}`);
       continue;
     }
-    // counted units (slices, pieces): halves are cookable, finer is not.
-    // Below half: say it in words — food never silently vanishes from a
-    // plate instruction (same rule as the cup branch's spoonful)
-    // COUNTED SYNONYMS (2026-08-19, from reading real plate lines once the
-    // engine was actually run): the bridge table says "unit", the bank
-    // writes "each" and "whole" for the same thing, and the plate line was
-    // coming out as "1 each egg". A count needs no unit word at all.
     const counted = unit === "unit" || unit === "each" || unit === "whole" || unit === "ct";
     const halves = Math.round(q * 2) / 2;
     if (halves === 0.5 && counted) {

@@ -32,8 +32,6 @@ export class ConflictError extends Error {
 /**
  * Decide what to persist after a push lands, given the record may have been
  * edited again while the push was in flight. If the record's rev advanced,
- * the newer local data stays dirty — only base/sha move forward, so the
- * next flush merges from the right ancestor. Never loses a mid-flight edit.
  * @param {StoredRecord | undefined} current
  * @param {{ data: Record<string, unknown>, sha: string }} pushed
  * @param {number} flushedRev

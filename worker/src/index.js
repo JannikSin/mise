@@ -1,16 +1,3 @@
-// Mise Worker — the app's only server-side component (blueprint Task 12).
-// Anthropic-backed endpoints:
-//   POST /scan    { image, mediaType }            -> { items: [{name, kind, qty}] }
-//   POST /receipt { image, mediaType }            -> { store, items: [{name, price, size}] }
-//   POST /menu    { image, mediaType, diners }    -> { diners: [{name, picks, skip}], notes }
-//   POST /tailor  { recipe, seats }               -> { seats: {id: {plate, est*}}, cook }
-//   POST /dinner  { messages, people, candidates } -> { reply, decision }
-//   POST /onboard { messages, survey }            -> { reply, profile }
-//   POST /remedy  { text }                        -> { protocol: {teas, foods, avoid, notes} }
-// Auth: the caller proves they are David by presenting the SAME fine-grained
-// PAT the app already holds — the Worker verifies it can see the private
-// mise-data repo. No second secret to manage; revoking the PAT kills both.
-// The Anthropic key exists ONLY as a Worker secret (never in the app).
 
 import {
   corsFor,
@@ -101,7 +88,6 @@ const WORKER_BASE_URL = "https://mise-worker.janniksin.workers.dev";
 /**
  * The key that signs "Ate everything" links: the Worker's write credential
  * joined with the ntfy topic (no new secret). Empty when either is missing,
- * which switches the button off and keeps the old notification.
  * @param {{ MISE_INVITE_TOKEN?: string, NTFY_TOPIC?: string }} env
  * @returns {string}
  */
@@ -113,23 +99,6 @@ function ateSecretOf(env) {
 
 /**
  * Which data repos this Worker will authenticate against (B4, friend groups).
- *
- * The client has supported a per-install data repo since B4 landed; the
- * Worker did not, so an install pointed at its own repo synced fine and got
- * 403 on every AI endpoint (scan, remedy, menu, dinner, ask). That is the
- * roommate's blocker, and it is one constant.
- *
- * ⚠️ THE ALLOWLIST IS THE ENTIRE DEFENCE, so it is a list and not a flag.
- * `isAuthorized` proves a token can see a PRIVATE repo, which is the only
- * thing standing between this Worker and anyone on the internet: without an
- * allowlist, presenting a token for any private repo you own would buy you
- * David's Anthropic key. Membership is therefore a deliberate decision, never
- * a side effect of someone pointing an install somewhere new.
- *
- * Defaults to the family repo alone, so this change is a NO-OP until David
- * sets `MISE_DATA_REPOS`. Adding the roommate is then one env var, and the
- * questions that gate it (does he join this household or his own, and whose
- * data he can see) stay David's to answer.
  * @param {any} env
  * @returns {string[]} lowercased "owner/repo"
  */
@@ -144,7 +113,6 @@ export function allowedRepos(env) {
 /**
  * The data repo this REQUEST claims, validated against the allowlist.
  * An absent or unrecognised header falls back to the family repo, so an old
- * client and a spoofed one behave identically: neither gains anything.
  * @param {Request} req
  * @param {any} env
  * @returns {string} "owner/repo"
@@ -202,11 +170,6 @@ async function tokenKey(token) {
 
 /**
  * The presented PAT must be able to see the PRIVATE data repo it claims.
- *
- * `repo` is already allowlisted by `repoForRequest` before it gets here; this
- * function's job is only to prove the holder of THIS token can see THAT repo
- * and that the repo is private. Both halves matter: a public repo would let
- * anyone read their way to a valid answer.
  * @param {string | null} token
  * @param {string} [repo] "owner/repo"; defaults to the family data repo
  */
@@ -224,11 +187,6 @@ async function isAuthorized(token, repo = DATA_REPO) {
       "user-agent": "mise-worker",
     },
   });
-  // GITHUB SAYING NO vs GITHUB BEING UNREACHABLE (plenum round five,
-  // 2026-08-28: David hand-cancelled 35 tables in a burst, GitHub's
-  // secondary rate limit 403'd his perfectly good token for a few minutes,
-  // and this function reported it as "unauthorized" — a lie that reads as
-  // a broken token). A rate-limited or erroring probe is RETRY, never NO.
   if (!res.ok) {
     if (res.status >= 500) return "retry";
     if (res.status === 403 || res.status === 429) {
@@ -307,13 +265,6 @@ const INVITE_MAX_BODY_BYTES = 64 * 1024;
 /** how long a claimed code keeps opening the status page (M1) */
 const INVITE_STATUS_TTL_MS = 60 * 24 * 60 * 60 * 1000;
 
-// GUEST LOG IN CACHES (v1.6, plan gate 2026-10-18): a log in NEVER writes to
-// GitHub, so the wrong-try counter and the guests.json read live in an
-// in-memory map, per isolate, and in the Cache API too where it is available
-// (Tribunal 2026-10-18: on a *.workers.dev host with no route the Cache API
-// may store nothing, so the map is the counter that always holds). Per
-// isolate is a soft boundary, which is the bar David set; the synchronous
-// per-name limiter in /guest/login is the guard parallel guesses cannot race.
 /** @type {Map<string, { value: any, until: number }>} */
 const memCache = new Map();
 
@@ -376,8 +327,6 @@ const guestsKey = (/** @type {string} */ branch) => `https://mise-worker.interna
 async function cachedGuests(token, branch) {
   const hit = await cacheGet(guestsKey(branch));
   if (hit) return hit;
-  // ONLY a real 404 means no logins yet. Any other failure (GitHub down, rate
-  // limited) throws to the route's "try again", never a sign-out (Tribunal)
   const res = await fetch(
     `https://api.github.com/repos/${DATA_REPO}/contents/guests.json?ref=${encodeURIComponent(branch)}`,
     {
@@ -472,10 +421,6 @@ async function runNotifications(token, topic, now, send, ateSecret = "") {
   const rawPlan = await ghReadJson(`plans/${weekId}.json`, token);
   /** @type {Record<string, any> | null} */
   let events = null;
-  // THE KITCHEN'S SHARED MEALS (2026-10-17): his plan file holds only his own
-  // meals; the shared ones live in the household's events.json, so every
-  // ping used to miss them. Today's tables he is seated at (not skipped) join
-  // the entries the reminders read, named by dish, leftovers marked.
   /** @type {Record<string, any>[]} */
   const shared = [];
   /** @type {string[]} batch pots cooked TODAY for a later night (their recipe ids) */
@@ -487,9 +432,6 @@ async function runNotifications(token, topic, now, send, ateSecret = "") {
   );
   if (/^[a-z0-9-]+$/.test(house)) {
     events = await ghReadJson(`households/${house}/events.json`, token);
-    // WHOSE NIGHT IT IS (Tribunal Realist, 2026-10-18): on a take-turns
-    // kitchen the table names its cook, and the cook ping is for HIM only. A
-    // table with no cookId is his (a kitchen of one).
     const mine = (/** @type {any} */ t) => !t?.cookId || t.cookId === "david";
     for (const t of events?.tables ?? []) {
       if (
@@ -518,8 +460,6 @@ async function runNotifications(token, topic, now, send, ateSecret = "") {
   let plan = rawPlan || shared.length > 0
     ? { ...(rawPlan ?? {}), entries: [...(rawPlan?.entries ?? []), ...shared] }
     : null;
-  // shopping only matters at its hours; skip the read otherwise. (The daily
-  // log read left with the log nags, 2026-08-09 — Crystal owns tracking.)
   const wantsShopping = now.weekday === "Sat" || now.weekday === "Sun";
   const shopping = wantsShopping ? await ghReadJson("shopping.json", token) : null;
   // resolve only the recipe names today's entries actually need
@@ -565,9 +505,6 @@ async function runNotifications(token, topic, now, send, ateSecret = "") {
     plan = { ...(plan ?? {}), entries: [...(plan?.entries ?? []), shared[shared.length - 1]] };
   }
 
-  // YESTERDAY, for the 7 am Chicago (8 am Eastern) catch-up (2026-11-09): counted the way the
-  // evening counts today (his meals, the shared tables he is seated at, the
-  // swipe), from the previous week's plan file when yesterday falls in it.
   /** @type {{ dateIso: string, open: number, ateDays: string[] } | undefined} */
   let yesterday;
   const yIso = shiftIsoDays(now.dateIso, -1);
@@ -580,8 +517,6 @@ async function runNotifications(token, topic, now, send, ateSecret = "") {
       if (t?.date !== yIso) continue;
       const seat = (t.seats ?? []).find((/** @type {any} */ x) => x?.id === "david");
       if (!seat || seat.status === "skipped") continue;
-      // a shared dinner he marked away (2026-11-12) is held in his plan by
-      // an OUT placeholder carrying the table's id: nothing left to log
       if ((yPlan?.entries ?? []).some((/** @type {any} */ e) => e?.out && e.fromTable === t.id))
         continue;
       yShared.push({
@@ -709,9 +644,6 @@ async function ghReadWithSha(path, token, branch = undefined) {
 /**
  * Fetch a recipe URL behind the real SSRF fence (P2 gate G2). workerd has no
  * DNS resolver to pin, so the fence is: https-only, manual redirects with a
- * per-hop https re-check, a hard timeout, and a streamed read that aborts
- * past the cap. Truthful UA, no circumvention: a page that refuses us stays
- * refused.
  * @param {string} rawUrl
  * @returns {Promise<string>} the page text
  */
@@ -786,10 +718,6 @@ async function fetchRecipeUrl(rawUrl) {
 /**
  * /invite/claim for a SIGN-IN LINK (invite.forProfile, 2026-11-09): an
  * existing housemate sets a login name and passkey for their own profile, so
- * their phone needs no family key. The only writes: this invite spent, and
- * guests.json with ONE login for that profile (an older login for the same
- * person is replaced, so a new link also resets a forgotten passkey). The
- * profile, its targets and the kitchen are never touched.
  * @param {Record<string, any>} invite the matched row (branch already checked)
  * @param {{ data: any, sha?: string }} inv invites.json as the route read it
  * @param {any} body
@@ -909,17 +837,6 @@ const ATE_MAX_AGE_DAYS = 3;
 /**
  * POST /ate: the "Ate everything"
  * button on the phone notification (2026-11-09, P11 + P1). An OPEN route, no
- * PAT and no Origin: the ntfy app sends the request itself. What stands
- * between it and the data, the same guards as /guest/login:
- *  - a per-address rate limit, before anything else;
- *  - no body is read at all; `d` must be a real date, today or up to three
- *    days back on the Chicago clock, and `k` must be this Worker's HMAC of
- *    that date, checked BEFORE any read;
- *  - the dedicated write credential, MISE_INVITE_TOKEN, on the main data
- *    branch; it writes one field (ateDays) of one plan file, with the sha.
- * The profile is always "david": Mise's notifications are single-user by
- * design (one ntfy topic, his), and per-install notifications are out of
- * scope. Answers are flat plain text and never say what failed inside.
  * @param {URL} url
  * @param {Request} request
  * @param {{ MISE_INVITE_TOKEN?: string, NTFY_TOPIC?: string }} env
@@ -978,8 +895,6 @@ export default {
   /**
    * Hourly cron (wrangler.toml): compute this hour's notifications and post
    * them to ntfy. Silent no-op until both secrets exist: MISE_DATA_TOKEN (a
-   * read-only fine-grained PAT for mise-data — the ONE stored credential,
-   * revoke it to kill the cron) and NTFY_TOPIC.
    * @param {{ cron: string }} controller
    * @param {{ MISE_DATA_TOKEN?: string, MISE_INVITE_TOKEN?: string, NTFY_TOPIC?: string }} env
    */
@@ -1011,21 +926,6 @@ export default {
     }
     const url = new URL(request.url);
 
-    // THE ONE GET ROUTE, and the one thing that runs BEFORE the CORS gate.
-    // Kroger redirects the customer's BROWSER here after consent. That is a
-    // top-level navigation, not a fetch: it carries no Origin, so corsFor()
-    // returns null and the 403 below would eat it. CORS is not the control
-    // here anyway — the control is an HMAC signature this Worker minted
-    // during an AUTHENTICATED POST, which is also what stops this being an
-    // open redirect. handleKrogerCallback returns null for every other path.
-    // THE OPEN ROUTES, all four (2026-11-09), each with its control: the
-    // Kroger callback (GET, its HMAC state); /invite/claim and /invite/status
-    // (POST, the single-use invite code, rate-limited); /ate (POST, below).
-    // Everything else requires a POST, an allowed origin and a valid PAT.
-    // /ate is the notification's "Ate everything" button. The ntfy app sends
-    // it with no Origin, so it runs before the CORS gate and the PAT gate; its
-    // control is the signed link (handleAte). POST only: a GET would let a
-    // link previewer or a prefetch mark a day eaten (security review 11/9).
     if (url.pathname === "/ate" && request.method === "POST") {
       return handleAte(url, request, env);
     }
@@ -1066,40 +966,8 @@ export default {
       return json(404, { error: "not found" }, cors);
     }
 
-    // JOIN BY LINK, the open half (guesthouse spec §8; security review
-    // 2026-09-14 applied). Two routes with no PAT: the invitee's phone never
-    // holds one. What stands between them and the data:
-    //  - the code: 100 random bits, minted under a real PAT, SINGLE USE. The
-    //    stamp that spends it is the FIRST write of a claim and carries the
-    //    file's sha, so two racing claims cannot both win (a 409 is "already
-    //    used"). Nothing is created until the stamp has landed.
-    //  - the branch: recorded in the invite ROW at mint time. The Origin
-    //    header only picks which invites.json to look in; it is not
-    //    authorization, and a row whose branch disagrees is refused.
-    //  - a dedicated write credential, MISE_INVITE_TOKEN (contents:write on
-    //    mise-data only). The cron's read-only token is never used to write.
-    //  - a bounded request: 64 KB read as text before any parse, the code
-    //    validated before any other field is looked at, a per-address rate
-    //    limit (per isolate, so a soft limit; the code is the hard one).
-    //  - a status grant that expires (60 days after the claim), reads only
-    //    the invitee's own seats, and never reports internal detail.
-    // GUEST LOG IN (v1.6, David 2026-10-18): "type your name + a quick
-    // passkey"; once in, a guest sees only their own meals and those recipes.
-    // Same open-route guards as the invite routes (origin picks the branch,
-    // per-address rate limit, bounded body, the dedicated credential), plus:
-    //  - a log in never writes to GitHub: the wrong-try counter and the
-    //    guests.json read are cached (cacheGet/cachePut), so guessing cannot
-    //    spend the write quota or reveal a name by response time;
-    //  - an unknown name, a wrong passkey and a locked login all answer the
-    //    same words, and an unknown name still runs the hash (dummy salt);
-    //  - /guest/me confirms the login row still exists, so deleting it from
-    //    guests.json signs that guest out within a minute.
     if (url.pathname === "/guest/login" || url.pathname === "/guest/me") {
       const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-      // separate budgets (Tribunal Realist, 2026-10-18): guests on one home
-      // wifi share an address, and one guest's wrong passkeys used to blank
-      // another guest's meals page. Guessing stays on the login budget (and
-      // the per-name limit below); reading your meals has its own.
       const isLogin = url.pathname === "/guest/login";
       if (!allowRequest(rateState, `${isLogin ? "guestlogin" : "guestme"}:${ip}`, Date.now(), isLogin ? 3 : 1)) {
         return json(429, { error: "slow down, try again in a few minutes" }, cors);
@@ -1126,21 +994,12 @@ export default {
           },
           cors,
         );
-      // a pause says so plainly (audit 2026-10-18: a locked guest got the
-      // mismatch words even for the RIGHT passkey and could not tell why).
-      // Unknown names pay the same pause, so it still reveals nothing.
       const paused = () =>
         json(
           429,
           { error: "Too many tries for that name. Log in is paused for a few minutes; wait, then try again." },
           cors,
         );
-      // THE GUARD PARALLEL GUESSES CANNOT RACE (Tribunal Red Team BLOCK,
-      // 2026-10-18: 40 wrong tries sent at once all read fails=0 across the
-      // hash await, none locked, and the right one then signed in). Before
-      // any read or hash, synchronously: 5 tries per name per 10 minutes per
-      // isolate, whatever the address. Every name pays it, real or not, and a
-      // refusal answers the same words, so it reveals nothing.
       if (url.pathname === "/guest/login") {
         const limitKey = guestNameKey(body?.name) ?? "invalid";
         if (!allowRequest(rateState, `guestname:${branch}:${limitKey}`, Date.now(), 6)) {
@@ -1182,9 +1041,6 @@ export default {
         const s = await verifyGuestSession(body?.session, writeToken, branch, nowMs);
         const row = s ? (guests.logins ?? []).find((l) => l && l.profileId === s.p) : null;
         if (!s || !row) return json(401, { error: "signed out" }, cors);
-        // a session from a login since replaced (a new sign-in link) is over.
-        // Fails closed: a session from before sessions carried v asks for the
-        // passkey once more (security review 11/9).
         if (typeof s.v !== "string" || s.v !== String(row.createdAt ?? ""))
           return json(401, { error: "signed out" }, cors);
         const hostHouse = slugOf(row.hostHouse);
@@ -1211,9 +1067,6 @@ export default {
           const r = await cachedGuestRecipe(id, writeToken, branch);
           if (r && JSON.stringify(recipes).length < 120_000) recipes[id] = r;
         }
-        // their OWN profile, read only (Loyalist, 2026-10-18): only this
-        // profile's file, by the session's own id, whitelisted; a failed
-        // read leaves the panel out rather than failing the page
         /** @type {ReturnType<typeof guestProfileSummary>} */
         let profile = null;
         if (/^[a-z0-9-]+$/.test(s.p)) {
@@ -1377,11 +1230,6 @@ export default {
         const dinners =
           house === "guesthouse" ? sanitizeInviteDinners(body.dinners, nowIso.slice(0, 10)) : [];
 
-        // SIGN UP (v1.6, David 2026-10-18: "set your login name and passkey").
-        // Optional: an old link with no login still claims as before. The
-        // invite was validated above (exists, branch, unspent, unexpired), so a
-        // spent code cannot probe names; a taken name is refused HERE, before
-        // the code is spent, and the passkey is hashed before any write.
         /** @type {null | { nameKey: string, name: string, salt: string, hash: string }} */
         let login = null;
         /** @type {{ data: any, sha?: string } | null} */
@@ -1597,10 +1445,6 @@ export default {
         rateState,
         await tokenKey(/** @type {string} */ (token)),
         Date.now(),
-        // /annotate is a transcribe call plus up to two 8k annotate
-        // attempts (Tribunal M1); /kroger/byId fans out one upstream call
-        // per UPC. (/dinnerweek and its weight-6 branch retired 2026-08-30:
-        // the brigade week is composed deterministically on-device.)
         url.pathname === "/annotate"
           ? 4
           : url.pathname === "/kroger/byId" || url.pathname === "/transcribe"
@@ -1673,10 +1517,6 @@ export default {
       // guesthouse (a dinner guest). Nothing else is accepted.
       const house = body?.house === "member" ? hostHouse : "guesthouse";
       const createdBy = slugOf(body?.by) || "unknown";
-      // A SIGN-IN LINK FOR SOMEONE ALREADY HERE (2026-11-09, David: Elliot as
-      // an eater, not a full user). The link adds a login name and passkey to
-      // an existing housemate's profile and touches nothing else. Only a
-      // person in the host's own kitchen, never an admin, never the host.
       const forProfile = body?.forProfile === undefined ? "" : slugOf(body.forProfile);
       if (body?.forProfile !== undefined && !forProfile)
         return json(400, { error: "who is this link for?" }, cors);
@@ -1775,13 +1615,6 @@ export default {
       if (hall) return hall;
     }
 
-    // THE WALK'S NARRATION (P6, David 2026-10-18: "show everything and also
-    // narrate everything"): the phone pulls the speech out of his fridge
-    // video and sends a small 16 kHz WAV; Workers AI's Whisper turns it into
-    // the text the pantry dictation parser already reads. Text only comes
-    // back; the audio is never stored.
-    // Paddington first when LOCAL_BASE_URL is set (David, 2026-11-11: voice
-    // too, not text only), Workers AI when the Mac is off or unset.
     if (url.pathname === "/transcribe") {
       const cloud = Boolean(env.AI && typeof env.AI.run === "function");
       const local = Boolean(env.LOCAL_BASE_URL) && env.LOCAL_VOICE !== "0";
@@ -1988,17 +1821,8 @@ export default {
         }
         return json(200, turn, cors);
       }
-      // /dinnerweek retired 2026-08-30 (session monolith): the brigade week
-      // is composed deterministically on-device (app/lib/compose.js) — the
-      // model measurably could not hold the day arithmetic through six
-      // prompt layers, and a job a pure function does for $0 offline does
-      // not get a 32k-token API call.
       if (url.pathname === "/annotate") {
         const objective = OBJECTIVES.includes(body.objective) ? body.objective : "fit-the-plan";
-        // server-side twin of the client's fail-closed gate (C1): a diner the
-        // client marked unconfirmed (targets read failed) must never be
-        // screened as allergy-free. sanitizePeople strips the flag, so check
-        // the raw body before it does.
         if (
           Array.isArray(body.diners) &&
           body.diners.some((/** @type {any} */ d) => d?.unconfirmed === true)
@@ -2164,10 +1988,6 @@ export default {
         );
       }
       if (url.pathname === "/annotate-save") {
-        // server-side revalidate-then-write (D3): nothing else inspects shape
-        // before GitHub. The client passes back the scan's result + buffers;
-        // the same fail-closed validator re-runs here, then the deterministic
-        // transform writes the canonical recipe shape.
         const path = body.path === "url" ? "url" : "photo";
         const transcription = typeof body.transcription === "string" ? body.transcription : "";
         const extracted = typeof body.extracted === "string" ? body.extracted : "";

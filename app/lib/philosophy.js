@@ -1,28 +1,3 @@
-// THE ENGINE HOLDS NO PHILOSOPHY (P12).
-//
-// A nutrition philosophy is a BUNDLE: data, living in the data repo, naming
-// which facts it scores and how much each is worth. This module is the
-// generic scorer that reads one. It contains no philosophy's name, no
-// philosophy's numbers, and no opinion about food. Swap the bundle and the
-// same code produces a different ranking; that is the whole test.
-//
-// Council 2026-08-22 (Greger, Attia, Phillips, Gardner, Longo, isolated) set
-// the bar this has to clear, and it is deliberately falsifiable:
-//
-//   A second bundle counts as a second VOICE only if it RE-RANKS THE BANK:
-//   Spearman rho below 0.8 across the bank, and at least 15 recipes crossing
-//   the pass/fail line.
-//
-// Without that test you can author a bundle, satisfy P12's wording, and have
-// learned nothing. `rankAgreement` below is that test, and it is what the
-// promise suite asserts rather than the existence of a second file.
-//
-// Two seats independently made the same architectural point: philosophies
-// cannot be data while the weights are constants. So every weight, floor and
-// ceiling here comes from the bundle, and a bundle that names a fact this
-// scorer cannot compute is REFUSED rather than silently scored as zero — the
-// same discipline the bank already applies by refusing to promise a nutrient
-// it cannot measure.
 
 import {
   isAddedSugar,
@@ -38,12 +13,6 @@ import { partOf } from "./synth.js";
 /**
  * Every fact a bundle is allowed to score, and how to compute it from ONE
  * recipe. Each returns a 0..1 fraction, or null when the recipe carries no
- * rows the fact applies to (a smoothie has no grains; scoring it 0 for
- * whole-grain share would punish it for not being a grain dish).
- *
- * FLAVOR ROWS ARE EXCLUDED EVERYWHERE via partOf, which P8 already debugged:
- * black pepper once read as a vegetable and beef broth as beef. A pinch of
- * cayenne must not move a food-quality score.
  * @type {Record<string, (rows: any[]) => number | null>}
  */
 export const FACTS = {
@@ -113,10 +82,6 @@ export function validateBundle(bundle) {
 
 /**
  * Score one recipe under one bundle, 0..100.
- *
- * A fact that does not apply to this recipe (no grains, no protein rows) is
- * dropped from BOTH the numerator and the denominator, so a dish is never
- * punished for not being a kind of dish it is not.
  * @param {Record<string, any>} bundle
  * @param {Record<string, any>} recipe
  * @returns {{ score: number, breakdown: Record<string, number>, applied: string[] }}
@@ -161,10 +126,6 @@ export function rankBank(bundle, recipes) {
 
 /**
  * THE COUNCIL'S TEST, and the thing P12 is actually proven by.
- *
- * Spearman rho between two bundles' rankings of the same bank, plus how many
- * recipes cross a pass/fail line. Two bundles that agree at rho 0.9 are one
- * philosophy wearing two labels, however different their prose.
  * @param {Record<string, any>} bundleA
  * @param {Record<string, any>} bundleB
  * @param {Record<string, any>[]} recipes
@@ -201,9 +162,6 @@ export function rankAgreement(bundleA, bundleB, recipes, passMark = 50) {
 /**
  * Week-level floors, which is the shape the engine did not previously have:
  * the incumbent bundle enforces per-DAY food-group floors, and a bundle whose
- * content is "eat a wider variety across the week" cannot be expressed that
- * way. Two council seats independently called this the tell that the engine
- * genuinely holds no philosophy.
  * @param {Record<string, any>} bundle
  * @param {Record<string, any>[]} weekRecipes
  * @returns {{ distinctPlantSpecies: number, meets: Record<string, boolean> }}

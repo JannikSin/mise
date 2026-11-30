@@ -1,10 +1,3 @@
-// QR CODE for the invite link (P3, David 2026-11-09: a QR on the invite
-// screen "makes it nicer"). Self-contained on purpose: repo rule 5 bars a new
-// dependency without his approval, and an invite link needs only the small
-// part of the standard: byte mode, error correction level M, versions 1 to
-// 10 (up to 213 bytes; an invite link is about 90). The algorithm follows
-// the QR Code Model 2 specification (ISO/IEC 18004) as laid out in Project
-// Nayuki's reference encoder (MIT). Pure: text in, a square of booleans out.
 
 /** ECC level M, versions 1..10: error correction codewords per block */
 const ECC_PER_BLOCK = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];

@@ -1,11 +1,3 @@
-// Targets, the daily check-in row and the allergen table: the food and safety
-// half of the old fitness.js, kept in Mise when training left for anvil on
-// 2026-08-18. Nothing here is about lifting; the name "fitness" was always
-// doing two jobs.
-//
-// fitness/targets.json and fitness/daily.json keep their paths on purpose. The
-// directory name is legacy, renaming it is a seven-call-site change in main.js
-// plus every per-profile copy, and it buys nothing.
 
 /**
  * @typedef {{ days: Record<string, any>[] }} Daily
@@ -45,7 +37,6 @@ export function upsertDay(daily, date, patch) {
 /**
  * The optional survey-v2 answers (sections 2 and 3). All progressive: every
  * field has a safe default, so a profile that stops after section 1 still
- * gets a working targets.json. See docs/survey-v2-design.md.
  * @typedef {{
  *   diet?: "omnivore" | "pescatarian" | "vegetarian" | "vegan",
  *   allergens?: string[],
@@ -74,16 +65,9 @@ export function upsertDay(daily, date, patch) {
 /**
  * Allergen preset id -> the ingredient-name substrings it expands to, appended
  * to targets.avoidIngredients (survey-v2 Q10). Shared by the profile gate and
- * SYS so both render the same chips and expand the same way. Deliberately
- * broad: allergy handling wants false positives over false negatives. Terms
- * are SUBSTRING matches, so short ones (fish, rye, malt, soy) over-refuse by
- * design; over-refusing is the safe error. Stored profiles pick up new terms
- * on every read (store.js withCurrentAllergenTerms).
  * @type {Record<string, string[]>}
  */
 export const ALLERGEN_TERMS = {
-  // pine nut, pesto, marzipan, nutella added after the 2026-10-18 audit: the
-  // live bank had pesto and pine nuts passing a nut allergy
   nuts: [
     "almond",
     "walnut",
@@ -99,20 +83,11 @@ export const ALLERGEN_TERMS = {
     "marzipan",
     "praline",
     "nutella",
-    // a mix is tree nuts whatever else is in it (2026-10-25)
     "mixed nut",
     "trail mix",
   ],
-  // 2026-10-25 (shrike S-H3): "peanut" alone missed every other name the
-  // legume is sold by. "roux" is here because every roux row in the bank is a
-  // Japanese curry block, and the bank's own note says the blocks vary by brand
-  // and the allergen line has to be read for peanut: unknown is not safe, so it
-  // refuses. A plain roux is written as its flour and butter rows, which pass;
-  // a row that only says "roux" cannot say what is in it, so it refuses too,
-  // the same call the dairy list makes below
   peanuts: [
     "peanut",
-    // a generic "nut butter" row may be peanut (1.96 Final Gate, Red Team F6)
     "nut butter",
     "groundnut",
     "arachis",
@@ -162,7 +137,6 @@ export const ALLERGEN_TERMS = {
     "panko",
     "seitan",
     "cracker",
-    // 2026-10-18 audit: potato gnocchi passed a gluten allergy
     "gnocchi",
     "semolina",
     "spelt",
@@ -170,11 +144,7 @@ export const ALLERGEN_TERMS = {
     "malt",
     "tortilla",
     "crouton",
-    // 2026-10-23 (D-02): Japanese curry roux blocks are wheat flour and fat, so
-    // a gluten allergy passed the coconut curry while the food read "curry roux"
     "roux",
-    // the same blocks sold under other words or brand names, none of which
-    // says "roux" (Tribunal Red Team, 10/24, F4)
     "curry cube",
     "curry block",
     "curry sauce mix",
@@ -198,10 +168,6 @@ export const ALLERGEN_TERMS = {
   ],
   dairy: [
     "milk",
-    // Japanese curry roux blocks often carry milk solids; the label decides,
-    // so the screen refuses it for dairy and the cook can check (fails closed),
-    // under any of the words the blocks are sold by (Tribunal Red Team, 10/24,
-    // F4), and any roux at all, since a classic roux is butter and flour
     "curry roux",
     "roux",
     "curry cube",
@@ -235,9 +201,6 @@ export const ALLERGEN_TERMS = {
     "parmesan",
     "kefir",
     "ghee",
-    // named cheeses and dairy sauces (2026-10-18 audit: mozzarella, cheddar,
-    // queso and pesto all passed a dairy allergy; "cheese" is only in some
-    // rows' names)
     "mozzarella",
     "cheddar",
     "ricotta",
@@ -262,10 +225,7 @@ export const ALLERGEN_TERMS = {
     // semisweet chips are made with milkfat (pensieve, 10/19)
     "chocolate chip",
   ],
-  // mayonnaise and aioli are egg (2026-10-18 audit: onigiri with mayo passed)
   eggs: ["egg", "mayonnaise", "mayo", "aioli", "meringue"],
-  // tvp and semisweet chocolate chips (soy lecithin) passed (pensieve, 10/19)
-  // curry blocks by every name they are sold under (Tribunal Red Team, 10/24, F4)
   soy: [
     "soy",
     "tofu",
@@ -323,8 +283,6 @@ export const ALLERGEN_TERMS = {
     "trout",
     "fish sauce",
     "dashi",
-    // worcestershire is made with anchovy (2026-10-18 audit: it is in the
-    // Wayne shepherd's pie, which passed a fish allergy)
     "worcestershire",
     "bonito",
     "fish",
@@ -336,14 +294,6 @@ export const ALLERGEN_TERMS = {
 /**
  * CHECK THE LABEL (shrike audit 10/25, S-H3 and S-L2): packaged foods whose
  * allergen status is the brand's, not the food's. Chocolate chips, granola and
- * bars commonly carry peanut as an ingredient in one brand and a "may contain"
- * line in the next, and no ingredient name says which box was bought. Keys are
- * the avoid term that means the allergy (a seat whose avoid list holds a term
- * containing it is flagged); values are SUBSTRING matches on the food name.
- * These never refuse a dish on their own (the bank's chocolate-chip bakes and
- * granola bowls would all go); they are never silent either: each match is a
- * named "check the label for peanut" line on that seat's plate and serve step
- * (plan.js labelChecks). A food the hard screen already refuses is not flagged.
  * @type {Record<string, string[]>}
  */
 export const CHECK_LABEL_TERMS = {
@@ -392,9 +342,6 @@ const CHEESE_TERMS = [
 /**
  * A TYPED WORD THAT NAMES A FAMILY MEANS THE FAMILY (Mise 2.0, I-02 / A-09:
  * a guest who typed "cheese" was served cheddar and parmesan, because the
- * substring screen only saw rows whose name says "cheese"). Keys are typed
- * words, singular; values are the preset ids, or "cheese" for the cheese
- * list. Only ever adds terms the person asked for, so it can only refuse more.
  * @type {Record<string, string[]>}
  */
 const TYPED_FAMILIES = {
@@ -403,13 +350,10 @@ const TYPED_FAMILIES = {
   lactose: ["dairy"],
   milk: ["dairy"],
   casein: ["dairy"],
-  // a bare "nut" does not say which nuts, so it brings peanuts too (fails
-  // closed, 2026-10-25); "tree nut" is the person saying which
   nut: ["nuts", "peanuts"],
   "tree nut": ["nuts"],
   peanut: ["peanuts"],
   groundnut: ["peanuts"],
-  // typed "PB&J" passed every peanut dish (1.96 re-gate round 2, Red Team)
   "pb&j": ["peanuts"],
   satay: ["peanuts"],
   gluten: ["gluten"],
@@ -428,9 +372,6 @@ const TYPED_FAMILIES = {
 /**
  * Words people wrap around the food they mean ("peanut allergy", "allergic to
  * peanuts", "no nuts please", "dairy-free", "lactose intolerant", "Peanuts
- * (severe)"). The shrike audit (10/25, S-B2) found every one of those stored
- * as a single literal no ingredient is named, so the food was served. Stripped
- * to find the food; the phrase as typed is always kept too.
  */
 const ALLERGY_WRAPPERS = new RegExp(
   "\\b(?:" +
@@ -504,36 +445,20 @@ function familyTerm(term) {
 /**
  * The terms one typed avoid word stands for: itself, plus its family when it
  * names one ("cheeses", "Tree nuts", "eggs" all count), and each food of a
- * typed pair ("celery and okra"), and the food inside a typed phrase
- * ("peanut allergy", "no peanuts", "gluten-free"). Nothing typed is ever
- * dropped: a phrase that names no family stays as its own substring term.
  * @param {string} word
  * @returns {string[]}
  */
 export function typedAvoidTerms(word) {
   const term = String(word ?? "").toLowerCase().trim();
   if (!term) return [];
-  // "celery and okra" is two foods, not one phrase no ingredient is named
-  // (Mise 2.0, D-01: a guest typed a pair like that on her guest form, 10/18,
-  // and as one term it matched nothing). Each part counts on its own, the whole
-  // phrase too, so it can only refuse more
-  // a term the families already carry ("pb&j", "s&b curry") is one food, so
-  // widening a widened list changes nothing (1.96 Final Gate, Usability F1:
-  // a second pass split "s&b curry" into a bare "s" that matched every food)
   const split = familyTerm(term)
     ? [term]
     : term
         .split(/\s+(?:and|or)\s+|\s*[&/;+]\s*/)
         .map((x) => x.trim())
         .filter(Boolean);
-  // decided BEFORE short parts go, so "mustard & pb" still screens mustard
-  // (1.96 re-gate round 2, Red Team); a letter or two left by the split
-  // ("S & B curry", "M&Ms") matched nearly every food and hid the label lines
-  // (Red Team C1), so those parts are dropped; the whole phrase is kept
   if (split.length > 1)
     return [...new Set([term, ...split.filter((x) => x.length > 2).flatMap(typedAvoidTerms)])];
-  // own keys only: "constructor" or "__proto__" must not reach Object.prototype
-  // (Tribunal Red Team, 2.0 loop 1: it threw and stopped SET)
   const famOf = (/** @type {string} */ k) =>
     Object.hasOwn(TYPED_FAMILIES, k) ? TYPED_FAMILIES[k] : undefined;
   const familyOf = (/** @type {string} */ t) =>
@@ -546,15 +471,7 @@ export function typedAvoidTerms(word) {
     // a phrase around a food: the food counts too, run through this same
     // function so "allergic to peanuts and shellfish" brings both families
     const cores = typedCores(term);
-    // and a family word anywhere in the phrase counts, whatever surrounds it:
-    // "reaction to peanuts", "epipen for tree nuts" (1.96 Final Gate, Red Team
-    // BLOCK: a wrapper the list above never named left the peanut dish served)
     const words = term.replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
-    // a single food a family carries counts too ("reaction to cashews", "raw
-    // cashews", 1.96 re-gate, Engineer F2), unless the word before it is an
-    // allergen word that names it: "peanut butter" is not all butter, "almond
-    // milk" is not all dairy (round 2, N1). Fails closed: any other word
-    // before it keeps it
     const carried = (/** @type {string} */ w) =>
       familyTerm(w) || familyTerm(w.replace(/(es|s)$/, "")) || familyTerm(w.replace(/s$/, ""));
     const allergenWord = (/** @type {string} */ w) => Boolean(familyOf(w)) || carried(w);
@@ -575,8 +492,6 @@ export function typedAvoidTerms(word) {
 /**
  * Expand chosen allergen preset ids plus a free-text "anything else" string
  * into a deduped avoidIngredients term list (survey-v2 Q10). Free-text terms
- * append lowercased and trimmed, and a word naming a family brings the family
- * (typedAvoidTerms).
  * @param {string[]} [allergens] preset ids
  * @param {string} [freeText] comma-separated extra terms
  * @returns {string[]}
@@ -598,12 +513,6 @@ const ACTIVITY_MULT = [1.2, 1.375, 1.55, 1.725, 1.9];
 /**
  * P3's soft targets sanity gate (fix list 7.12, David's ruling 2026-08-18):
  * a stated calorie target is never taken on faith. Maintenance is computed
- * from `targets.body` (Mifflin-St Jeor × activity), the stated target is
- * compared against the physiological band, and the result is REPORTED —
- * never blocked, because fasting protocols, sport weight-cuts and 12,000
- * kcal training blocks are all real. An out-of-band target with a written
- * `targets.targetReason` (a doctor's guidance, a named protocol) is
- * respected and quiet; without one it gets a loud advisory.
  * @param {Record<string, any> | null | undefined} targets
  * @returns {{ verdict: "unchecked" | "inside" | "outside" | "outside-with-reason", maintenance?: number, low?: number, high?: number, reason?: string }}
  */
@@ -632,18 +541,6 @@ export function targetsSanity(targets) {
 
 /**
  * The macro floors the week generator actually ENFORCES for a profile.
- *
- * A WRITTEN floor always wins. It is the number the person read, agreed to,
- * and can hand-edit, and no formula may quietly outrank it: a written 1400 is
- * hand-set and any ratio or derivation says something else. Only a profile
- * that carries no written floor gets one derived, and the derivation is the
- * same one `targetsFromQuestionnaire` writes, so a survey profile and a
- * hand-written profile behave identically.
- *
- * NEVER a ratio of the target. The generator enforced 95% of target for
- * months, which held David to 199.5 g protein against his written 185 and
- * over-fed mom by 72.5 kcal/day, invisibly, because no screen showed the
- * enforced number. (Council 2026-08-07; David, 2026-08-10.)
  * @param {Record<string, any> | null | undefined} macros a targets.macros block
  * @returns {{ calories: number, protein: number }}
  */
@@ -653,20 +550,6 @@ export function enforcedFloors(macros) {
   const written = (/** @type {any} */ v) => (Number.isFinite(Number(v)) ? Number(v) : null);
   return {
     calories: written(macros?.caloriesFloor) ?? Math.max(1200, calories - 200),
-    // `protein` IS the floor when no override is written (council
-    // 2026-08-19: "Set protein to 180 g as a FLOOR, add proteinCeiling: 215,
-    // delete proteinFloor" / "proteinFloor is DELETED. protein IS the floor
-    // now." — the VALUE moved to 190 on David's yes, council 2026-08-26,
-    // which also split the AIM out of this field entirely: the floor never
-    // steers, the engine aims at macros.proteinAim ?? the ceiling). The old fallback here was `protein - 25`, a leftover of the
-    // retired ONE-number semantics where `protein` was a target with a soft
-    // floor beneath it. That derivation silently defeated the verdict:
-    // David's profile deleted `proteinFloor` exactly as ordered and the
-    // generator then enforced 155 against a ratified 180 for four days, with
-    // the council's own kill-signal (deliveredG < 200/week) watching a floor
-    // that had already been lowered. CARRYING OUT THE INSTRUCTION IS WHAT
-    // BROKE IT. A profile that genuinely wants a soft floor beneath its
-    // target writes `proteinFloor` explicitly, which is what the key is for.
     protein: written(macros?.proteinFloor) ?? Math.max(0, protein),
   };
 }
@@ -677,22 +560,6 @@ export const CALORIE_CEILING_RATIO = 1.05;
 /**
  * The generator's own slack allowance above target. 5% of the calorie target
  * unless a profile writes `macros.caloriesCeiling` down.
- *
- * The asymmetry with `enforcedFloors` is deliberate (council 2026-08-07). A
- * FLOOR is a number the person read and agreed to, so it belongs to them and a
- * formula must never outrank it. A calorie CEILING is the generator's own
- * tolerance for its top-up passes overshooting, and nobody has ever written
- * one down, so a ratio is the honest default.
- *
- * The PROTEIN ceiling is different again and is deliberately NOT derived.
- * P5 makes it a money decision ("protein above target is money spent for
- * nothing"), and a ceiling nobody chose would silently start trimming food off
- * every profile in the app. Absent means unconstrained, and the manifest says
- * so out loud rather than leaving the absence to be discovered.
- *
- * One home for both numbers, because until 2026-08-19 the calorie ceiling was
- * computed inline in two places in weekbuilder.js and in none of the reporting,
- * which is how a live week sat 170 kcal over its ceiling with nothing saying so.
  * @param {Record<string, any> | null | undefined} macros a targets.macros block
  * @returns {{ calories: number, protein: number | null }}
  */
@@ -708,16 +575,6 @@ export function enforcedCeilings(macros) {
 /**
  * A complete fitness/targets.json from the add-profile questionnaire, so a
  * new household member gets working macro targets without a single hand-set
- * number. Mifflin-St Jeor BMR (imperial inputs converted internally — this
- * household shops in Chicagoland, not Lyon) x activity, then a goal delta
- * (-500 loss / +300 gain). Protein anchors to bodyweight, fat to ~30% of
- * calories, carbs take the remainder. Greger's Daily Dozen targets are the
- * published dozen — the same for everyone; only the macro wrapper differs.
- * The optional `prefs` bundle (survey-v2 sections 2-3) layers taste/diet/
- * budget answers on top; every field is progressive with a safe default, so
- * an empty `prefs` reproduces the pre-survey targets exactly. Each field maps
- * to a real generation mechanism (see docs/survey-v2-design.md); fields left
- * at their default are OMITTED from the output per SCHEMAS.md (absent != null).
  * @param {Questionnaire} q
  * @param {string} [todayIso] stamps phaseSince when provided
  * @param {SurveyPrefs} [prefs] optional survey-v2 answers
@@ -730,13 +587,6 @@ export function targetsFromQuestionnaire(q, todayIso, prefs = {}) {
   const tdee = bmr * (ACTIVITY_MULT[q.activity - 1] ?? 1.2);
   const delta = q.goal === "loss" ? -500 : q.goal === "gain" ? 300 : 0;
   const calories = Math.max(1200, Math.round((tdee + delta) / 50) * 50);
-  // Protein anchors to the weight you are heading FOR, not the one you are
-  // carrying. On a loss phase the point of the protein floor is to hold onto
-  // lean mass, and lean mass does not scale with the fat being lost: keying
-  // 0.9 g/lb to a 300 lb bodyweight asks for 270 g, which is neither
-  // achievable nor useful, and at a deficit it eats the whole calorie budget.
-  // Current weight still drives BMR, which is correct — a heavier body really
-  // does burn more.
   const referenceWeightLb =
     q.goal === "loss" && q.goalWeightLb && q.goalWeightLb > 0 && q.goalWeightLb < q.weightLb
       ? q.goalWeightLb
@@ -846,14 +696,6 @@ export function targetsFromQuestionnaire(q, todayIso, prefs = {}) {
   };
 }
 
-// EDITING A PROFILE YOU ALREADY HAVE (David, 2026-10-18: "one profile per
-// person ... I kind of like the fuller questions"; decision 0013: "targets are
-// set from Mise's Settings; hand edits of the mirrored targets pair end").
-// P3. The survey re-run is MERGED into the file, never written over it: the
-// file carries hand-set fields the survey knows nothing about (currencies,
-// supplement ids shared with Anvil, protein provenance...), and a rebuild
-// would erase them (Tribunal plan gate).
-
 /** Answers the survey owns. Absent in a fresh answer = its default, so removed. */
 export const SURVEY_OWNED = [
   "phase",
@@ -885,8 +727,6 @@ const BODY_OWNED = ["sex", "age", "heightIn", "weightLb", "activity", "goalWeigh
 /**
  * A stated calorie target outside this band, against Mise's own
  * recommendation, needs a typed reason (P3: "an override outside the
- * physiological safe band requires a stated reason ... a loud advisory,
- * never a hard block").
  * @param {number} stated
  * @param {number} recommended
  */
@@ -955,8 +795,6 @@ const FAMILY_WORDS = {
 /**
  * The allergen family a matched avoid term belongs to, for the person whose
  * avoid list it is ("curry roux" for someone avoiding dairy is "dairy"). A
- * family counts when the person's list carries at least two of its terms, or
- * its own name. Null when the term is their own typed word and no family.
  * @param {string} term the avoid term that matched (recipeConflicts "contains <term>")
  * @param {string[] | undefined} avoid
  * @returns {string | null}

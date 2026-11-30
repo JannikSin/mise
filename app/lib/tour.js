@@ -1,9 +1,3 @@
-// Guided-tour data + state (docs/tutorial-design.md v3). One linear tour,
-// offered once at a profile's first login on a device, replayable from SYS.
-// TOUR_STEPS is plain exported data: the overlay walks it, SYS renders the
-// same array as the static "what everything does" list, and the tour test
-// asserts every selector still exists in view source, so tour, manual, and
-// markup cannot silently drift apart.
 
 /** Tab label per route, in tour order — also groups the SYS static list. */
 export const TOUR_TABS = /** @type {const} */ ({

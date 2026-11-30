@@ -1,33 +1,3 @@
-// THE AI GATEWAY (per-person-plates-design §16.2): every model call in this
-// Worker goes through callModel(). The provider is env config, so swapping
-// Anthropic for a local model server (Ollama / llama.cpp on the Mac Studio,
-// reached via a Cloudflare Tunnel) is a config change, zero code.
-//
-// Contract: request bodies are ANTHROPIC MESSAGES SHAPE everywhere in this
-// codebase (the build*Request helpers in lib.js), and responses are returned
-// in Anthropic content-block shape everywhere (downstream parsers find
-// `tool_use` blocks by name). The openai adapter translates in both
-// directions at this one seam; nothing downstream ever branches on provider.
-//
-// Env:
-//   AI_PROVIDER   "anthropic" (default) | "openai"
-//   AI_BASE_URL   openai only: base URL of a /chat/completions-speaking
-//                 server, e.g. https://mac-tunnel.example.com/v1
-//   AI_MODEL      optional model override applied to every request
-//   LOCAL_BASE_URL   OpenAI-compatible local server, tried FIRST when set
-//                    (llama-server on the Mac Studio via a Cloudflare Tunnel)
-//   LOCAL_MODEL      model id for that server, e.g. qwen3-vl-30b
-//   LOCAL_API_KEY    optional bearer for the tunnel / llama-server --api-key
-//   LOCAL_TIMEOUT_MS how long to wait before falling back (default 12000)
-//   LOCAL_PHOTOS     "1" sends photo requests (scan, receipt, menu, tray,
-//                    recipe photo) to the local server too. Unset = photos stay
-//                    on the cloud while text and voice go local (David,
-//                    2026-11-11: "not text only paddington but voice too";
-//                    photos move only after the real-photo test passes)
-//   LOCAL_VOICE      "0" keeps /transcribe on Workers AI even with
-//                    LOCAL_BASE_URL set. Unset = voice goes local first
-//   AI_API_KEY    key for the configured provider (falls back to
-//                 ANTHROPIC_API_KEY for the anthropic provider)
 
 /**
  * @param {Record<string, any>} body Anthropic Messages request
@@ -35,20 +5,6 @@
  * @returns {Promise<Record<string, any>>} Anthropic Messages response shape
  */
 export async function callModel(body, env) {
-  // LOCAL FIRST, then the cloud. This is the architecture the 2026-07-20 council
-  // approved and that was only half-built: the OpenAI-format request builders
-  // below were written, the local endpoint was never wired, so every call has
-  // been going to the paid Anthropic key. Qwen3-VL was downloaded FOR this.
-  //
-  // The council's own words: "wrap every route in try-local-then-fallback-to-
-  // Anthropic with a short timeout. The fallback is the load-bearing wall: a
-  // basement has no SLA." That is exactly what this is. The Mac may be asleep,
-  // rebooting, or holding the other model in memory, and a user waiting on a
-  // menu scan must never pay for that.
-  //
-  // Opt-in by design: with LOCAL_BASE_URL unset this behaves exactly as before,
-  // which keeps the council's gate intact (user-facing traffic moves local only
-  // after it beats the accuracy bar on real receipts).
   if (env.LOCAL_BASE_URL && (env.LOCAL_PHOTOS === "1" || !hasImage(body))) {
     const localReq = env.LOCAL_MODEL ? { ...body, model: env.LOCAL_MODEL } : body;
     try {
@@ -76,7 +32,6 @@ export async function callModel(body, env) {
 /**
  * True when any message carries a photo. Photos stay on the cloud until
  * LOCAL_PHOTOS is "1": the council's bar (2026-07-20) is real receipts
- * before user-facing photo traffic moves, and that test has not run yet.
  * @param {Record<string, any>} body Anthropic Messages request
  */
 export function hasImage(body) {
@@ -88,10 +43,6 @@ export function hasImage(body) {
 /**
  * VOICE ON PADDINGTON (David, 2026-11-11). The walk's narration WAV goes to
  * the Mac's whisper-large-v3-turbo through the same gateway and key as text,
- * at LOCAL_BASE_URL + /audio/transcriptions (raw audio/wav in, {text} out).
- * Returns null whenever local is off or did not answer, so the caller falls
- * back to Workers AI: a basement has no SLA. An empty transcript from the Mac
- * also counts as no answer, the same rule as an empty chat reply.
  * @param {Uint8Array} wav
  * @param {{ LOCAL_BASE_URL?: string, LOCAL_API_KEY?: string, LOCAL_TIMEOUT_MS?: string|number, LOCAL_VOICE?: string }} env
  * @returns {Promise<string | null>}
@@ -127,7 +78,6 @@ export async function transcribeLocal(wav, env) {
 /**
  * True when a response actually carries content. A local model that answers with
  * an empty string has not served the request, and silently returning that would
- * surface as a blank menu scan rather than as a fallback.
  * @param {Record<string, any>} out Anthropic-shaped response
  */
 function hasUsableContent(out) {
@@ -168,10 +118,6 @@ async function callAnthropic(body, apiKey) {
 /**
  * The local-model adapter: translate the Anthropic-shaped request to an
  * OpenAI-compatible /chat/completions call (the contract Ollama, llama.cpp
- * server and LM Studio all speak), then translate the answer BACK to
- * Anthropic content-block shape so every downstream parser works unchanged.
- * Single-shot, non-streaming on purpose (§16.2: local servers vary on
- * streaming quality; nothing in this Worker streams).
  * @param {Record<string, any>} body
  * @param {Record<string, any>} env
  */

@@ -9,37 +9,6 @@ import { CHECK_LABEL_TERMS } from "./targets.js";
  * @typedef {{ recipeId: string, portions: number }} PlanBuffer
  * @typedef {{ week: string, entries: PlanEntry[], locked?: boolean, shoppedAt?: string, buffer?: PlanBuffer, unlocked?: string[], manifest?: Record<string, any>, fallback?: { savedAt: string, entries: PlanEntry[] }, spend?: { store: string, date: string, total: number }[], reviewNote?: string, ateDays?: string[] }} Plan
  */
-// cookedAt is optional; absent = not confirmed cooked. Set (local YYYY-MM-DD)
-// by the DONE button at the end of Cook mode — the honest-state rule: a past
-// date never implies eaten, only a confirmation does.
-// shoppedAt is optional; absent = groceries NOT confirmed for this week. Set
-// when a receipt is scanned and applied (the receipt IS the confirmation);
-// cook reminders (Worker cron) fire only for shopped weeks.
-// buffer is optional; absent = no weekly buffer (pre-buffer data, unchanged).
-// It names ONE batch-prepped snack recipe for the whole week — the measured
-// fridge stand-by for any moment of extra hunger — plus how many portions the
-// Sunday batch makes. Chosen by GENERATE WEEK, shopped by deriveShoppingList,
-// tallied per day on the Today view (fitness/daily.json `buffer` count).
-// pinned is optional; absent = unpinned (today's default, unchanged). true =
-// GENERATE WEEK must never clear or overwrite this entry (app/lib/weekbuilder.js).
-// locked is optional; absent = unlocked (today's default, unchanged). true =
-// you've already shopped for this week — GENERATE WEEK/RE-ROLL WEEK refuse to
-// run and individual edits (add/remove/move) ask for confirmation first.
-// occasion / occasionName / occasionNote are optional; absent = a normal
-// entry. Present = this entry was placed by a dated OCCASION (app/lib/
-// occasions.js) and its DATE is held: generateWeek leaves the whole day
-// alone, exactly like a day already eaten, so no macro top-up stacks snacks
-// onto a clear-liquid prep day. `occasion` is the occasion id (also the
-// removal key), `occasionName` is what the day's banner reads, `occasionNote`
-// is the per-item instruction ("cold, through a straw").
-// out is optional; absent = a normal entry. true = this slot is an
-// EATING-OUT placeholder (free lunch, restaurant dinner): always paired with
-// pinned:true so GENERATE WEEK leaves the slot alone, carries freeText so
-// every view renders it, and, being freeText, contributes nothing to the
-// shopping list. estCalories/estProtein carry the restaurant meal's ASSUMED
-// macros (slotMacroEstimate: pool average x an undershoot factor), counted by
-// dayTotals so the rest of the day is planned around a realistic day total
-// instead of a fictional 0-calorie dinner.
 
 /** The valid slot keys, in display order (docs/SCHEMAS.md plan section). */
 export const SLOT_KEYS = ["breakfast", "lunch", "dinner", "smoothie", "snack"];
@@ -47,10 +16,6 @@ export const SLOT_KEYS = ["breakfast", "lunch", "dinner", "smoothie", "snack"];
 /**
  * WHO COOKS THIS, on the plan row (David, 2026-09-13: "should be more clear
  * about who cooks each meal"). One short chip per shared or leftover meal:
- * the cook by name ("you cook" on the cook's own device), a leftover night
- * names the day of the pot it eats and who cooked it, and a dish everyone
- * assembles for themselves says so. A plain solo meal gets nothing: the whole
- * plan is yours.
  * @param {Record<string, any>} entry a plan entry (derived table rows carry cookId, cookName, leftoverOf, leftoverDate)
  * @param {string} me the profile looking at the plan
  * @param {(iso: string) => string} dayName renders "2026-09-08" as "Tue"
@@ -61,9 +26,6 @@ export function cookLine(entry, me, dayName, perBowl = false) {
   const e = entry ?? {};
   const who = e.cookId ? (e.cookId === me ? "you" : String(e.cookName ?? e.cookId)) : "";
   const cooked = who ? (who === "you" ? ", you cooked it" : `, ${who} cooked it`) : "";
-  // THE SUNDAY BATCH (2026-09-24): the batch nights say where the food is
-  // MEAL B (2026-10-25): prepped Sunday all but the meat, which is cooked
-  // tonight, or was cooked on the pot's first night
   const fresh = e.proteinFresh === "once" || e.proteinFresh === "daily";
   // Sunday's cook PREPPED meal B; the meat is cooked on its night
   const prepped = who ? (who === "you" ? ", you prepped it" : `, ${who} prepped it`) : "";
@@ -127,11 +89,6 @@ export function recipesById(recipes) {
 /**
  * Keyword classes over NON-optional ingredient food names, used by `dietOf`
  * to classify an untagged legacy recipe's dietary pattern (survey-v2 Q9). A
- * recipe carrying a {"vegan","vegetarian","pescatarian"} tag short-circuits
- * the classifier; this is only the fallback for the untagged legacy bank.
- * "butter" intentionally lives in DAIRY per the design — the plant recipes it
- * would false-positive (peanut/almond butter) all carry the vegan tag, so the
- * short-circuit protects them before the classifier ever runs.
  */
 const DIET_KEYWORDS = {
   meat: [
@@ -194,9 +151,6 @@ const DIET_ADMITS = {
 /**
  * Classify a recipe's dietary pattern (survey-v2 Q9 FILTER). A diet tag wins;
  * otherwise keyword classes over non-optional ingredient names decide, in
- * decreasing strictness: any MEAT -> omnivore, else any FISH -> pescatarian,
- * else any DAIRY/EGG -> vegetarian, else vegan. optional:true ingredients are
- * skipped so "add ground turkey if you want" never disqualifies a plant chili.
  * @param {Record<string, any>} recipe
  * @returns {"omnivore" | "pescatarian" | "vegetarian" | "vegan"}
  */
@@ -219,20 +173,6 @@ export function dietOf(recipe) {
 /**
  * A profile's working recipe pool from the shared bank plus its own recipes
  * (recipe-bank pilot). Bank recipes tagged with `phases` only serve profiles
- * in one of those phases; an untagged bank recipe serves everyone. A
- * profile's OWN recipes always make the pool — same id as a bank recipe
- * means the profile's adjusted variant wins (e.g. Mom's 480-kcal kofta over
- * the bank's 842-kcal one) — and are never phase-filtered: if you made it
- * for yourself, it's yours.
- * Bank recipes are also screened against the profile's `diet` (survey-v2 Q9,
- * a FILTER: serving beef to a vegetarian is a trust-ending bug) and its
- * `avoidIngredients` (targets.json): case-insensitive substring match on
- * ingredient food names, so "onion" excludes "red onion" and "green onion"
- * too. The avoid screen SKIPS optional:true ingredients — an optional yogurt
- * topping must not drop a recipe from a dairy-free pool. Own recipes are
- * exempt from both — they were authored for this profile and already respect
- * its rules (Mom's 58 were hand-swept for onion; David's bank recipes were
- * not, which is exactly why this screen exists).
  * @param {Record<string, any>[]} bank recipes/ at the data-repo root
  * @param {Record<string, any>[]} own the profile's scoped recipes/ (empty for david — his own ARE the bank)
  * @param {string | undefined} phase the profile's targets.phase
@@ -258,14 +198,6 @@ export function mergeRecipePool(bank, own, phase, avoid, diet, avoidRecipes) {
   }
   for (const r of own) {
     if (banned.has(r.id)) continue;
-    // OWN recipes are screened too (David, 2026-08-10). They used to be exempt
-    // on the reasoning that a human authored them for this profile and had
-    // already respected its rules. That held only while a human wrote every
-    // one: the exemption followed the DIRECTORY, not any actual verification,
-    // so anything that ever generates a file into profiles/<id>/recipes/ would
-    // inherit a bypass around the one screen the app calls trust-ending.
-    // Verified before shipping: this removes ZERO of the 58 hand-written
-    // variants on disk, so it costs nothing today and closes the hole for good.
     if (recipeConflicts(r, diet, avoid).length > 0) continue;
     byId.set(r.id, r);
   }
@@ -275,42 +207,18 @@ export function mergeRecipePool(bank, own, phase, avoid, diet, avoidRecipes) {
 /**
  * THE auto-plan trust fence, shared by the week generator and the brigade
  * pool so the two gates can never drift apart again. An AI-written recipe —
- * invented (`ai-special`) or annotated-from-source (`hbp-annotated`) — is
- * choosable deliberately from the cookbook but never auto-planned until a
- * human sets `promoted: true` (council 2026-07-23: "AI at the table, never
- * in the plan"). Keyed on TAGS, the field the writers actually set: the old
- * brigade fence keyed on `recipe.source`, which no recipe on disk carries,
- * so it never fired.
  * @param {Record<string, any>} recipe
  * @returns {boolean} true when auto-planners must skip this recipe
  */
 export function untrustedForAutoPlan(recipe) {
   const tags = recipe.tags ?? [];
   if (!(tags.includes("ai-special") || tags.includes("hbp-annotated"))) return false;
-  // PROMOTION GOES THROUGH THE AUDIT, NEVER AROUND IT (canon P12: "a recipe
-  // brought in mid-week through the annotator is a guest of the plan, not a
-  // member of the bank... promoted into the bank only through this audit").
-  // `promoted: true` used to be the entire gate, so one hand-set boolean
-  // walked an unaudited recipe into GENERATE — precisely the door the
-  // promise says stays shut. Both conditions now, or it stays a guest.
   return recipe.promoted !== true || !recipe.audited;
 }
 
 /**
  * THE auto-plan eligibility fence, ONE name for every engine (monolith,
  * 2026-08-30). Before this predicate existed the week generator, the brigade
- * pool and the AI week run each carried their own subset of these rules, and
- * the gaps between them are where the sick-day sports drinks got into live
- * smoothie slots. A recipe failing here is still choosable BY HAND everywhere
- * — this fences auto-planners only.
- *  - occasion-only / remedy: sick-day food plans only through an occasion.
- *  - the AI trust fence (untrustedForAutoPlan, council 2026-07-23).
- *  - a drink is never auto-planned as a snack: an auto-planned 60 kcal iced
- *    tea occupying the day's snack slot is how a gain day starves politely.
- *    The bank spells the tag two ways ("drink" on the coolers, "beverage" on
- *    the latte) — both count, or the rule has a synonym-shaped hole
- *    (Final Gate Realist, 2026-08-30: a 2× skim-milk latte planned as the
- *    day's snack through exactly that hole).
  * @param {Record<string, any>} recipe
  * @returns {boolean}
  */
@@ -320,8 +228,6 @@ export function autoPlanEligible(recipe) {
   if (untrustedForAutoPlan(recipe)) return false;
   if (recipe.mealType === "snack" && (tags.includes("drink") || tags.includes("beverage")))
     return false;
-  // a fridge component (labneh, raita, pickled onions) goes WITH a dinner;
-  // it is never a planned snack of its own (2026-10-17, the import)
   if (tags.includes("fridge-component")) return false;
   return true;
 }
@@ -329,11 +235,6 @@ export function autoPlanEligible(recipe) {
 /**
  * Every row that can reach somebody's plate: the ingredients, plus a rotating
  * recipe's `rotation.keep` and its WHOLE `rotation.pool`, because the plate
- * and the recipe page print the day's rotation picks, not the ingredients
- * (shrike audit 10/25, S-B1: the berry-greens smoothie's pool carried peanut
- * butter, the screen read only `ingredients`, and Elliot's plate said "0.5 tbsp
- * peanut butter" four days of seven). The whole pool, not today's picks: the
- * screen has no date, and a pool row is on some day's plate, so it fails closed.
  * @param {Record<string, any>} recipe
  * @returns {Record<string, any>[]}
  */
@@ -353,16 +254,10 @@ export function plateRows(recipe) {
  * @returns {(food: unknown) => string | undefined} the avoid term a food name hits
  */
 export function avoidMatcher(avoid) {
-  // a plural avoid also catches its singular (Tribunal, 2026-10-18: "peanuts"
-  // never matched "peanut butter"); stricter only, so it can never let a
-  // dish through that the plain term refused
   const terms = (avoid ?? [])
     .map((t) => String(t).toLowerCase().trim())
     .filter(Boolean)
     .flatMap((t) => (t.length > 3 && /s$/.test(t) ? [t, t.replace(/(es|s)$/, "")] : [t]));
-  // "japanese-style curry" and "japanese  curry" are "japanese style curry":
-  // a folded match too, so a hyphen or a double space never hides a term
-  // (Tribunal Red Team, 1.95 loop 3). Only ever refuses more.
   const fold = (/** @type {string} */ x) => x.replace(/[-_]+/g, " ").replace(/\s+/g, " ");
   return (raw) => {
     const food = String(raw ?? "").toLowerCase();
@@ -373,8 +268,6 @@ export function avoidMatcher(avoid) {
 /**
  * THE shared diet/avoid screen (Tribunal amendment 1): the same predicate
  * mergeRecipePool filters with, exported so table creation and derivation
- * can never bypass it. Returns human-readable conflict reasons, empty =
- * clean. Optional ingredients never trigger the avoid screen.
  * @param {Record<string, any>} recipe
  * @param {string} [diet] the profile's targets.diet (absent/omnivore = no diet screen)
  * @param {string[]} [avoid] the profile's targets.avoidIngredients
@@ -405,13 +298,6 @@ export function recipeConflicts(recipe, diet, avoid, avoidRecipes) {
 /**
  * Hand-written allergen-family synonyms (per-person-plates-design §8.2).
  * The substring screen alone misses family members ("onion" never matches
- * "leek"), and the AI tailor that used to be a weak semantic backstop is
- * being retired. SOFT TIER ONLY: these expand the serve-step notes below,
- * never the hard recipeConflicts screen — widening that predicate would
- * silently shrink every recipe pool in the app (it has eight call sites,
- * including the week generator and the brigade intersection screen).
- * Promoting a family into the hard screen is a separate, data-reviewed
- * change with a pool-size test.
  */
 const AVOID_FAMILIES = /** @type {Record<string, string[]>} */ ({
   onion: ["onion", "shallot", "scallion", "leek", "chive", "ramp"],
@@ -433,11 +319,6 @@ export function expandAvoidTerms(avoid) {
 /**
  * The SOFT seating tier (per-person-plates-design §8.2): matches the hard
  * screen deliberately skips. Two sources: `optional: true` ingredient rows
- * (which never unseat, but must never be silently plated to the person
- * avoiding them — Red Team walked an optional red-onion garnish straight
- * onto an un-skippable serve line), and family-synonym matches on any row.
- * Returns the matched food names, empty = nothing to note. A match here
- * NEVER unseats; it turns into a named note on the serve step.
  * @param {Record<string, any>} recipe
  * @param {string[]} [avoid]
  * @returns {string[]} matched ingredient food names, deduped
@@ -465,9 +346,6 @@ export function softAvoidMatches(recipe, avoid) {
 /**
  * The "check the label" lines for one seat (targets.js CHECK_LABEL_TERMS):
  * packaged rows whose allergen status the food name cannot tell, for a seat
- * whose avoid list names that allergen. Rows the hard screen already refuses
- * are skipped (that seat is not eating it). Every row that can reach a plate
- * counts, optional and rotation rows too. Never unseats.
  * @param {Record<string, any>} recipe
  * @param {string[] | null | undefined} avoid
  * @returns {string[]} e.g. ["check the label for peanut: semisweet chocolate chips, granola"]
@@ -495,7 +373,6 @@ export function labelChecks(recipe, avoid) {
 /**
  * Sunday..Saturday dates of a week id like "2026-W28" (weeks start on
  * Sunday since 2026-09-05; the id is the ISO number of the week whose Monday
- * is day two — see isoWeekId in dates.js).
  * @param {string} weekId
  * @returns {string[]}
  */
@@ -520,7 +397,6 @@ export function datesOfWeek(weekId) {
 /**
  * The prep Sunday for a week: since 2026-09-05 that is the week's OWN first
  * day (Sunday opens the week), so batch cooking on Sunday preps the week you
- * are looking at, not the next one.
  * @param {string} weekId
  * @returns {string}
  */
@@ -531,14 +407,6 @@ export function prepSundayOf(weekId) {
 /**
  * The trip BUILD shops while `viewWeek` is on screen (the buy day, David
  * 2026-09-25). On the current week: the trip holding the first day still
- * to plan (`startIso`, planStartIso: after 7:30 pm that is tomorrow, so a
- * Thursday-night build already buys the next Friday's trip). On a future
- * week: the trip holding that week's Sunday, which is the next shop that
- * week needs. A PAST week has no trip (null): browsing back never shops.
- * (Saturday after 7:30 pm the current week is still on screen but its days
- * are done; its trip is then the one holding Sunday, never nothing.)
- * The trip never starts before `startIso` (2.0, I-05): a trip already under
- * way returns only its days from `startIso` on, so it can be shorter than 7.
  * @param {string} viewWeek
  * @param {string} todayIso YYYY-MM-DD, the calendar day
  * @param {string} startIso YYYY-MM-DD, the first day still to plan
@@ -552,20 +420,12 @@ export function tripFor(viewWeek, todayIso, startIso, buyDay) {
   if (last < todayIso) return null;
   const from = first > startIso ? first : startIso;
   const trip = tripDates(from, buyDay);
-  // A TRIP NEVER STARTS IN THE PAST (Mise 2.0, I-05; post-mortem 4: a Sunday
-  // BUILD with a Friday buy day showed Fri to Thu). Shopping after the buy
-  // day buys what is left of that trip, from the first day still to plan to
-  // the day before the next buy day, so the next trip never buys a day twice
-  // (Tribunal Realist + Engineer, 2.0 loop 1: a seven-day window from today
-  // overlapped it by one to three days).
   return trip.filter((d) => d >= startIso);
 }
 
 /**
  * The days BUILD's day chips offer (David, 2026-10-23: "you should be able to
  * select the days that you want to buy and build for up to a week"): the
- * seven days from the first day still to plan, whatever the buy day. Picking
- * none still builds the trip (tripFor).
  * @param {string} startIso YYYY-MM-DD, the first day still to plan
  * @returns {string[]}
  */
@@ -582,7 +442,6 @@ export function pickableDays(startIso) {
 /**
  * The days one BUILD shops: the picked days when there are any (kept to
  * pickableDays, so never a past day and never more than a week), else the
- * trip. A past week (trip null) keeps its whole-week build.
  * @param {string[] | null} trip tripFor's answer
  * @param {string[] | undefined} picked
  * @param {string} startIso
@@ -617,8 +476,6 @@ function genId() {
 /**
  * Deterministic id for a legacy (pre-id) entry: two devices independently
  * self-healing the same file MUST agree on ids, or id-keyed merges would
- * duplicate entries and resurrect deletions. FNV-1a over the entry's stable
- * content plus its index among identical twins.
  * @param {Record<string, any>} e
  * @param {number} twinIndex
  * @returns {string}
@@ -660,16 +517,12 @@ export const OUT_TEXT = "eating out";
 /**
  * Deliberate UNDERSHOOT on the eating-out macro estimate (David's call,
  * 2026-07-20): you don't know what the restaurant serves until you've eaten
- * it, so credit slightly less than average and let the generator's snack
- * top-up close the small remaining gap — a snack you can skip if dinner ran
- * big beats a day planned around calories that never arrived.
  */
 const OUT_ESTIMATE_RATIO = 0.85;
 
 /**
  * Fallback per-slot estimates for an empty recipe pool (fresh profile,
  * recipes not loaded): rough shares of a ~3400 kcal day, same shape the
- * pool average would produce.
  */
 const OUT_FALLBACK = {
   breakfast: { calories: 600, protein: 30 },
@@ -682,8 +535,6 @@ const OUT_FALLBACK = {
 /**
  * The macro credit an eating-out slot is assumed to deliver: the profile
  * pool's average calories/protein for that meal type, times the undershoot
- * ratio. Falls back to a fixed per-slot table when the pool has no recipes
- * of that type.
  * @param {Record<string, any>[]} recipes the profile's recipe pool
  * @param {string} slot
  * @returns {{ estCalories: number, estProtein: number }}
@@ -717,9 +568,6 @@ export function outEntryAt(entries, date, slot) {
 /**
  * Flip a slot's eating-out state. OFF→ON (marking out): every entry in the
  * slot is replaced by one pinned placeholder — the whole point is "get rid of
- * the planned meal, don't shop for it, don't re-roll it". ON→OFF: the
- * placeholder is removed and the slot is empty again (drag or GENERATE fills
- * it). Pure.
  * @param {Plan} plan
  * @param {string} date
  * @param {string} slot
@@ -740,12 +588,6 @@ export function toggleSlotOut(plan, date, slot, est) {
     };
   }
   const kept = plan.entries.filter((e) => !(e.date === date && e.slot === slot));
-  // A SETTLED SHARED DINNER can be marked away too (David, 2026-11-12: "fix
-  // all the other fixes"). Its row is this person's copy of a house table,
-  // and the house record puts a missing copy back. So the placeholder
-  // carries the table's id: the table still counts as settled here, nothing
-  // comes back, and nobody else's record is touched. Clearing the
-  // placeholder later lets the dinner return on its own.
   const settled = plan.entries.find((e) => e.date === date && e.slot === slot && e.fromTable);
   const next = addEntry({ ...plan, entries: kept }, date, slot, {
     freeText: OUT_TEXT,
@@ -768,24 +610,11 @@ export const SWIPE_TEXT = "dining swipe";
 /**
  * The macro credit a BUFFET slot is assumed to deliver (7.11, P5+P10,
  * David's arbitrage 2026-08-19): all-you-can-eat means the slot ABSORBS the
- * expensive macros — pile the protein there because its marginal cost is
- * zero, and the grocery list buys less of the costliest thing it prices.
- * So where a restaurant slot deliberately undershoots, a buffet slot
- * deliberately overshoots protein (x1.5) and modestly overshoots calories
- * (x1.15) against the pool average for the meal type.
  * @param {Record<string, any>[]} recipes the profile's recipe pool
  * @param {string} slot
  * @returns {{ estCalories: number, estProtein: number }}
  */
 export function buffetMacroEstimate(recipes, slot, currency = /** @type {any} */ (null)) {
-  // A CURRENCY MAY STATE ITS OWN TRAY (David 2026-08-24: "I can get sixty or
-  // eighty grams of protein in one meal on a swipe"). The derived figure
-  // below is the average slot scaled up, which for lunch lands at 49 g and
-  // badly understates what an all-you-care-to-eat buffet actually delivers —
-  // and every gram it understates is a gram the grocery list buys anyway.
-  // A stated number wins, because he knows what he can eat and the app does
-  // not. The tray composer then AIMS at this figure, so it is self-checking:
-  // if the hall cannot reach it, the screen says so.
   const stated = {
     estCalories: Number(currency?.estCalories),
     estProtein: Number(currency?.estProtein),
@@ -812,24 +641,6 @@ export function buffetMacroEstimate(recipes, slot, currency = /** @type {any} */
 
 /**
  * BUDGET THE WEEK'S SWIPES UP FRONT (P5, P10).
- *
- * The swipe machinery has always been complete and always been MANUAL: the
- * generator does the arbitrage beautifully for swipes that are already in the
- * plan, and nothing ever put one there. So a seven-swipe meal plan only paid
- * off if David remembered to tap seven slots before pressing GENERATE, and if
- * he did not, the week bought protein he had already paid for.
- *
- * One a day, on a preferred slot, up to the currency's weekly allowance.
- *
- * Rules that matter:
- *  - Never touches a PAST day. Yesterday's lunch is not re-plannable.
- *  - Never touches a day that already has an away meal in any slot, so a hand
- *    placement and an occasion both win over the budget.
- *  - Counts swipes ALREADY in the week against the allowance, so running this
- *    twice does not spend fourteen swipes on a seven-swipe plan.
- *  - Replaces nothing. A slot with a planned meal in it is skipped rather than
- *    cleared; the generator fills around what this leaves.
- *  - Never lands on a date `skipDate` refuses (a school break, P10).
  * @param {Plan} plan
  * @param {string[]} dates the week's dates, in order
  * @param {{
@@ -862,11 +673,6 @@ export function planSwipes(plan, dates, opts) {
     // lunch that did not exist and sized the rest of the day around it.
     if (opts.skipDate?.(date)) continue;
     if (busy.has(date)) continue; // already eating away that day, however placed
-    // Only a PINNED meal is a real obstacle. generateWeek's step 1 clears
-    // every unpinned entry, so a slot holding an auto-picked lunch is about
-    // to be emptied anyway and must not block the swipe. Skipping on "any
-    // entry" meant a week that had already been generated could never gain a
-    // swipe, which is every week after the first: measured 0 of 7 placed.
     if (entriesAt(next.entries, date, opts.slot).some((e) => e.pinned)) continue;
     next = {
       ...next,
@@ -878,10 +684,6 @@ export function planSwipes(plan, dates, opts) {
           slot: opts.slot,
           freeText: SWIPE_TEXT,
           servings: 1,
-          // PINNED, exactly as the manual toggle does. generateWeek keeps
-          // only pinned entries (weekbuilder.js:1442) and clears the rest, so
-          // an unpinned placeholder is deleted by the very run it exists to
-          // inform. Caught by measuring: 7 swipes went in and 0 came out.
           pinned: true,
           out: true,
           currency: opts.currencyId,
@@ -898,17 +700,6 @@ export function planSwipes(plan, dates, opts) {
 /**
  * THE LAST GATE ON A GENERATED WEEK (P1, P5; council 2026-11-25: "make his
  * numbers a gate"). Passes that run AFTER the generator has sized every day
- * (the house ingredient swap, swap-to-fit) trade one recipe for another and
- * keep the servings, and nothing re-checked the day. Found on his real Fri
- * 11/27: a day the generator landed at 191 g protein reached the phone at
- * 285 g against a 215 g ceiling.
- *
- * For each date, if the later passes left the day outside the band (eaten
- * protein over the ceiling, or calories or protein under a floor) and the
- * day as generated was no worse on that same number, the generated day is
- * kept and the swap is dropped for that date. A day that was already outside
- * the band before the passes is left as they made it unless they made it
- * worse. Past days are never touched.
  * @param {Plan} generated the generator's own plan
  * @param {Plan} after the plan after the later passes
  * @param {Map<string, any>} recipesById
@@ -952,17 +743,6 @@ export function keepDaysInBand(generated, after, recipesById, bounds, dates) {
 /**
  * THE WEEK RUN EATS ITS SWIPES (P5, P10, David 2026-08-28 plenum: "put
  * swipes for lunch every day and have that in there").
- *
- * planSwipes budgets the week when HE generates, but the week-of-meals run
- * used to set a cooked table on every covered lunch, seat him at it, and the
- * pinned table entry then blocked the swipe forever — the arbitrage lost to
- * the pot. Given the meals a week run is about to cover, this returns the
- * date+slot pairs the RUNNER eats on a dining swipe instead of at a cooked
- * table: the buffet currency's preferred slot, one a day, up to the weekly
- * allowance net of swipes already in the plan. Same ledger rules as
- * planSwipes (past days read-only, an away day is skipped, a pinned entry
- * blocks the slot); a pair whose slot is ALREADY an away/swipe entry is
- * returned without spending budget, so the runner stays off that pot.
  * @param {{ date: string, slot: string }[]} meals the pairs the run covers
  * @param {{ id?: string, perWeek?: number, preferredSlot?: string } | null | undefined} buffet
  * @param {Plan} plan the runner's own stored plan (table entries stripped)
@@ -1001,15 +781,6 @@ export function weekRunSwipes(meals, buffet, plan, today, skipDate) {
 /**
  * WHAT A DAY ALREADY DELIVERS OUTSIDE A WEEK RUN'S MEALS (P2, P5, David
  * 2026-08-28 plenum, round two: "342 grams of protein instead of the 190
- * target"). The week run balanced each person's WHOLE day over just the
- * meals it was planning, so two cooked meals were written at 1,400 kcal
- * each — and then the swipe lunch (1,200/90) and the fixed daily smoothie
- * (702/26) landed on top: measured 4,430 kcal / 266 g days on the real
- * W36. The model can only aim at the remainder if it is told the
- * remainder exists. This computes one person's daily off-plan delivery:
- * their fixed slots (only those the run is NOT planning — a planned slot's
- * shared table takes precedence and the fixed fill yields to it) plus, for
- * the person swiping, the swipe estimate on its days.
  * @param {Record<string, any> | null | undefined} targets that person's targets
  * @param {Map<string, any>} bankById
  * @param {Set<string>} plannedSlots the slots this run covers
@@ -1046,19 +817,9 @@ export function dailyCovered(targets, bankById, plannedSlots, swipe = null) {
   };
 }
 
-// The lean-menu screen (2026-08-29) retired 2026-08-30 (session monolith):
-// it existed to talk the /dinnerweek model out of protein-dense picks, and
-// the model left the week path entirely — the day composer (compose.js)
-// enforces every band arithmetically instead of curating what an AI sees.
-
 /**
  * One tap walks a slot through its away states (7.11):
  *   planned/empty → EATING OUT → DINING SWIPE (only when the profile has a
- *   buffet currency) → back to an empty slot.
- * The swipe placeholder is an out entry that also carries `currency`, so
- * everything that already understands OUT (generator pinning, dayTotals'
- * est counting, the shopping derive) works unchanged; only the estimates
- * differ (buffet overshoots protein where a restaurant undershoots).
  * @param {Plan} plan
  * @param {string} date
  * @param {string} slot
@@ -1093,15 +854,11 @@ export function cycleSlotAway(plan, date, slot, outEst, swipeEst, currencyId) {
 /**
  * Swipes (or any per-week currency) used by this week's plan: entries whose
  * `currency` matches. The planner shows used-of-perWeek so an expiring
- * balance is never silently wasted (use-or-lose is the whole point).
  * @param {Plan} plan
  * @param {string} currencyId
  * @returns {number}
  */
 export function currencyUsed(plan, currencyId) {
-  // only THIS week's dates count: since weeks open on Sunday (2026-09-05) a
-  // file can hold an old-rule Sunday that now belongs to the next week, and
-  // the straddle read adopts the previous file's Sunday into this one
   const week = new Set(datesOfWeek(plan.week));
   return plan.entries.filter(
     (e) => /** @type {any} */ (e).currency === currencyId && (week.size === 0 || week.has(e.date)),
@@ -1111,11 +868,6 @@ export function currencyUsed(plan, currencyId) {
 /**
  * A SWIPE IS CONFIRMED BY EATING IT (P1, P11, David 2026-08-29 plenum:
  * "an eaten button for the swipes... it tracks the actual swipes that I
- * use... and it confirms that I will be eating the previously allocated
- * protein calories"). `eatenAt` on a swipe entry is the cookedAt of a meal
- * nobody cooks: one tap, valid after the fact (doctrine Article 1), and
- * SCAN MY PLATE's log stamps it automatically because a photographed,
- * logged tray was eaten. Toggle semantics mirror toggleEntryCooked.
  * @param {Plan} plan
  * @param {string} date
  * @param {string} slot
@@ -1159,8 +911,6 @@ export function currencyEaten(plan, currencyId) {
 /**
  * Set or clear the whole-week lock. Pure.
  * LEGACY (7.2, canon P4: the locked week is ABOLISHED — shopping locks the
- * INGREDIENTS, never the plan). Kept so old devices' plans still normalize
- * and old writes stay mergeable; no new UI calls it.
  * @param {Plan} plan
  * @param {boolean} locked
  * @returns {Plan}
@@ -1172,8 +922,6 @@ export function setPlanLocked(plan, locked) {
 /**
  * GOING TO THE STORE (7.2, canon P4): stores the generated week as the
  * FALLBACK plan — the shape you shopped for, always there to return to —
- * and from that moment the plan may change freely under the one governing
- * rule (perishableCoverage). Re-tapping refreshes the snapshot.
  * @param {Plan} plan
  * @param {string} todayIso
  * @returns {Plan}
@@ -1188,7 +936,6 @@ export function saveFallback(plan, todayIso) {
 /**
  * Back to the shopped plan: the fallback's entries replace the current ones,
  * except entries already COOKED stay as cooked reality (a restore must never
- * un-cook food or resurrect an eaten meal as pending). No fallback = no-op.
  * @param {Plan} plan
  * @returns {Plan}
  */
@@ -1196,12 +943,6 @@ export function restoreFallback(plan) {
   const fb = /** @type {any} */ (plan).fallback;
   if (!fb || !Array.isArray(fb.entries)) return plan;
   const cooked = plan.entries.filter((e) => e.cookedAt);
-  // exclusion is by ID, never by slot: entries STACK in a slot (the snack
-  // top-up plans up to three distinct snacks at one date+slot), and a
-  // slot-keyed exclusion silently dropped the cooked entry's uncooked
-  // siblings on every restore (diff review 2026-08-19). An id survives
-  // SWITCH (setEntryRecipe keeps it), so the cooked meal's fallback twin is
-  // exactly the one entry the cooked reality replaces.
   const cookedIds = new Set(cooked.map((e) => e.id));
   const restored = fb.entries.filter((/** @type {PlanEntry} */ e) => !cookedIds.has(e.id));
   return { ...plan, entries: [...cooked, ...restored] };
@@ -1210,19 +951,6 @@ export function restoreFallback(plan) {
 /**
  * The next recipe to offer for a planned meal (David, 2026-07-27: SWITCH
  * replaces the old ✕, "instead of being able to only get rid of I want an
- * automatic replacement").
- *
- * Cycles rather than randomises: tapping SWITCH repeatedly walks the eligible
- * list in order and wraps, so pressing it four times and pressing it once are
- * both predictable, and you can always get back to where you started. A
- * random pick would make the button feel like a slot machine and could serve
- * the same alternative twice in a row.
- *
- * Candidates are screened the same way the tray was: same meal type as the
- * slot, and never a recipe already planned elsewhere in that DAY, because
- * switching lunch onto the same thing you are having for dinner is not a
- * switch. The pool handed in is already diet/phase/avoid-screened by
- * mergeRecipePool, so nothing unsafe can enter here.
  * @param {Plan} plan
  * @param {string} entryId
  * @param {Record<string, any>[]} recipes screened pool
@@ -1250,8 +978,6 @@ export function switchCandidate(plan, entryId, recipes) {
 /**
  * Swap one planned entry onto a different recipe, keeping its date, slot,
  * servings and id. The id is deliberately preserved: it is the 409 merge key
- * and the cooked-confirmation key. A switched meal is NOT cooked any more, so
- * any confirmation on it is dropped.
  * @param {Plan} plan
  * @param {string} entryId
  * @param {string} recipeId
@@ -1280,9 +1006,6 @@ export function setEntryRecipe(plan, entryId, recipeId) {
 /**
  * The cook timer's END (fix list 7.10, promise P7): the recorded span is the
  * truth the recipe's stated time answers to, and ending the timer IS how a
- * meal records itself cooked — the rehomed COOKED write PF.2 required before
- * Cook Mode can die. Never un-cooks: a second END on a cooked entry only
- * refreshes the span.
  * @param {Plan} plan
  * @param {string} entryId
  * @param {string} dateIso
@@ -1343,10 +1066,6 @@ export function setPlanShopped(plan, dateIso, spend) {
   return {
     ...plan,
     shoppedAt: dateIso,
-    // the spend leg of the one ledger (PF.3): the receipt's trip total is
-    // RECORDED on the week it shopped, so P5's spent-vs-budgeted axis and
-    // P11's review have a real number instead of estimates-only. Appended,
-    // never replaced: a week can hold several receipts.
     ...(spend
       ? {
           spend: [
@@ -1384,7 +1103,6 @@ export function toggleEntryCooked(plan, entryId, dateIso) {
 /**
  * The one entry id a settled table may have, so two devices settling the same
  * past table write the same row and the keyed merge collapses them (David's
- * Sunday showed every shared meal twice, 2026-09-07).
  * @param {string} tableId
  * @returns {string}
  */
@@ -1401,8 +1119,6 @@ export function settledEntryId(tableId) {
 /**
  * A past shared meal turned into MY plan's own row (SETTLED HISTORY). It
  * carries the table's estimate, the trimmed or tailored plate the Plan meter
- * counted, so the day does not jump back to the full recipe the morning after
- * (audit 2026-11-06, finding 1: about 200 g on Plan read 245 g in Review).
  * @param {Record<string, any>} e a derived table entry (deriveTables)
  * @returns {PlanEntry}
  */
@@ -1429,8 +1145,6 @@ export function settleTableEntry(e) {
  * @returns {PlanEntry[]}
  */
 export function dedupeSettled(entries) {
-  // a table marked away (2026-11-12) is held by an OUT placeholder carrying
-  // its id; when a merge leaves both, the away mark is the newer statement
   const away = new Set(entries.filter((e) => e.out && e.fromTable).map((e) => e.fromTable));
   const seen = new Set();
   return entries.filter((e) => {
@@ -1445,7 +1159,6 @@ export function dedupeSettled(entries) {
 /**
  * A meal the person typed in themselves: free text, no recipe. NOT an away
  * placeholder, a shared-table row, or an occasion's note ("Nothing by mouth",
- * "Away"), none of which is food to mark eaten.
  * @param {Record<string, any>} e
  * @returns {boolean}
  */
@@ -1472,7 +1185,6 @@ const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * Record what ATE IT took off the shelves on the meal that took it (P6, P11;
  * David, 2026-11-12: un-ticking must put the food back). Pure; an empty list
- * records nothing.
  * @param {Plan} plan
  * @param {string} entryId
  * @param {Record<string, any>[]} took consumeForCook's `took`
@@ -1502,7 +1214,6 @@ function cleanAteDays(raw) {
 /**
  * ATE THE WHOLE DAY (P11, P1, 2026-11-09): did the person confirm they ate
  * everything planned on `date`? One fact for the day, apart from each meal's
- * cookedAt, so the phone notification can set it without knowing the meals.
  * @param {Plan | null | undefined} plan
  * @param {string} date YYYY-MM-DD
  * @returns {boolean}
@@ -1527,8 +1238,6 @@ export function markDayAte(plan, date) {
 /**
  * The day the Plan banner asks about ("Did you eat everything planned
  * yesterday?"): the OLDEST of yesterday and today (today only from 6:00 pm)
- * that is in the week on screen, still has meals not marked eaten, is not
- * marked eaten in full, and was not answered NOT ALL this session.
  * @param {Plan} plan
  * @param {string[]} dates the week on screen
  * @param {string} todayIso
@@ -1567,11 +1276,6 @@ export function unmarkDayAte(plan, date) {
 /**
  * TAKE "ATE IT" BACK OFF ONE MEAL (P11, P1; David, 2026-11-12: "i clicked eat
  * it for a meal that i didnt eat and i cannot unclick it"). The meal's own
- * cookedAt goes. When the DAY was marked eaten in full, that fact no longer
- * holds either: the day mark goes, and every OTHER meal and swipe of the day
- * keeps its tick as its own stamp, so one un-tick never clears the rest. The meal's
- * `took` record goes with its stamp; putting that food back on the shelf is the
- * caller's job (restoreFromCook). Pure; returns the same plan when there is nothing to take back.
  * @param {Plan} plan
  * @param {string} entryId the meal; may be a shared-table row that is not in
  *   this plan, in which case only the day is converted
@@ -1611,12 +1315,6 @@ export function normalizePlan(raw, weekId) {
   if (!raw || !Array.isArray(raw.entries)) return { week: weekId, entries: [] };
   /** @type {Map<string, number>} */
   const twinCounts = new Map();
-  // UNKNOWN TOP-LEVEL KEYS SURVIVE (release train, Engineer finding 4,
-  // 2026-09-07). This function used to rebuild the plan from an allowlist and
-  // DROP everything else on the next write, which is how recorded receipt
-  // totals were lost once. A read-time heal is only a migration mechanism if
-  // an older shell carries fields it does not know, so a rollback or an
-  // un-updated phone never deletes a newer field.
   /** @type {Record<string, unknown>} */
   const carry = {};
   for (const [k, v] of Object.entries(raw)) {
@@ -1638,7 +1336,6 @@ export function normalizePlan(raw, weekId) {
     ...(Array.isArray(raw.spend) ? { spend: raw.spend } : {}),
     // food bought ahead for the month, owed by later weeks (bulk.js)
     ...(Array.isArray(raw.bulk) ? { bulk: raw.bulk } : {}),
-    // the whole day eaten (2026-11-09): carried, cleaned, never dropped
     ...(cleanAteDays(raw.ateDays).length > 0 ? { ateDays: cleanAteDays(raw.ateDays) } : {}),
     ...(Array.isArray(raw.unlocked)
       ? { unlocked: raw.unlocked.filter((/** @type {any} */ r) => typeof r === "string") }
@@ -1666,10 +1363,6 @@ export function normalizePlan(raw, weekId) {
 /**
  * THE SAME MEAL EVERY DAY (2.0, I-08; post-mortem 5, 10/18: cocoa almond
  * balls every breakfast for a week, and nothing on the Plan tab said so).
- * A slot whose every planned day this week is one and the same dish, planned
- * on at least five days so a half-planned week does not cry wolf. Shared
- * meals count by the dish they show (`viewRecipeId`); an eating-out or
- * free-text meal is not a dish and breaks the run.
  * @param {PlanEntry[]} entries the week's entries, derived table rows included
  * @param {string[]} dates the week's seven dates
  * @param {(id: string) => Record<string, any> | undefined} recipeOf
@@ -1713,9 +1406,6 @@ export function entriesAt(entries, date, slot) {
 /**
  * Planned calories/protein for one day. Unknown recipes count 0, but ANY
  * non-recipe entry carrying est fields counts them — eating-out
- * placeholders, derived table entries, and described away meals (P9: a
- * freeText meal with est macros is real food eaten by this person; counting
- * it 0 made the manifest misreport every week containing one).
  * @param {PlanEntry[]} entries
  * @param {Map<string, any>} recipesById
  * @param {string} date
@@ -1737,13 +1427,6 @@ export function dayTotals(entries, recipesById, date) {
 /**
  * What one plan row adds to its day: the numbers `dayTotals` sums, so a row
  * and its day always agree (2026-11-30: a shared dinner at 2 servings showed
- * one serving's 685 while the day counted his whole plate).
- *
- * est fields are the honest path for anything not cooked from this profile's
- * own pool (a table's recipe may not even be IN their filtered pool; a
- * described away meal has no recipe at all). A settled shared meal keeps the
- * plate the table served (audit 2026-11-06, finding 1); a row settled before
- * that fix has no est and reads the recipe.
  * @param {PlanEntry} e
  * @param {{ nutrition?: { calories?: number, protein?: number } } | undefined} recipe
  * @returns {{ calories: number, protein: number, est: boolean } | null} null = adds nothing
@@ -1765,24 +1448,6 @@ export function entryNutrition(e, recipe) {
 /**
  * Protein the GROCERY LIST paid for on `date`: cooked entries only, with
  * every away/swipe/table estimate deliberately excluded.
- *
- * THE FLOOR AND THE CEILING MEASURE DIFFERENT THINGS, AND THAT IS CORRECT.
- * The protein FLOOR is a health number, so it reads `dayTotals` — a dining
- * swipe genuinely feeds him and those grams count. The protein CEILING is a
- * MONEY number (P5: "Protein above target is money spent for nothing. The
- * budget treats over-delivered protein as a leak"), so it reads THIS — a
- * buffet swipe delivers 49-56 g at a marginal cash cost of zero, and
- * charging it against a spend ceiling is a category error.
- *
- * Measured before this existed (2026-08-23, session quake): on David's real
- * week, seven dinner swipes cut BOUGHT protein from 234 g/day to 196 g while
- * the app reported 35 of 35 days over ceiling — WORSE than the 34 of 35 it
- * reported with no swipes at all. The 7.11 swipe arbitrage had been working
- * the whole time and the scoreboard was reading the wrong number, so every
- * trim pass spent itself removing protein that was never on the bill.
- *
- * Calories are NOT split this way and must not be: he eats the swipe's
- * calories, and the calorie floor/ceiling are physiological.
  * @param {PlanEntry[]} entries
  * @param {Map<string, any>} recipesById
  * @param {string} date
@@ -1808,12 +1473,6 @@ export function dayBought(entries, recipesById, date) {
 /**
  * The person's own words about the week just closed (P11): "was not hungry
  * Tuesday, ate it for lunch Wednesday", "starving Friday, ate out".
- *
- * Deliberately never parsed and never scored. The review's machine-readable
- * signals come from what actually happened (waste events, cooked marks), and
- * a free-text field that quietly influenced next week's meals would be a model
- * reading a diary, which is not something the person consented to. This exists
- * so the human reading the review sees what the human wrote.
  * @param {Plan} plan
  * @param {string} text empty clears it
  * @returns {Plan}
@@ -1833,10 +1492,6 @@ export function setReviewNote(plan, text) {
 /**
  * A DAY HE PICKS HIMSELF (P1, P2, P10; David, 2026-11-25: "maybe we'll just
  * fix it for a day"; the head relayed his go on 2026-11-26 for "he taps what
- * he is making, Mise sizes the portions"). One meal per slot: picking for a
- * slot that already holds one of his own uneaten meals replaces it, an empty
- * slot gets the meal at one serving. A shared table meal, an eaten meal and
- * an eating-out mark are never replaced here. Pure.
  * @param {Plan} plan
  * @param {string} date
  * @param {string} slot
@@ -1860,12 +1515,6 @@ const SIZE_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3];
 /**
  * SIZE ONE DAY TO HIS NUMBERS (P1). The meals stay the ones he picked; only
  * the servings of his own uneaten meals move, in quarter steps. Everything
- * else on the day (a shared table plate, a swipe, an eaten meal) counts as
- * it stands. Protein inside the band comes first, the calorie floor second,
- * closeness to the calorie target third, and the smallest change from one
- * serving breaks ties. When the picked meals cannot reach the band at any
- * portion, the closest day is returned with `inBand: false` and what is
- * missing, so the screen can say so instead of pretending. Pure.
  * @param {Plan} plan
  * @param {string} date
  * @param {Map<string, any>} recipesById

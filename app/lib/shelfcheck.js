@@ -1,20 +1,3 @@
-// THE SHELF CHECK AND WHAT'S LEFT (P6, P11; David, 2026-09-06/07).
-//
-// "Best case scenario is the pantry self-updates by all of the stuff that I
-// supposedly cook with automatically getting subtracted. Then I can do a
-// quick check before setting the next week and see if all of that stuff is
-// still there or how the week went." Cooking subtracts only when COOKED is
-// tapped, so the shelf the app believes in drifts from the shelf in the
-// kitchen by exactly the meals nobody tapped and the snacks nobody planned.
-// The shelf check is the moment the two are reconciled, on purpose, before
-// GENERATE reads the pantry: every counted row is shown with the amount the
-// app believes, and the person says STILL HAVE, corrects the count, or says
-// it is GONE. A correction downward and a GONE are write-offs (waste ledger,
-// reason "shelf-check"), because food that left without a COOKED tap is
-// either waste or an untapped meal, and either way the review must see it.
-//
-// Use-what's-left (2026-09-07) was cut on 2026-10-12 (David: leftovers are a
-// planning failure to fix upstream, not a button; Mise decision 0016).
 
 import { aisleOf, canonicalFood, convertUnit, dimensionOf, normalizeQty } from "./ingredients.js";
 import {
@@ -112,9 +95,6 @@ function countable(qty) {
 /**
  * EDIT COUNT: the shelf holds `saidQty` of this row, in the person's words.
  * The words are normalized the same way a dictation is, and kept in `said`.
- * When the new count is below the old one in the same unit, the difference is
- * a write-off; above it is a note that something came in untracked (a meal
- * cooked from another pot, a buy nobody ticked); incomparable units say so.
  * @param {Record<string, any>} pantry
  * @param {string} id
  * @param {string} saidQty
@@ -185,17 +165,6 @@ export function goneShelfRow(pantry, id) {
 /**
  * ENOUGH FOR THE WEEK? (David, 2026-09-07: "I don't want to just say yeah
  * plenty soy sauce because I think I have enough for a dish, but what if the
- * generator has four soy sauce dishes? Then it is not enough. So it has to
- * happen after the week is generated and before the list is bought.")
- *
- * `demand` is the generated week's raw shopping need, derived with NO pantry
- * (no PLENTY suppression, no subtraction). Every demand row the shelf claims
- * to hold comes back with a verdict from the same accountant the list uses:
- * ENOUGH (counted rows cover it), SHORT (counted rows cover part, the rest
- * buys), PLENTY-UNCOUNTED (a bare assertion: the list would skip it on the
- * strength of a word), or UNCOUNTED (words no arithmetic can read). The
- * person answers with a number, in their own words, and the row becomes a
- * counted row; the list then buys exactly the gap.
  * @param {{ food: string, qty: number, unit: string, section?: string }[]} demand
  * @param {Record<string, any> | null | undefined} pantry
  * @returns {{
@@ -294,8 +263,6 @@ export function weekNeedsCheck(demand, pantry) {
 /**
  * The person says how much of a food the kitchen holds. A counted row of
  * that food is corrected (editShelfRow); with none, a new counted row is made
- * and any bare PLENTY assertion for the food is retired, because a number
- * replaces a word. Unreadable words are kept as words, honestly uncounted.
  * @param {Record<string, any>} pantry
  * @param {string} food
  * @param {string} saidQty

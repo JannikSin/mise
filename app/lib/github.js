@@ -40,7 +40,6 @@ export function dataRepoOverridden() {
 /**
  * Point this install at another private data repo ("owner/repo"; blank =
  * back to the family default). The caller MUST wipe local state and reload:
- * cached data from the previous repo must never bleed into the next one.
  * @param {string} v
  */
 export function setDataRepo(v) {
@@ -52,18 +51,6 @@ export function setDataRepo(v) {
 }
 const TOKEN_KEY = "mise.pat";
 
-// THE DATA BRANCH IS A FUNCTION OF ORIGIN (the release train, docs/RELEASE_TRAIN.md,
-// Tribunal plan gate 2026-09-07). The live app on janniksin.github.io reads and
-// writes the data repo's default branch exactly as it always has. The SANDBOX
-// build on mise-next.pages.dev reads and writes the `sandbox` branch, and only
-// when its index.html carries the committed meta with that value (the deploy
-// swaps the value; a stale or hand-copied shell without it gets NO branch).
-// Any other browser origin gets NO branch and every write is refused, so a
-// session running the app on 127.0.0.1 cannot touch live data by forgetting a
-// setting. There is deliberately no localStorage setting for this: a typed
-// value is how the live install would end up pointed at the sandbox. Outside a
-// browser (node tests, scripts) there is no origin and the default branch is
-// assumed, which is what every existing caller expects.
 const LIVE_ORIGIN = "https://janniksin.github.io";
 const SANDBOX_ORIGIN = "https://mise-next.pages.dev";
 const SANDBOX_BRANCH = "sandbox";
@@ -71,7 +58,6 @@ const SANDBOX_BRANCH = "sandbox";
 /**
  * The data-repo branch this install reads and writes: "main" on the live
  * origin (and outside a browser), "sandbox" on the sandbox origin when its
- * shell says so, null on every other origin (writes refused).
  * @returns {"main" | "sandbox" | null}
  */
 export function dataBranch() {
@@ -93,7 +79,6 @@ export function dataBranch() {
 /**
  * Does the sandbox branch exist on the data repo? Only asked on the sandbox
  * build: a missing branch answers 404 to every read, which the cache-first
- * store would otherwise render as an empty kitchen and then write into.
  * @returns {Promise<"ok" | "missing" | "unknown" | "n/a">}
  */
 export async function branchProbe() {
@@ -125,8 +110,6 @@ export function getToken() {
 
 /** @param {string} token */
 export function setToken(token) {
-  // a token has no spaces: a pasted one often carries a newline or a space
-  // inside it, which GitHub then rejects (David, 2026-11-02)
   localStorage.setItem(TOKEN_KEY, token.replace(/\s+/g, ""));
   // fine-grained PATs are created with 1-year expiry (setup ceremony);
   // the save date drives the renew-soon warning (blueprint §4.5)
@@ -175,11 +158,6 @@ export const TOKEN_WARN_AGE_DAYS = 351;
 
 /**
  * Data-repo safety check (CLAUDE.md Part 2, rule 1).
- *
- * Privacy probe is UNAUTHENTICATED on purpose: a 200 means the repo is
- * publicly visible (alarm); 404 means private-or-missing (expected). The
- * authenticated call then verifies the token actually reaches the repo.
- *
  * @returns {Promise<{
  *   privacy: "private" | "PUBLIC" | "unknown",
  *   auth: "ok" | "invalid" | "norepo" | "throttled" | "missing" | "unknown",
@@ -212,17 +190,8 @@ export async function checkDataRepo() {
         if (repo.private === true) privacy = "private";
         else if (repo.private === false) privacy = "PUBLIC";
       } else if (authed.status === 404) {
-        // the token authenticated but the repo is not in its selected-
-        // repositories list — a scope mistake, NOT a dead token. Telling him
-        // "invalid" sends him off minting new tokens with the same default
-        // ("Public repositories") and the same 404 forever.
         auth = "norepo";
       } else {
-        // A 403 is TWO different things wearing one status code: "this token
-        // may not do that" and "you are going too fast". Sending someone to
-        // regenerate a perfectly good token because they were rate-limited is
-        // the same class of wrong instruction as the norepo case, so read
-        // GitHub's own words before deciding which to say.
         let why = "";
         try {
           const body = /** @type {any} */ (await authed.json());
@@ -250,8 +219,6 @@ export async function checkDataRepo() {
 /**
  * A saved token that cannot reach the data repo, for whatever reason. Every
  * view gates on this, not on a single auth value — "invalid" and "norepo"
- * both mean nothing syncs, and a view that only checks one lets the other
- * render as if all is well.
  * @param {string | undefined} auth
  */
 export function tokenBroken(auth) {
@@ -263,11 +230,6 @@ export function tokenBroken(auth) {
 /**
  * Is anything this device writes going to reach the kitchen? A broken token
  * is the loud case; a MISSING one was silent (David, 2026-09-06: an evening
- * of P+ taps on a device that had never been given the token, every row
- * vanished from the list as if saved, nothing reached the household pantry,
- * and the header showed only a small "N UNSAVED"). "missing" is the honest
- * state of a fresh install before SYS, so it only counts once there is
- * something waiting to leave.
  * @param {string | undefined} auth
  * @param {number} pending queued writes on this device
  * @returns {boolean}
@@ -297,7 +259,6 @@ export async function readFile(path) {
 /**
  * Write one JSON file via the Contents API. Always pass the last known sha
  * for existing files (CLAUDE.md Part 2, rule 2); a sha mismatch throws
- * ConflictError so the sync layer can merge and retry.
  * @param {string} path
  * @param {Record<string, unknown>} data
  * @param {string | null} [sha]
@@ -310,7 +271,6 @@ export async function writeFile(path, data, sha) {
     throw new Error(`write ${path}: unknown data branch for this origin, writes are refused`);
   }
   if (localStorage.getItem("mise.activeProfile") === LOCAL_GUEST) {
-    // a guest on a phone with no token stays on this phone (P3, 2026-11-02)
     throw new Error(`write ${path}: guest profile, saved on this phone only`);
   }
   const res = await fetch(contentsUrl(path), {

@@ -25,11 +25,6 @@ const DEFAULT_ORIGIN = { hash: "#/cookbook", label: "← COOKBOOK" };
 /** @param {string | undefined} from */
 const originOf = (from) => (from && ORIGINS[from]) || DEFAULT_ORIGIN;
 
-// ---- the cook timer (fix list 7.10, promise P7) ---------------------------
-// One timer at a time, persisted in localStorage so a locked phone or a
-// reload never loses a running cook. Starting on a different entry replaces
-// the running timer (the honest reading of "one pair of hands").
-
 const TIMER_KEY = "mise.cookTimer";
 /** @returns {{ entryId: string, startedAt: number, accumulatedMs: number, running: boolean } | null} */
 function readTimer() {
@@ -57,7 +52,6 @@ const clockOf = (ms) => {
 /**
  * START / PAUSE / END on a planned entry. END records the span AND marks the
  * meal cooked (the rehomed COOKED write); a cooked entry shows recorded vs
- * stated and takes the "overrun was me" comment the review reads.
  * @param {{ entry: Record<string, any>, statedMinutes?: number, onCooked: (entryId: string, seconds?: number) => void, onUncooked?: (entry: Record<string, any>) => void, onCookComment?: (entryId: string, text: string) => void }} props
  */
 function CookTimer({ entry, statedMinutes, onCooked, onUncooked = undefined, onCookComment }) {
@@ -104,8 +98,6 @@ function CookTimer({ entry, statedMinutes, onCooked, onUncooked = undefined, onC
           ✓${took != null ? ` · took ${took}m` : ""}${statedMinutes ? ` · plan said ${statedMinutes}m` : ""}</span
         >
         ${
-          // a mistaken tap is taken back here too, not only on the Plan row
-          // (David, 2026-11-12: "i cannot unclick it")
           onUncooked &&
           html`<button
             class="linktext"
@@ -146,10 +138,6 @@ function CookTimer({ entry, statedMinutes, onCooked, onUncooked = undefined, onC
       ${mine && !running && html`<button onClick=${resume}>▶ RESUME</button>`}
       ${mine && html`<button class="primary" onClick=${end}>■ END: SERVED, MARK COOKED</button>`}
       ${
-        // ONE TAP, VALID AFTER THE FACT (doctrine Article 1: 0 of 228
-        // confirmations were ever recorded while the ONLY path was starting
-        // a stopwatch before cooking). Already-cooked-it is the honest
-        // common case and it must not require pretending to time it.
         !mine &&
         html`<button class="secondary" onClick=${() => onCooked(entry.id)}>
           ✓ COOKED IT (no timer)
@@ -199,14 +187,10 @@ export function RecipeView({
   // COOK FOR N (D-03): null follows the plan or the table; a number is the
   // cook's own choice, and only then do the amounts leave the plan's
   const [cookN, setCookN] = useState(/** @type {number | null} */ (null));
-  // WHO'S EATING (David, 2026-11-24): people instead of a bare number
   const [eaterIds, setEaterIds] = useState(/** @type {string[]} */ ([]));
   const [guests, setGuests] = useState(/** @type {{ id: string, name: string }[]} */ ([]));
   const [guestName, setGuestName] = useState("");
   const [targetsById, setTargetsById] = useState(/** @type {Record<string, any>} */ ({}));
-  // the ingredient list doubles as a have-everything check (David,
-  // 2026-11-24: "what it is useful for though is knowing if you have
-  // everything"); ticks are this phone's only, per recipe
   const haveKey = `mise.have.${recipe?.id ?? ""}`;
   const [have, setHave] = useState(() => {
     try {
@@ -245,19 +229,8 @@ export function RecipeView({
   // portion-aware: cook exactly what the plan says to eat, not the whole
   // recipe (the fix for cooking a serves-2 dish and eating both portions)
   const basePlan = cookPlan(recipe, servings);
-  // SOLVED tables (per-person-plates spec §7.5/§11.5): the ingredient
-  // column shows TONIGHT'S pot for this table — arithmetic, not AI; same
-  // name, same steps, SAME WORDS forever, only the numbers change. So the
-  // pot quantities are merged ONTO the recipe's own rows by index, keeping
-  // prep notes and pantry marks, and only when every row's food+unit
-  // matches — a personal variant of the same id must never render the
-  // bank's foods (the potFromBank bug class). Batch recipes keep their
-  // save-the-extra note: the leftovers instruction is safety-relevant.
   const plan = (() => {
     const ings = basePlan.ingredients ?? [];
-    // a per-bowl dish has no pot: the table's pooled rows must never replace
-    // this eater's one bowl (David 2026-09-07: "are two people sharing 1.5
-    // cups? Is that what it is?")
     if (basePlan.mode === "bowl") return basePlan;
     if (!potRows || potRows.length !== ings.length) return basePlan;
     const merged = ings.map((ing, i) => {
@@ -272,9 +245,6 @@ export function RecipeView({
       note: basePlan.mode === "batch" ? basePlan.note : "Amounts for tonight's table.",
     };
   })();
-  // COOK FOR N (Mise 2.0, D-03; David, Sun 10/18: he needed the curry for 4
-  // and could not tell how to scale it). Not for a per-bowl dish or a
-  // rotating one: those lists are one portion by design (isPerBowl).
   const scalable = !rotates(recipe) && plan.mode !== "bowl";
   const planned = Boolean(servings) || plan !== basePlan;
   const makes = Math.max(1, Number(recipe.servings) || 1);
@@ -334,13 +304,6 @@ export function RecipeView({
       <div class="meta num">
         ${recipe.totalTime}m ·${" "}
         ${
-          // NO SERVING COUNTS (David, 2026-08-10). "cooking 0.75 of 3" and
-          // "makes 9.75 servings" are the app talking to itself. A serving is
-          // only a denominator for the macros; it is not an amount of food any
-          // particular person should eat, and printing it invites exactly the
-          // wrong reading ("am I eating three servings?"). The amounts listed
-          // below are already scaled to whoever is cooking, so say WHOSE food
-          // this is and let the ingredient list carry the quantity.
           forN
             ? html`cooking for ${forN.portions}`
             : plan.mode === "bowl"
@@ -354,8 +317,6 @@ export function RecipeView({
         · ${recipe.effort}
         ${(recipe.purpose ?? []).map((/** @type {string} */ p) => html`<span class="tag ${p}">${p === "pre-activity" ? "pre-act" : p}</span>`)}
         ${
-          // provenance (council 2026-07-23): an AI-invented meal never
-          // passes itself off as an audited bank recipe
           (recipe.tags ?? []).includes("ai-special") &&
           html`<span class="tag">✨ AI special · estimated macros</span>`
         }
@@ -366,8 +327,6 @@ export function RecipeView({
       </div>
       <p class="hint">${recipe.description}</p>
       ${
-        // the game plan in one or two lines (David, 2026-11-24: "a synopsis
-        // at the top of what you are doing")
         typeof recipe.synopsis === "string" &&
         recipe.synopsis.trim() &&
         html`<div class="tile synopsis" role="note">
@@ -376,10 +335,6 @@ export function RecipeView({
         </div>`
       }
       ${
-        // THE COOK TIMER (fix list 7.10, promise P7): START when you begin,
-        // END when you serve — the recorded span is what the stated time
-        // answers to, and END IS the COOKED write (PF.2's rehoming). Only a
-        // planned entry has somewhere to record, so no entry = no timer.
         entry &&
         onCooked &&
         html`<${CookTimer}
@@ -391,10 +346,6 @@ export function RecipeView({
         />`
       }
       ${
-        // the promotion loop (council 2026-07-23: "AI at the table, never in
-        // the plan" means a HUMAN decision, and this button is that decision):
-        // an unpromoted AI recipe is choosable but never auto-planned; one tap
-        // here lets the week generator and brigades use it
         onPromote &&
         untrustedForAutoPlan(recipe) &&
         html`<div class="actions">
@@ -424,11 +375,6 @@ export function RecipeView({
         html`<p class="hint" role="status">promoted: the planner can use this recipe now.</p>`
       }
       ${
-        // NEVER SUGGEST THIS AGAIN (David, 2026-08-24). `targets.avoidRecipes`
-        // was honoured by the generator for weeks with NO way to write it from
-        // the app -- its only entry had been hand-edited into the JSON. A
-        // toggle rather than a delete: the recipe stays, so a mistaken tap
-        // costs nothing and the same button undoes it.
         onAvoid &&
         recipe?.id &&
         html`<div class="actions">
@@ -503,17 +449,6 @@ export function RecipeView({
       }
       ${!awake.held && awake.reason && html`<p class="hint awakewhy">☀ ${awake.reason}</p>`}
       ${
-        // THE SERVE TILE (Cook Mode's rehomed last step, David 2026-08-19:
-        // "get rid of it entirely", executed once this landed). A shared
-        // table's who-gets-what renders HERE, and the COOKED button lives
-        // inside the same tile — you still cannot confirm a shared meal
-        // without the plate split on screen (spec §7.2's guarantee, one page
-        // now). sameForEveryone tables have no split; the button stands
-        // alone. The plan-entry COOKED write lives in the timer above.
-        // a ?table= that this device cannot resolve (cold open before the
-        // events file lands, another house's id) says so HONESTLY instead of
-        // asserting "same plate for everyone" over a live no-op button
-        // (reviewer catch 2026-08-19)
         tableUnresolved &&
         html`<div class="tile serve">
           <div class="serve-title">SERVE</div>
@@ -623,18 +558,6 @@ export function RecipeView({
         </div>`
       }
       ${
-        // TODAY'S ROTATION (David 2026-08-24). The bowl and the smoothie are
-        // eaten every day, which is right nutritionally and is exactly how a
-        // person gets bored. The spine is fixed and the trimmings rotate,
-        // deterministically per date so a re-render never reshuffles
-        // breakfast, and only within a stated macro tolerance.
-        // ONE LIST (David 2026-09-07, from this very page): this card used to
-        // sit ABOVE a second "Ingredients" list of the whole pool, the card at
-        // the recipe's per-serving amounts and the list at the table's pooled
-        // total, so the same yogurt read 1 cup here and 1.5 cup there. Now the
-        // card IS the ingredient list for a rotating recipe: scaled to this
-        // bowl, today's picks only, and the rest of the pool named as "not
-        // today" so nobody wonders whether to add them.
         rotates(recipe) &&
         (() => {
           const rotationDate = entry?.date ?? date ?? localIsoDate(new Date());
@@ -907,13 +830,6 @@ export function RecipeView({
 
       <h2 class="block-title">Steps</h2>
       ${
-        // NOT A GATE any more (David, 2026-07-27: "it is not good for people
-        // to not be able to access recipes when not given receipt yet cause
-        // sometimes we do have the food"). The steps used to wait behind a
-        // scanned receipt; now the receipt is a NOTE. The original worry it
-        // was built for was real (cooking a week nobody bought), but the
-        // failure it actually produced was worse: a locked recipe for food
-        // already in the fridge.
         unshopped &&
         html`<p class="hint receiptnote">
           No receipt scanned for this week yet, so nothing here is confirmed bought. Cook it anyway

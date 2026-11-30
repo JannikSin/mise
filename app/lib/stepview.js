@@ -1,14 +1,3 @@
-// HOW A STEP READS ON THE RECIPE PAGE (P9; David, 2026-11-24: "i dont like
-// having to go up to ingridient list to find how much i need ... in the
-// instructions also tell how much you need").
-//
-// A step's text may name an ingredient by its 1-based row number, `{{3}}`,
-// and the page prints that row's amount right there, SCALED with COOK FOR:
-// the same numbers as the ingredient list, never a second copy that can
-// drift from it. A step may also carry `notes` (the margin notes, printed
-// as small lines under it). Recipes written before either existed render
-// exactly as before, except an HBP save whose notes were folded into the
-// text after " · ", which is split back out.
 import { formatRecipeQty } from "./shopping.js";
 
 const SLOT_RX = /\{\{(\d{1,2})\}\}/g;
@@ -16,7 +5,6 @@ const SLOT_RX = /\{\{(\d{1,2})\}\}/g;
 /**
  * The inline amount for one ingredient row. As written (ratio 1) a row that
  * carries its spoon or cup `measure` reads "2 tsp (10 g)"; scaled, the
- * measure no longer matches, so only the scaled weight prints.
  * @param {Record<string, any> | undefined} row the (possibly scaled) row
  * @param {boolean} asWritten
  * @returns {string}

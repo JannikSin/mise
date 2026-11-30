@@ -1,30 +1,3 @@
-// suggest.js: the dev-stage change button. Drop it in any of David's apps.
-//
-// One floating button on every page. Tap it, say what you want changed, keep
-// going. The note carries which app and which page you were on, so a later
-// session can read a per-app list instead of guessing what "the button is
-// wrong" referred to.
-//
-// Self-contained on purpose: no imports, no build step, no framework. Eight
-// apps with eight different module setups (importmaps, app/main.js, plain
-// modules) all take a plain <script src="./suggest.js"></script>.
-//
-// No key, no login, nothing to paste (David, 2026-08-26). The Worker accepts a
-// keyless POST on the two Desk write routes, so a note or a recording sends the
-// moment he taps Send. If a Crystal key happens to already be in localStorage
-// it rides along as provenance; it is never required and never asked for.
-//
-// The mic is here on purpose: most of these notes are spoken while walking, so
-// every app gets the recorder, not just the ones that grew one.
-//
-// Every note carries WHO sent it (David, 2026-09-26: "want each note to know
-// who sent it"). The panel has a "Your name" box, filled once and remembered on
-// that phone. All the apps share one origin, so one entry covers every app;
-// David's own phone (Crystal key present) starts out as "David". Send and the
-// mic both wait for a name, so no note arrives anonymous.
-//
-// Retire it for one app by deleting the script tag. Silence it everywhere for
-// a session with localStorage.setItem("suggest.off", "1").
 (function () {
   "use strict";
 
@@ -46,8 +19,6 @@
     try { localStorage.setItem(QUEUE_KEY, JSON.stringify(v)); return true; }
     catch (e) { return false; }
   }
-  // Optional. Present on David's own phone because Crystal shares this origin;
-  // absent everywhere else and that is fine. Never gate on it.
   function keyOf() { return localStorage.getItem("crystal.key") || ""; }
 
   // The sender's name, one line, typed once. Never throws.
@@ -72,11 +43,6 @@
     return h.slice(0, 80) || "home";
   }
 
-  // ---------- the audio queue ----------
-  // Voice notes must work on a train: blobs are too big for localStorage, so
-  // they queue in their own tiny IndexedDB store and flush exactly like the
-  // text queue when signal returns. A 4xx (not 401) means the Worker refused
-  // these bytes forever; drop them rather than retry a poisoned blob.
   function adb() {
     return new Promise(function (res, rej) {
       var r = indexedDB.open("suggest-audio", 1);
@@ -161,10 +127,6 @@
     }).catch(function () { sending = false; });
   }
 
-  // ---------- UI ----------
-  // The sheet is a linked same-origin file (see suggest.css). A <style> element
-  // injected from script is blocked by these apps' style-src 'self', so the
-  // button rendered unstyled everywhere until this moved out of the script.
   var SELF = document.currentScript && document.currentScript.src;
   var style = document.createElement("link");
   style.rel = "stylesheet";
@@ -239,11 +201,6 @@
     var row = document.createElement("div");
     row.className = "sg-row";
 
-    // The mic: same recorder pattern as Crystal's bubble, posting straight to
-    // /deskaudio with this app + page attached, so the drain's faster-whisper
-    // transcript files against this app like a typed note. Online-only on
-    // purpose: an audio blob is too big for the localStorage queue, and a
-    // failed send says so instead of pretending.
     var mic = document.createElement("button");
     mic.type = "button";
     mic.className = "sg-mic";
@@ -289,9 +246,6 @@
             });
         };
         rec.start(5000);
-        // No short cutoff (David, 2026-09-26: "dont cap a long voice note").
-        // The only stop is the Worker's 20 MB audio ceiling, derived the same
-        // way as Crystal's bubble: 14 MB at 64 kbps is about 30 minutes.
         setTimeout(function () { if (rec && rec.state === "recording") rec.stop(); }, REC_MAX_MS);
         mic.textContent = "⏹";
         stat.textContent = "recording... tap to stop";

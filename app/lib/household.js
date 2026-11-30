@@ -1,20 +1,3 @@
-// THE HOUSEHOLD IS THE KITCHEN (P6).
-//
-// Canon: "The household is the kitchen. It knows its equipment... it knows its
-// CAPACITY, fridge, freezer and pantry volume, so a generated week physically
-// fits the cold storage it will live in; it knows its TRIP CADENCE... and it
-// knows its occupancy window: a semester lease, a three-week winter break, a
-// permanent family home. A departure date is a drain-down target."
-//
-// Until 2026-08-19 no `household.json` existed at all. Equipment lived on each
-// person's targets, so two people sharing one oven each declared it privately;
-// there was no capacity anywhere, so a week could be generated that does not
-// physically fit the fridge it will live in; and there was no occupancy window,
-// so moving out on a known date looked exactly like living somewhere forever.
-//
-// Trip cadence is the one piece that already existed (`targets.shopsPerWeek`
-// splits the list into a shelf-stable run and a fresh run) and it is left where
-// it is rather than moved for tidiness.
 
 /** Roles a household member can hold. The head is not a role, it is an id. */
 export const ROLES = /** @type {const} */ (["cook", "shopper", "eater"]);
@@ -22,20 +5,12 @@ export const ROLES = /** @type {const} */ (["cook", "shopper", "eater"]);
 /**
  * Refrigerated food is mostly water, so grams convert to millilitres close
  * enough to be useful. What is NOT close enough is pretending a fridge packs
- * solid: tubs, boxes, bags and the air between them mean roughly half of the
- * declared volume is reachable in practice.
- *
- * This is a STATED assumption, not a measured one, which is why it is a named
- * constant. The first week that overflows a fridge this said would fit should
- * move it.
  */
 export const PACKING_EFFICIENCY = 0.55;
 
 /**
  * Normalize a household file. Every field is optional and every absence is a
  * working state: a household that has declared nothing behaves exactly as the
- * app did before this file existed, which is the only way to add a model to a
- * live app without breaking the people already using it.
  * @param {Record<string, any> | null | undefined} raw
  * @returns {{
  *   headId: string | null,
@@ -78,10 +53,6 @@ export const householdPathFor = (/** @type {string} */ slug) =>
 /**
  * "A household has a head. The head assigns the roles... only the head
  * reassigns roles." Enforced in code, not in the UI, because a rule that only
- * a screen enforces is a rule two devices can disagree about.
- *
- * A household with NO declared head is not locked: the first person to write
- * one becomes it. Refusing everybody would make the file unreachable.
  * @param {ReturnType<typeof normalizeHousehold>} household
  * @param {string} actorId
  * @returns {boolean}
@@ -94,7 +65,6 @@ export function canAssignRoles(household, actorId) {
 /**
  * Set one member's roles. Returns the household UNCHANGED when the actor is
  * not the head, so a refused write is a no-op rather than a thrown error a
- * caller might swallow.
  * @param {ReturnType<typeof normalizeHousehold>} household
  * @param {string} actorId
  * @param {string} memberId
@@ -116,7 +86,6 @@ export function setMemberRoles(household, actorId, memberId, roles) {
 /**
  * Everyone who holds a role. "Everyone in the household sees everything, the
  * cook sees the list and the shopper sees the recipes" is a rendering rule, so
- * this answers who HOLDS a role rather than gating what anybody may read.
  * @param {ReturnType<typeof normalizeHousehold>} household
  * @param {string} role
  * @returns {string[]}
@@ -128,7 +97,6 @@ export function membersWithRole(household, role) {
 /**
  * The cold-storage load a set of pantry rows puts on the kitchen, in litres.
  * Freezer rows are counted against the freezer, everything dated against the
- * fridge, and undated stock against the pantry.
  * @param {Record<string, any>[]} items normalized pantry items
  * @param {(food: string, qty: number, unit: string) => number | null} toGramsFn
  * @returns {{ fridge: number, freezer: number, pantry: number, unknownRows: number }}
@@ -156,11 +124,6 @@ export function coldLoad(items, toGramsFn) {
 
 /**
  * Does the week physically fit the kitchen it will live in?
- *
- * Reports rather than refuses. A person whose fridge is genuinely too small
- * needs to know that before they shop, not to be told their week is illegal:
- * the plan is theirs, and P6's promise is that the app KNOWS the constraint,
- * not that it overrules them with it.
  * @param {ReturnType<typeof normalizeHousehold>} household
  * @param {{ fridge: number, freezer: number, pantry: number, unknownRows: number }} load
  * @returns {{ checked: boolean, fits: boolean, over: { where: string, byL: number }[], unknownRows: number }}
@@ -185,11 +148,6 @@ export function capacityCheck(household, load) {
 /**
  * "A departure date is a drain-down target: perishables reach zero by the
  * date." So the last day a perishable may be eaten is the earlier of its own
- * date and the day the kitchen empties.
- *
- * A household with NO departure date is never pushed to eat its stock, which
- * is the other half of the same rule and the reason this returns null rather
- * than a far-future date.
  * @param {ReturnType<typeof normalizeHousehold>} household
  * @returns {string | null}
  */

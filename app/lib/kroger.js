@@ -1,12 +1,3 @@
-// Kroger pricing loop, pure logic (fix list Tier 3, promises P4 + P5).
-// The flow (Mise-Store-Pricing): resolution is learn-once. An ingredient is
-// searched at a store at most once, ever: the shopper confirms a product and
-// that pin (ingredient key -> UPC per store) prices the row forever after,
-// refreshed by UPC. The pin's key is `canonicalFood`, and it is the ledger's
-// PRIMARY KEY (PF.3): pantry rows, list rows, catalogue rows and pins all
-// meet on this one key instead of per-render fuzzy matching.
-// Network lives in lib/worker.js (krogerSearch/krogerPricesById); this module
-// never fetches.
 
 import {
   aisleOf,
@@ -66,7 +57,6 @@ export function pinFor(pins, food, store) {
 /**
  * Write (or overwrite) a pin. `confirmed` = the shopper tapped it in the
  * confirm-once flow; false = auto-picked (seed script, cheapest survivor),
- * which still prices the row but renders as provisional until confirmed.
  * @param {PinBook} pins
  * @param {string} food
  * @param {string} store
@@ -83,22 +73,7 @@ export function setPin(pins, food, store, product, todayIso, confirmed) {
     description: product.description,
     size: product.size,
     soldBy: product.soldBy,
-    // THE STORE'S OWN ANSWER, KEPT (David, 2026-08-22). `trimProduct` has
-    // always returned the per-store aisle, brand and categories on every
-    // lookup, free, under the scope we already hold, and this writer used to
-    // drop all three on the floor. The list then sorted by a hardcoded
-    // taxonomy identical for every store on earth, so Mise asked Pay Less
-    // where things were, was told, and used a guess instead.
-    // Aisle is per-STORE, which is why it lives on the pin (keyed by store)
-    // and not on the catalogue row. Empty string is a real answer meaning
-    // "Kroger did not say", and is stored as absent rather than "".
     ...(product.aisle ? { aisle: product.aisle } : {}),
-    // WHERE IT PHYSICALLY IS, when the store says. `aisle` is a merchandising
-    // label ("NATURAL FOODS"): good for sorting a list into store order, no
-    // use for walking to a shelf. `shelf` carries the navigable half -- aisle
-    // number, side, bay -- which Kroger returns on the same payload and this
-    // writer also dropped. Absent when the store said nothing, which is
-    // common on independent banners, so every reader needs a fallback.
     ...(product.shelf && Object.keys(product.shelf).length ? { shelf: product.shelf } : {}),
     ...(product.brand ? { brand: product.brand } : {}),
     ...(Array.isArray(product.categories) && product.categories.length
@@ -119,17 +94,6 @@ export function setPin(pins, food, store, product, todayIso, confirmed) {
 /**
  * Refresh the STORE FACTS on an existing pin from a live product payload,
  * without touching what the pin means.
- *
- * The weekly refresh already holds a fresh product for every pinned UPC and
- * used to spend it on price alone, so aisle, brand and pack size on a pin
- * made months ago stayed frozen forever and pins made before 2026-08-22
- * could never gain an aisle at all. This is the backfill: it runs on every
- * refresh and costs nothing, because the payload is already in hand.
- *
- * It deliberately does NOT touch `upc` (identity), `confirmedAt` or
- * `provisional` (what a human decided). Re-pinning to a different product is
- * `setPin`'s job and requires a person; this only updates what the store says
- * about the product already pinned.
  * @param {PinBook} pins
  * @param {string} food
  * @param {string} store
@@ -198,12 +162,6 @@ export function confirmPin(pins, food, store, todayIso) {
 
 /**
  * WHERE THE THING ACTUALLY IS, at this store, in the store's own words.
- *
- * The store's answer beats our taxonomy every time: `aisleOf()` in
- * ingredients.js is one hardcoded walk order applied to every shop on earth,
- * whereas this is what Kroger says about THIS location. Absent means Kroger
- * did not say, which is common enough that a caller must always have a
- * fallback rather than treat "" as an error.
  * @param {PinBook | null | undefined} pins
  * @param {string} food
  * @param {string} store
@@ -217,7 +175,6 @@ export function shelfAisle(pins, food, store) {
 /**
  * How stale a pin's store data is, in days, or null when it carries no date.
  * An aisle survives a store reset only by luck, so the age is what tells a
- * shopper whether to trust it.
  * @param {PinBook | null | undefined} pins
  * @param {string} food
  * @param {string} store
@@ -234,18 +191,6 @@ export function shelfAisleAgeDays(pins, food, store, todayIso) {
 /**
  * Aisle labels for a store's section headers, DERIVED from what the store
  * itself said about the products we have pinned there.
- *
- * `prices.json` has always supported a hand-curated `aisles: { <store>: {
- * order, labels } }` map, on the reasoning that "a store's layout is a stable
- * fact that no chain publishes". Kroger does publish it, per product, per
- * location, and Mise has been fetching it all along. This turns those pins
- * into the map nobody had to curate.
- *
- * One section spans several real aisles (produce is a wall, not an aisle), so
- * the label is the MODAL aisle among that section's pinned foods, and it is
- * only offered when it actually dominates: a section whose pins are scattered
- * across five aisles gets no label rather than a misleading one. Ties break
- * alphabetically so the same pin book always yields the same map.
  * @param {PinBook | null | undefined} pins
  * @param {string} store
  * @param {number} [minShare] fraction of a section's pins that must agree
@@ -350,8 +295,6 @@ const FORM_DENY = [
 /**
  * Store sections → Kroger categories a match may live in (the section gate
  * from matcher v2: without it "cucumber" ranks a lime-cucumber sports drink,
- * because every word matched). Empty/unknown section = any non-denied food
- * category. Keys are the app's AISLES taxonomy.
  * @type {Record<string, string[]>}
  */
 const CAT_OK = {
@@ -469,8 +412,6 @@ const flat = (s) =>
 /**
  * How many description words are neither the searched food, its brand, nor
  * routine packaging/marketing language. "Halves & Pieces Walnuts" scores 0
- * for walnuts; "Blueberry & Walnut Salad" scores 2 — the number of words
- * that say this is really a DIFFERENT product wearing the ingredient's name.
  * @param {KrogerProduct} p
  * @param {string[]} needFlat the food's meaningful words, flattened
  * @returns {number}
@@ -498,10 +439,6 @@ function noiseOf(p, needFlat) {
 /**
  * Filter + rank live search results for one ingredient: drop non-food
  * categories, categories outside the row's own store section, wrong forms,
- * red-listed brands, out-of-stock and unpriced rows; require every
- * meaningful word of the food to appear (space-insensitive, so "corn starch"
- * matches "cornstarch"); rank by unit price, cheapest first. Returns
- * candidates decorated with `unitPrice`/`unitLabel` for display.
  * @param {KrogerProduct[]} products
  * @param {string} food
  * @param {string[]} [redList] brand names never auto-picked (P5's red list)
@@ -578,8 +515,6 @@ export function rankCandidates(products, food, redList = [], section = "", need 
 /**
  * What covering the row's actual quantity costs with this product: whole
  * packages (never fractions), or pay-what-it-weighs for WEIGHT-sold items.
- * Null when the need cannot be expressed in the product's terms — the caller
- * falls back to unit price.
  * @param {KrogerProduct} p
  * @param {string} food
  * @param {number} qty
@@ -587,9 +522,6 @@ export function rankCandidates(products, food, redList = [], section = "", need 
  * @returns {number | null}
  */
 function coverSpend(p, food, qty, unit) {
-  // the EFFECTIVE price ranks the pick: a promo is the card price David
-  // actually pays (he scans his rewards number), so a sale item legitimately
-  // wins the cover-the-need comparison while the sale lasts
   const reg =
     p.price.promo != null && p.price.promo > 0 && p.price.regular != null
       ? Math.min(p.price.promo, p.price.regular)
@@ -620,15 +552,10 @@ function coverSpend(p, food, qty, unit) {
 /**
  * A comparable unit price for ranking and display. Weight-sold items are
  * already per-lb; packaged items derive from the size string. Sorting on
- * unit price, never shelf price, is a P5 pricing rule.
  * @param {KrogerProduct} p
  * @returns {{ unitPrice: number | null, unitLabel: string }}
  */
 export function unitPriceOf(p) {
-  // effective (promo-aware) price, matching coverSpend: without it a sale
-  // item ranked and displayed at its regular price while the covers-yours
-  // figure used the promo — two prices for one product in one line
-  // (reviewer catch 2026-08-19)
   const reg =
     p.price.promo != null && p.price.promo > 0 && p.price.regular != null
       ? Math.min(p.price.promo, p.price.regular)
@@ -665,11 +592,6 @@ export function unitPriceOf(p) {
 /**
  * Write one live product price into the catalogue for one store: per-item,
  * timestamped (`at`), estimate flag cleared — a live API price is a real
- * shelf price. The row is found by ledger key first (a row whose id IS the
- * pin key), then by the fuzzy matcher, and is created when absent, so a
- * newly pinned ingredient always gains a catalogue home.
- * Weight-sold products store as "per lb" so `itemCost` prices what the row
- * weighs.
  * @param {import("./prices.js").PriceCatalogue} catalogue
  * @param {string} store
  * @param {string} food the list row's name (its `canonicalFood` is the key)
@@ -679,10 +601,6 @@ export function unitPriceOf(p) {
  */
 export function applyLivePrice(catalogue, store, food, product, todayIso) {
   if (product.price.regular == null) return catalogue;
-  // P4 guard: a pack-sold product with no size cannot cost a row (itemCost
-  // needs the pack to know how many to buy), and a written size:"" poisons
-  // the catalogue for every later read. Refuse the write; the pin can still
-  // carry the product, the row just stays honestly unpriced.
   if (product.soldBy !== "WEIGHT" && !product.size) return catalogue;
   const key = pinKey(food);
   const items = (catalogue.items ?? []).map((i) => ({ ...i, prices: { ...i.prices } }));
@@ -692,14 +610,7 @@ export function applyLivePrice(catalogue, store, food, product, todayIso) {
     items.push(row);
   }
   const perLb = product.soldBy === "WEIGHT";
-  // SALES ARE REAL PRICES (David 2026-08-19: "can you find sales?"): the
-  // API's promo field is the card/sale price at this location, and David
-  // scans his rewards number at the till, so when a promo undercuts the
-  // regular price the promo IS what he pays. The regular price rides along
-  // so the row can say it's a sale and the refresh can see it end.
   const regular = Math.round(product.price.regular * 100) / 100;
-  // compare AFTER rounding both, or a 3.997 promo against a 3.995→4.00
-  // regular flags a "sale" of identical prices (reviewer nit 2026-08-19)
   const promoRounded =
     product.price.promo != null && product.price.promo > 0
       ? Math.round(product.price.promo * 100) / 100
@@ -736,7 +647,6 @@ export function priceAgeDays(sp, todayIso) {
 /**
  * Visibly stale (fix list 3.5): a timestamped price older than
  * STALE_PRICE_DAYS. Un-timestamped rows are governed by the estimate flag
- * instead — calling them stale would mark the whole legacy catalogue.
  * @param {{ at?: string } | undefined} sp
  * @param {string} todayIso
  */
@@ -750,9 +660,6 @@ export function isStalePrice(sp, todayIso) {
 /**
  * Gate on swap CLASS, not dollar amount (David, 2026-08-18): a swap that
  * keeps the ingredient's identity (fresh to frozen, brand to brand, pack to
- * pack) is a FORM swap and may auto-apply at any value. A swap that changes
- * what the dish is (salmon to tilapia, butter to oil) is a DISH swap and must
- * ask. Identity is the ledger key: same `canonicalFood`, same food.
  * @param {string} originalFood
  * @param {string} candidateFood
  * @returns {"form" | "dish"}
@@ -764,8 +671,6 @@ export function swapClassFor(originalFood, candidateFood) {
 /**
  * Allergen screen on the OUTPUT (fix list 3.4): the product actually being
  * offered, never just the search term. Substring on the flattened
- * description + categories per avoid term, so "peanut" catches "Peanut
- * Butter Cups" wherever the term appears. Case- and space-insensitive.
  * @param {KrogerProduct} product
  * @param {string[]} avoid the profile's allergens/hard avoids
  * @returns {string[]} the avoid terms this product hits
@@ -777,16 +682,6 @@ export function allergenHits(product, avoid) {
 
 /**
  * WHERE TO WALK, in the words a person standing in the store would use.
- *
- * David, 2026-08-24: "I was just at Pay Less the other day and it would be
- * nice if I could have navigated that better." The pin's `aisle` is a
- * merchandising label; the aisle NUMBER and SIDE are what get you there.
- *
- * Kroger populates these unevenly -- a big Mariano's returns far more than an
- * independent banner like Pay Less -- so this degrades in steps rather than
- * all-or-nothing: number+side if both are known, number alone, else the
- * merchandising label, else "".
- *
  * @param {PinBook | null | undefined} pins
  * @param {string} food
  * @param {string} store

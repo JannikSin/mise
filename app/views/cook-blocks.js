@@ -13,7 +13,6 @@ const andList = (/** @type {string[]} */ names) =>
 /**
  * WHAT A SUNDAY POT FEEDS, on BATCH PREP (shrike item 13, 10/25): "For Sun and
  * Mon dinners, 2 people"; meal B adds when its meat is cooked. "" for a
- * component that is not a shared pot.
  * @param {Record<string, any>} entry
  * @param {Record<string, any>[]} entries the week's plan entries
  * @param {{ id: string, seats?: { status?: string }[], guests?: number }[]} tables
@@ -46,16 +45,6 @@ export function potFeeds(entry, entries, tables) {
 
 /**
  * The WEEK-level half of what used to be the Cook tab.
- *
- * David, 2026-07-25: Home only ever linked to Cook, and Cook and Plan showed
- * the same week twice. Plan absorbed Cook, so the per-day meal list now lives
- * in Plan's expanded day rows, where it was always a duplicate. What is left
- * here is everything about the WEEK rather than one day, rendered below
- * Plan's seven rows: what is about to spoil, the weekly buffer snack, the
- * batch-prep block, and the links out to the cooking tools.
- *
- * Kept as its own module rather than inlined so Plan stays readable. The
- * logic is unchanged from the Cook tab that shipped it.
  * @param {{
  *   recipes: Record<string, any>[],
  *   plan: import("../lib/plan.js").Plan,
@@ -71,25 +60,12 @@ export function CookBlocks({ recipes, plan, tableConflicts, daily, pantry, onPat
   const today = localIsoDate(new Date());
   const weekDates = datesOfWeek(plan.week);
 
-  // batch-prep block, day-aware (docs/day-aware-weeks-design.md). Since the
-  // week opens on SUNDAY (David 2026-09-05) the batch day is the shown week's
-  // own first day, so the block always describes the week you are looking
-  // at: "Sunday batch" while that Sunday is today or ahead, "catch-up" once
-  // it has passed with the week still underway. A fully past week shows
-  // nothing. (The old "closing Sunday preps NEXT week" special case died
-  // with Monday-start weeks: on Sunday the app already shows the new week.)
-  // sundayComponent is deduped by recipe (cook it once, regardless of how
-  // many days it's stacked on); weekdayAssembly is kept per planned day
-  // since the reheat note is about that day, not the dish.
   const pastWeek = today > (weekDates[6] ?? "");
   const catchUp = !pastWeek && today > (weekDates[0] ?? "");
   const batchEntries = plan.entries;
   const seenSunday = new Set();
   const sundayComponents = [];
   for (const entry of batchEntries) {
-    // a shared (brigade) meal carries its dish as viewRecipeId, never
-    // recipeId; reading only recipeId left the Sunday batch block blind to
-    // the whole shared week (engine audit, 2026-10-16)
     const rid = entry.recipeId ?? /** @type {any} */ (entry).viewRecipeId;
     if (!rid) continue;
     // mid-week, an already-eaten day contributes nothing: no assembly note,
@@ -107,8 +83,6 @@ export function CookBlocks({ recipes, plan, tableConflicts, daily, pantry, onPat
       continue;
     const recipe = byId.get(rid);
     const feeds = potFeeds(/** @type {any} */ (entry), batchEntries, tables);
-    // MEAL B (2026-10-25): Sunday does every step that leaves the meat alone,
-    // read from the recipe itself; the meat waits for its night
     const fresh = /** @type {any} */ (entry).proteinFresh;
     if ((fresh === "once" || fresh === "daily") && recipe && !seenSunday.has(recipe.id)) {
       seenSunday.add(recipe.id);

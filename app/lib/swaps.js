@@ -1,28 +1,3 @@
-// USE WHAT YOU HAVE, OR ARE ALREADY BUYING (P5, P6, P4).
-//
-// David, 2026-11-07: "the whole point of the mise app is to make changes to
-// recipies to uswe ingridients you already have or already are buying. so
-// yes that is the wholepoint and look into more changes to make."
-//
-// When the planner sets a week, each dish it wrote may trade one ingredient
-// for a like-for-like one the kitchen already holds (the Costco walnuts, his
-// dates) or is already buying that week for another dish (the Greek yogurt
-// that is on the list anyway). The swap is stored ON THE TABLE, beside the
-// plating ratio, so the List, the plates, the recipe page and every phone
-// read the same dish (withSwaps, applied after withRatio everywhere a table's
-// dish is read).
-//
-// A swap is kept only when ALL of these hold:
-//   1. the new food is owned (pantry) or already on this week's buy;
-//   2. it saves money at real package prices (the package the old food would
-//      have needed, less any extra package of the new one);
-//   3. it adds no allergy, avoid or diet conflict for anyone at the table
-//      (the same recipeConflicts screen the planner uses), and never brings a
-//      nut into a dish that had none (Elliot, 10/27: "tree nuts are off");
-//   4. every seat's day stays inside its calorie and protein band (David:
-//      protein 190 to 215 g on everything eaten, swipe included).
-// Chickpeas are never a swap target (David, 11/6, refused the chickpea swap).
-// Pure: no IO, no clock.
 
 import { canonicalFood, toGrams, toPreferred } from "./ingredients.js";
 import { recipeConflicts } from "./plan.js";
@@ -136,10 +111,6 @@ export const SWAP_TABLE = {
   "ground-turkey": ["ground-beef"],
   "chicken-breast": ["chicken-thigh"],
   "chicken-thigh": ["chicken-breast"],
-  // never a swap that ADDS an animal product: a dish's diet class can be a
-  // stored tag the conflict screen trusts, so vegetable broth to chicken
-  // broth (or soy milk to milk) could put meat or dairy into a dish a
-  // vegetarian or vegan seat was cleared for (security review, 2026-11-07)
   "chicken-broth": ["vegetable-broth"],
 };
 
@@ -149,7 +120,6 @@ const own = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.c
 /**
  * Only well-formed, allow-listed swaps: the table's `swaps` arrives from
  * synced data, so anything else (a prototype key, a pair the table does not
- * list, a non-finite number) is dropped, never trusted.
  * @param {unknown} swaps
  * @returns {Swap[]}
  */
@@ -212,7 +182,6 @@ const NUT_RE = /\b(almond|walnut|pecan|cashew|pistachio|hazelnut|macadamia|brazi
 /**
  * The dish with its table's swaps applied: each swapped ingredient becomes
  * the new food by weight, in that food's list unit, and the nutrition moves
- * by the difference. Apply AFTER withRatio. Unknown swaps are ignored.
  * @param {Record<string, any> | undefined} recipe
  * @param {unknown} raw a table's `swaps`, validated here (cleanSwaps)
  * @returns {Record<string, any> | undefined}
@@ -316,10 +285,6 @@ export function assignSwaps(args) {
   const rows = (/** @type {string} */ date, /** @type {string} */ seatId) =>
     report.find((r) => r.date === date && r.seatId === seatId);
 
-  // ONE DISH, ONE DECISION: the same recipe on the same plating across the
-  // week is one batch (seven daily muffin tables are one bake), so it is
-  // judged and swapped together. Judged a table at a time, no single day's
-  // share ever freed a whole jar of almond butter.
   /** @type {Map<string, Record<string, any>[]>} */
   const groups = new Map();
   for (const t of [...byId.values()].sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
@@ -459,7 +424,6 @@ export function swapNote(chosen, nameOf) {
 /**
  * The week's swaps as Plan shows them, read from the tables themselves (so
  * the line stays after the run and on every phone): one entry per dish and
- * swap, the saving counted once per dish.
  * @param {Record<string, any>[]} tables
  * @param {string[]} dates
  * @param {(id: string) => string} nameOf

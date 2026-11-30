@@ -1,14 +1,3 @@
-// WHO'S EATING (P3, P8; David, 2026-11-24: "adding a person adds a
-// generalized serving... but in reality... type name and it takes the
-// persons profile and adds more in conjunnction with that").
-//
-// The recipe page's COOK FOR, by people instead of a bare number. A profile
-// counts its REAL portion of this dish at this meal (seatServingsFor: their
-// own day's calories, this meal's share of it, over the dish's calories per
-// portion), the same rule tables and the brigade already plate by. A typed
-// name with no profile counts one portion. Anyone the allergy and diet
-// screen refuses, or whose profile cannot be read, is named and NOT counted
-// (fail closed, as seatScreen does everywhere else). Nothing is written.
 import { seatScreen, seatServingsFor } from "./tables.js";
 
 /**

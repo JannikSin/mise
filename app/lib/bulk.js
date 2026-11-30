@@ -1,30 +1,3 @@
-// BUY FOR THE MONTH (P5, P6; David, 2026-11-07: "if there are certain foods
-// that for example keep for a month it is ok to then buy in bulk for better
-// price at start of month and then pay less later when that is less cost
-// sort of thing. you know so can buy 20 onions cause they dont go bad quick
-// and then eat them throughout week").
-//
-// What was actually wrong: a 3 lb bag of onions bought for 2 onions went on
-// the pantry as "2 each". The other six were invisible, so next week's List
-// bought another bag, and the week after, another. At one store with one
-// pack size, buying ahead only saves money if the kitchen REMEMBERS the rest
-// of the package. So:
-//
-//   1. boughtQty: for a food that keeps a month or more where it is stored
-//      (onions and garlic in the cupboard, rice and cans in the pantry, frozen
-//      food in the freezer), ADD TO PANTRY and the receipt record the whole
-//      package bought, not just this week's need. Later weeks' Lists take it
-//      off (subtractPantryFromTrip), which is the "pay less later".
-//   2. monthCover: the List says which rows cover more than this week, for
-//      how many weeks (never past the food's shelf life or the month), and
-//      what the later weeks no longer buy.
-//   3. bulkPrepaid: the budget is AMORTIZED. The later weeks' share of those
-//      packages is not this trip's food; the List judges the trip without it,
-//      the spend row's cap is raised by it, and each later week carries its
-//      share (plan.bulk, budget.js weekBudget), so the month never spends more
-//      than its weeks' budgets and week one is not punished for buying ahead.
-// Nothing that would spoil before it is eaten counts: under 28 days of shelf
-// life where it is stored, a row is this week's food, as before. Pure.
 
 import { itemCost, parsePackSize } from "./prices.js";
 import { locationForBuy, sectionOf, shelfLifeDays } from "./shopping.js";

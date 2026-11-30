@@ -6,9 +6,6 @@ import { dinnerTurn } from "../lib/worker.js";
 /**
  * Dinner discussion: everyone at the table says what they feel like, the
  * mediator weighs every voice against each person's goal and targets, then
- * either picks from the shared bank or proposes one special meal. Applying
- * the decision sets a real table for tonight's dinner (the whole existing
- * table machinery — seats, plan derivation, shopping — takes it from there).
  * @param {{
  *   profiles: Record<string, any>[],
  *   me: string,

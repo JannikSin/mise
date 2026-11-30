@@ -7,8 +7,6 @@ const DAY_LABELS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 /**
  * One tappable recipe row (cookbook list, quiz results). When onPlan is
  * provided, a + button expands a day picker that adds the recipe to the
- * shown week's plan; onPlan returns the slot it landed in so the row can
- * confirm exactly where the recipe went.
  * @param {{
  *   recipe: Record<string, any>,
  *   why?: string,

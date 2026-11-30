@@ -7,7 +7,6 @@ import { qrEncode, qrSvgPath } from "../lib/qr.js";
 /**
  * The invite link as a QR code (David, 2026-11-09: "that makes it nicer"),
  * for a person across the table to scan with their own camera. Black on
- * white whatever the theme: phone cameras read dark-on-light.
  * @param {{ link: string }} props
  */
 function InviteQr({ link }) {
@@ -44,15 +43,6 @@ const ALLERGY_CHIPS = /** @type {[string, string][]} */ ([
 /**
  * PEOPLE (David, 2026-10-16): "instead of table call it people ... you should
  * have all the people that have profiles on here ... within a certain group
- * ... click on a profile and then link it to yourself, so like if you're
- * roommates ... this could also be where you could add guests to the meal ...
- * really it's just dinner, so there's seven options". Serves P8 (one pot,
- * everyone's own plate; a guest scales that day's batch, decision 0014) and
- * P3 (each person brings their own profile: the invite link is how a new
- * person fills one in on their own phone).
- *
- * Groups are households, the app's real "who lives together" field, named the
- * way the house is named. Your own house is first.
  * @param {{
  *   profiles: Record<string, any>[],
  *   me: string,
@@ -86,7 +76,6 @@ export function PeopleSection({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [invite, setInvite] = useState(/** @type {string} */ (""));
-  // a sign-in link made for one housemate (2026-11-09), shown on their card
   const [signIn, setSignIn] = useState(/** @type {null | { id: string, url: string }} */ (null));
   // the add that could not run its allergy check (D-01, 10/18): one tap redoes it
   const [retry, setRetry] = useState(/** @type {null | { id: string, dates: string[] }} */ (null));
@@ -171,7 +160,6 @@ export function PeopleSection({
               const inKitchen = kitchenMemberIds.includes(p.id);
               const isOpen = open === p.id;
               const seatedOn = days.filter((d) => (dinnerGuests[d] ?? []).includes(p.id));
-              // the dinners they picked on their invite form (2026-10-18), still ahead and not seated
               const asked = /** @type {string[]} */ (
                 Array.isArray(p.wantsDinners) ? p.wantsDinners : []
               ).filter((d) => days.includes(d) && !seatedOn.includes(d));
@@ -282,7 +270,6 @@ export function PeopleSection({
                         </p>`
                       }
                       ${
-                        // an allergy the admin adds for a housemate (2026-11-07)
                         inKitchen &&
                         p.id !== me &&
                         onAddAllergy &&
@@ -306,11 +293,6 @@ export function PeopleSection({
                         </div>`
                       }
                       ${
-                        // THEIR OWN SIGN-IN (2026-11-09, David: Elliot as an
-                        // eater, "only i am" a full user). The link gives this
-                        // housemate a login name and passkey for their own
-                        // profile: on their phone they see their meals and
-                        // recipes, with no key to the kitchen's records.
                         inKitchen &&
                         p.id !== me &&
                         p.admin !== true &&

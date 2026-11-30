@@ -1,48 +1,3 @@
-// Keeping the screen on, properly (David, 2026-07-27: "nothing is worse than
-// being mid cooking with egg all over hands and having to look at the phone
-// for the next time-critical step and realising it went to sleep").
-//
-// CORRECTION, 2026-08-24. This file used to claim "this is what Netflix does
-// too: there is a real browser API for it, the Screen Wake Lock API, and a
-// video player holds one the whole time it plays." THAT IS FALSE, and it was
-// the reason the screen still went dark on him.
-//
-// Netflix does not hold a wake lock. Netflix PLAYS VIDEO. Video playback keeps
-// the screen alive through a completely separate and much stronger OS path,
-// and the two do not fail together:
-//
-//   * The Screen Wake Lock API is a request the OS may refuse or revoke. iOS
-//     Low Power Mode refuses it. That is exactly David's symptom: Netflix
-//     never dims, Mise dimmed, and it dimmed hardest in Low Power Mode.
-//   * Playing video is not a request. While a video element is actually
-//     playing frames, the screen stays lit, INCLUDING in Low Power Mode.
-//
-// So this module now does both, in that order of preference:
-//
-//   1. Ask for a real wake lock. When granted it is free: no decoder running,
-//      no battery cost beyond the screen itself. Re-acquired on every return
-//      to visibility, because the browser drops it when the page is hidden and
-//      never gives it back on its own.
-//   2. If the lock is refused, or the OS revokes it mid-cook, fall back to a
-//      silent looping video. Only then. There is no point spinning a decoder
-//      on a machine where step 1 already works.
-//
-// The video is 16x16, three frames, black, 1.5 KB, inlined as a data URI so it
-// works with no signal (CLAUDE.md rule 3, offline-first). It is generated with
-// ffmpeg as H.264 Constrained Baseline / level 3.0 / yuv420p, which is the
-// most conservative profile iOS accepts.
-//
-// It has NO AUDIO STREAM AT ALL. Not a silent audio track, none. This is the
-// property that makes it safe to run while he is listening to something: a
-// video carrying audio would take the audio session and pause his music. One
-// with no audio track cannot, and it also keeps it out of the lock screen and
-// AirPlay UI.
-//
-// Known platform floor, worth writing down because it is not our bug: in an
-// installed home-screen PWA, WebKit had a long-standing defect that broke the
-// wake lock API entirely (bugs.webkit.org 254545), fixed in iOS 18.4. Below
-// that the lock cannot be held no matter what this file does, which is now
-// survivable rather than fatal, because the video path does not care.
 
 /**
  * @typedef {{ held: boolean, supported: boolean, reason: string, via: "lock" | "video" | "none" }} AwakeState
@@ -54,17 +9,6 @@ const TINY_MP4 =
 
 /**
  * The video fallback. Only constructed when a real wake lock is unavailable.
- *
- * Everything here is defensive about NOT being noticed:
- *   - 16x16 at opacity 0, fixed to the bottom-left corner, so it occupies no
- *     layout and paints nothing visible. It is deliberately NOT display:none
- *     or visibility:hidden, because both of those stop playback in WebKit and
- *     Blink, which would silently defeat the entire mechanism.
- *   - pointer-events none so it can never eat a tap meant for a step.
- *   - aria-hidden and tabIndex -1 so it is not announced and not focusable.
- *   - disableRemotePlayback so it does not appear as an AirPlay target.
- *   - muted set as BOTH attribute and property before play(), which is what
- *     the autoplay policies actually check.
  */
 function makeVideoHolder() {
   /** @type {HTMLVideoElement | null} */
@@ -150,10 +94,6 @@ function makeVideoHolder() {
 
 /**
  * Hold the screen awake until the returned function is called.
- *
- * `onState` is called whenever the truth changes, so the UI can show that the
- * screen is being held, say which mechanism is holding it, and admit when
- * nothing is.
  * @param {(state: AwakeState) => void} [onState]
  * @returns {() => void} release
  */

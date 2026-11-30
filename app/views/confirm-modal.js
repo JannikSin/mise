@@ -4,8 +4,6 @@ import { useEffect, useRef } from "preact/hooks";
 /**
  * In-app replacement for window.confirm (roadmap A2): native confirms look
  * unprofessional, block the JS thread, and can't be styled. One instance is
- * rendered at the App root, driven by main.js's askConfirm() promise state.
- * OK is focused on open; Escape or an overlay tap cancels.
  * @param {{ message: string, onResolve: (ok: boolean) => void }} props
  */
 export function ConfirmModal({ message, onResolve }) {

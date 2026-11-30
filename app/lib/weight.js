@@ -1,8 +1,3 @@
-// Weight trend, phase aware (docs/SCHEMAS.md fitness/daily.json.weight and
-// fitness/targets.json.adjustmentRule/phase): the trailing 7 weigh-ins versus
-// the 7 before that, read as a lb/week trend against the current phase's
-// target band. Pure; dates are ISO YYYY-MM-DD strings so windows compare
-// lexically and no Date object is needed.
 
 /**
  * @typedef {{
@@ -40,10 +35,6 @@ function lossVerdict(lbPerWeek) {
 /**
  * Weight trend for the given phase: the average of the most recent 7
  * weigh-ins against the average of the 7 before that. Windows are counted
- * in actual weigh-ins, not calendar days, so a skipped morning never
- * corrupts the average the way a fixed 7-calendar-day window would. Ignores
- * days without a `weight` number and anything dated after `todayIso` (no
- * extrapolation).
  * @param {Record<string, any>[]} days
  * @param {string} todayIso
  * @param {"gain" | "loss"} [phase] defaults to "gain" for back-compat

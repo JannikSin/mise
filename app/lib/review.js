@@ -1,11 +1,3 @@
-// The weekly review, read side (fix list 7.1, promise P11): everything
-// tracked comes back once a week — cooked against planned, spent against
-// budgeted, tossed against used, stated cook time against recorded, and what
-// the scale did. This module only COMPOSES from data other systems already
-// wrote (cookedAt/cookSeconds, plan.spend, the waste ledger, daily weigh-ins);
-// it never invents a number, and every axis says so when its data is dark.
-// Still open in 7.1: the fridge photo, free-text comments, and generation
-// demonstrably reading the output — the write side of the loop.
 
 /**
  * @param {{
@@ -99,10 +91,6 @@ export function composeWeekReview({
 
   const hasData =
     planned.length > 0 || receipts.length > 0 || tossedEvents.length > 0 || weighIns.count > 0;
-  // WHAT IS ACTUALLY LEFT (P11's fridge-photo clause). The pantry scan IS the
-  // photograph: it is how food gets onto the shelves in this app, so the honest
-  // implementation of "photograph the fridge" is to report what the last scan
-  // says is still there and still dated. No second camera, no second schema.
   const shelf = (pantry?.items ?? []).filter(
     (/** @type {any} */ i) => i && i.expires && i.location !== "freezer",
   );

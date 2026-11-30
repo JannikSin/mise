@@ -85,9 +85,6 @@ import { activeProfile } from "../lib/store.js";
 /**
  * Food-safety reference (roadmap D3): static, offline, no AI. Fridge rows
  * mirror the shelf-life table that drives auto-expiry and the "good til"
- * dates (app/lib/shopping.js PERISHABLE_SHELF_DAYS) — change one, change
- * the other. Freezer/danger-sign guidance follows USDA/FoodSafety.gov
- * consumer rules.
  */
 const FOOD_SAFETY = {
   temps: [
@@ -173,12 +170,6 @@ const SECTION_ORDER = AISLES;
 /**
  * The section order to render for a store, and the aisle label to show beside
  * each section header.
- *
- * prices.json may carry `aisles: { <store>: { order, labels } }`, hand-curated
- * once per store, because a store's layout is a stable fact that no chain
- * publishes. Absent = the default walk order and no labels. Anything a curated
- * order forgets still renders after the curated part, so a half-finished aisle
- * map can never hide groceries.
  * @param {Record<string, any> | null} prices
  * @param {string} store
  * @param {import("../lib/kroger.js").PinBook | null} [pins]
@@ -190,10 +181,6 @@ function aisleOrderFor(prices, store, pins = null) {
     ? map.order.filter((/** @type {string} */ a) => AISLES.includes(a))
     : [];
   const order = [...curated, ...SECTION_ORDER.filter((a) => !curated.includes(a))];
-  // The store's own answer fills every section a human never curated
-  // (David, 2026-08-22: "know where it is, don't discard the answer"). A
-  // hand-curated label still WINS, because someone stood in the shop; the
-  // derived one only fills gaps, so curating never gets overwritten by data.
   const derived = aisleLabelsFromPins(pins, store);
   return { order, labels: { ...derived, ...(map?.labels ?? {}) } };
 }
@@ -201,7 +188,6 @@ function aisleOrderFor(prices, store, pins = null) {
 /**
  * Fresh-start wizard steps: one photo pass per part of the kitchen. The
  * spice cabinet reuses the "pantry" shelf — its items classify as staples
- * and land in the staples registry, not on a shelf row.
  */
 /**
  * "FRI 9/25 – THU 10/1": the trip BUILD shops, named on its button.
@@ -356,23 +342,13 @@ export function ShoppingView({
 }) {
   const [tab, setTab] = useState(/** @type {"list" | "pantry" | "combined"} */ ("list"));
   const [manual, setManual] = useState("");
-  // typed pantry add (David 2026-08-29: "I can just type in things" — a
-  // mis-scanned item should never mean re-shooting the shelf until the
-  // camera gets it right). Same applyScanItems path as an approved scan.
   const [pantryTyped, setPantryTyped] = useState("");
-  // SAY WHAT YOU HAVE (David, 2026-09-06): a whole shelf dictated or pasted
-  // in one go, parsed to a preview he can prune, then landed through the
-  // same approve path as a photo scan. `said` is the text, `heard` the
-  // preview (null = not previewed yet).
   const [said, setSaid] = useState("");
   // ENOUGH FOR THE WEEK? one inline count field per row (voice-type into it)
   const [countEdit, setCountEdit] = useState(
     /** @type {{ food: string, text: string } | null} */ (null),
   );
   const [showMinor, setShowMinor] = useState(false);
-  // collapsed by default (David, 2026-09-07: "I already did the pantry update
-  // on Sunday... have me updating it next week"): the card is one line until
-  // opened, and never a gate on BUILD or GENERATE
   const [needOpen, setNeedOpen] = useState(false);
   // the read-back of a note: the foods to save, the words it was not sure
   // of, the "out of" suggestions (and which ones he tapped MARK OUT on), and
@@ -392,10 +368,6 @@ export function ShoppingView({
     }
     return names;
   }, [pantry, recipeIndex]);
-  // WALK THE FRIDGE (David, 2026-10-18: "record a video, roll it past all
-  // the shelves inside the fridge, and narrate everything"): the frames'
-  // thumbnails, each frame's scanned items, progress, and what he said. Its
-  // READ IT BACK lands in `heard`, the same preview SAY WHAT YOU HAVE uses.
   const [walk, setWalk] = useState(
     /** @type {null | { busy?: string, error?: string, thumbs?: string[], items?: { name: string, kind: string, qty: string }[][], failed?: number, limited?: number, heardNote?: string }} */ (
       null
@@ -405,30 +377,16 @@ export function ShoppingView({
   // which shelf the next photo is of. Tagging the shot turns an additive scan
   // into a SWEEP: those photos become the whole truth about that location.
   const [scanLocation, setScanLocation] = useState("fridge");
-  // Buying for PART of the week (David, 2026-07-26: guests over, fridge full,
-  // still on the plan). Empty = the whole week, which is the default and the
-  // old behaviour. The meals stay planned either way; only the shopping is
-  // partial, which is why this is not the OUT toggle.
   const [buyDays, setBuyDays] = useState(/** @type {string[]} */ ([]));
   const [buySlots, setBuySlots] = useState(/** @type {string[]} */ ([]));
   const [showPartial, setShowPartial] = useState(false);
   // camera scan: null | "busy" | { error } | { items, kept: boolean[] }
   const [scan, setScan] = useState(/** @type {any} */ (null));
   const fileRef = useRef(/** @type {HTMLInputElement | null} */ (null));
-  // FRESH START (David, 2026-08-01: "start from a nothing pantry and scan
-  // into the pantry and fridge"): wipe everything, then walk the kitchen one
-  // shelf at a time. `fresh` = step index into FRESH_STEPS, null = not
-  // running. Wizard scans are ADDITIVE ("add" mode) — the wipe already
-  // guaranteed a clean slate, and a big fridge takes more than one photo.
-  // Keyed by profile: the wipe was of one person's pantry, so another profile
-  // on the same phone must not resume that walk on a pantry never wiped.
   const freshKey = `mise.freshStart.${activeProfile()}`;
   const [fresh, setFresh] = useState(
     /** @type {number | null} */ (
       (() => {
-        // the wipe is irreversible in-app, so the wizard step survives a
-        // reload or PWA background-kill instead of stranding a half-scanned
-        // kitchen with no prompt (Tribunal L7)
         try {
           const raw = localStorage.getItem(freshKey);
           if (raw == null) return null;
@@ -476,10 +434,6 @@ export function ShoppingView({
   //   | { store, lines: [{name, price, size}], kept: bool[] }
   const [receipt, setReceipt] = useState(/** @type {any} */ (null));
   const receiptRef = useRef(/** @type {HTMLInputElement | null} */ (null));
-  // Photos of ONE receipt, in order top to bottom. A long till roll does not
-  // fit in a frame (David, 2026-08-10), so shots accumulate here and are read
-  // together in a single request — see scanReceipt for why reading them
-  // separately cannot dedupe the overlap correctly.
   const [shots, setShots] = useState(/** @type {File[]} */ ([]));
   const MAX_SHOTS = 6;
 
@@ -538,10 +492,6 @@ export function ShoppingView({
     if (!file || walk?.busy) return;
     for (const u of walk?.thumbs ?? []) URL.revokeObjectURL(u);
     setWalk({ busy: "reading the video…" });
-    // the narration is in the same file (David, 2026-10-18: "show everything
-    // and also narrate everything"): listened to alongside the frames, then
-    // put in the box he can still correct. Every miss says why in one line
-    // and leaves the box for typing.
     const heard = (async () => {
       const n = await extractNarration(file);
       if ("reason" in n) {
@@ -573,8 +523,6 @@ export function ShoppingView({
         };
       }
     })();
-    // a new walk replaces the last walk's narration, so filming twice never
-    // lists the same foods twice (Tribunal, v1.9)
     const fillSaid = (/** @type {string} */ text) => {
       if (text) setWalkSaid(text);
     };
@@ -620,17 +568,6 @@ export function ShoppingView({
   const items = shopping.items ?? [];
   const checkedCount = items.filter((i) => i.checked).length;
 
-  // fridge-first (David, 2026-08-01): food the kitchen already holds comes
-  // off the trip at render time. Only where THIS list IS the trip — a
-  // profile alone in its house, or the BRIGADE'S SHOPPER, whose list is the
-  // whole kitchen's one buy (hiding the HOUSEHOLD tab under a brigade
-  // removed the only other subtraction site — Tribunal Engineer,
-  // 2026-08-30). A non-brigade housemate's list is a portion of the merged
-  // HOUSEHOLD trip, and the subtraction happens there exactly once: four
-  // lists each subtracting the same fridge pack would collectively under-buy.
-  // a row someone already TICKED never hides in the covered block, whatever
-  // stock arrives mid-trip: it stays visible (and un-tickable back) in its
-  // aisle, so "ADD TO PANTRY (n)" always counts rows the shopper can see
   const keepTicked = (
     /** @type {{ toBuy: any[], covered: any[] }} */ trip,
     /** @type {(i: any) => boolean} */ isDone,
@@ -638,8 +575,6 @@ export function ShoppingView({
     toBuy: [...trip.toBuy, ...trip.covered.filter(isDone)],
     covered: trip.covered.filter((i) => !isDone(i)),
   });
-  // a PLENTY row skips its food here too, not only at the next BUILD
-  // (skipPlentyHeld, 2026-11-07): it joins the covered block, never vanishes
   const ownTrip = (/** @type {any[]} */ rows) => {
     const counted = subtractPantryFromTrip(rows, pantry);
     const plenty = skipPlentyHeld(counted.toBuy, pantry, localIsoDate(new Date()));
@@ -648,28 +583,8 @@ export function ShoppingView({
   const soloTrip =
     others.length === 0 || brigade?.iShop ? keepTicked(ownTrip(items), (i) => i.checked) : null;
   const tripItems = soloTrip ? soloTrip.toBuy : items;
-  // CHECK YOU HAVE THESE (Mise 2.0, I-10): the basics the pantry does not
-  // mention are asked about, not bought. They stay on the list and in the
-  // total until he answers, so nothing leaves silently, and stay out of the
-  // cart until NEED IT. Only where the answer can be written (onNeedItem).
   const checkIds = onNeedItem ? checkFirstIds(tripItems, pantry) : new Set();
 
-  // price estimates (prices.json catalogue): chips per row at the profile's
-  // own store, trip totals + grocery tax below the list, honest store ranking
-  // store to price against: the shopper PICKS it per trip (they might go to
-  // Aldi one week, Mariano's the next), defaulting to the profile's usual
-  // store but never locked to it. Persisted per profile in localStorage.
-  // THE DEFAULT STORE IS THE PROFILE'S DECLARED ONE (targets.stores[0]),
-  // never "whichever catalogue is arithmetically cheapest": with no stores
-  // declared, ranked[0] silently priced David's West Lafayette week at
-  // Mariano's Vernon Hills, 120 miles away (Tribunal, 2026-08-30). A tapped
-  // chip still wins per trip — but a tap made BEFORE the profile declared
-  // its store (the ranked[0] era) must not outrank the declaration forever.
-  // `declKey` stamps which declaration the pick was made under; the shared
-  // resolveHomeStore chain IGNORES (never deletes) a pick whose stamp does
-  // not match the current declaration — non-destructive, because the old
-  // clear-on-mismatch ran in the first render, when prices/targets are
-  // still null, and wiped deliberate picks (Tribunal Realist, 2026-08-30).
   const storeKey = `mise.priceStore.${activeProfile()}`;
   const declKey = `mise.priceStoreDecl.${activeProfile()}`;
   const allStores = prices?.stores ?? [];
@@ -706,11 +621,6 @@ export function ShoppingView({
       // storage refused: the pick still applies for this render
     }
   };
-  // ranked survives solely as the last-resort homeStore fallback for
-  // profiles that declare no store (the cheaper-store nudge is DELETED,
-  // 2026-08-30: rankStores keeps only maximally-covered stores, so with
-  // real coverage it compared nothing and nagged toward a store 120 miles
-  // away). Memoized — it walks the whole catalogue per store.
   const ranked = useMemo(
     () => (prices ? rankStores(tripItems, prices, region) : []),
     [prices, tripItems, region],
@@ -722,7 +632,6 @@ export function ShoppingView({
     stores: allStores,
     fallback: ranked[0]?.store ?? "",
   });
-  // staples assumed on hand are not part of the trip's money (2026-11-27)
   const homeSummary = homeStore
     ? tripTotal(
         tripItems.filter((i) => !checkIds.has(i.id)),
@@ -731,17 +640,10 @@ export function ShoppingView({
         region,
       )
     : null;
-  // BUY FOR THE MONTH (bulk.js, David 2026-11-07): what keeps long enough to
-  // buy for the rest of the month, and the part of this trip that is later
-  // weeks' food (judged against those weeks, not this one)
   const month = homeStore
     ? monthCover(tripItems, prices, homeStore, localIsoDate(new Date()))
     : { covers: [], later: 0, perWeek: 0, weeks: 0, avoided: 0 };
   const ahead = bulkPrepaid(month);
-  // per-store coverage for the chip labels ("aldi · 12/92 priced") — one
-  // tripTotal per store per LIST, not per render (Tribunal: 6 stores × 92
-  // rows on every checkbox tap measured ~45ms on desktop, several times
-  // that on a phone in a store)
   const storeCoverage = useMemo(() => {
     /** @type {Map<string, number>} */
     const cov = new Map();
@@ -750,10 +652,6 @@ export function ShoppingView({
     return cov;
   }, [prices, tripItems, region, allStores]);
   const todayIso = localIsoDate(new Date());
-  // one itemCost per row per render: priceTag, buyHint and the $? gate all
-  // ask the same question, and itemCost scans the whole catalogue each time
-  // (60 rows × 3 calls on a phone in a store adds up). Keyed on the item
-  // OBJECT so combined-trip rows from other profiles can never collide.
   /** @type {WeakMap<object, ReturnType<typeof itemCost>>} */
   const costMemo = new WeakMap();
   const rowCost = (/** @type {any} */ item) => {
@@ -761,11 +659,6 @@ export function ShoppingView({
     if (!costMemo.has(item)) costMemo.set(item, itemCost(item, prices, homeStore));
     return costMemo.get(item) ?? null;
   };
-  // STRICT COLUMNS (David 2026-08-19: "literally make columns"): every row
-  // reads NEED (the recipes' summation) · BUY (packs × the store's real
-  // pack, or the weighed amount) · $/unit · TOTAL, in fixed tracks that
-  // repeat identically under a per-trip header. The buy column is always
-  // explicit — "×1 avocado but a 4 ct bag" must be visible without a tap.
   const spFor = (/** @type {any} */ item) =>
     prices && homeStore
       ? matchPrice(item.food, prices.items ?? [])?.prices?.[homeStore]
@@ -792,9 +685,6 @@ export function ShoppingView({
     return `$${sp.price.toFixed(2)}${perLb ? "/lb" : ""}${/** @type {any} */ (sp).sale ? " 🏷" : ""}`;
   };
   const totalCell = (/** @type {any} */ item) => {
-    // no catalogue yet (cold/offline open) = quiet cells, exactly as the old
-    // price chips behaved; "—" for a row the catalogue can't price — NEVER
-    // "$?", which is the action button's name (reviewer catch 2026-08-19)
     if (!prices || !homeStore) return "";
     const c = rowCost(item);
     if (!c) return "-";
@@ -841,9 +731,6 @@ export function ShoppingView({
   ).length;
   const openPricePick = async (/** @type {any} */ item, fromTile = false) => {
     if (!canLive) return;
-    // fromTile rides through every state transition: dropping it mid-search
-    // teleported the sheet from the tile down under the row (the exact
-    // complaint fromTile exists to prevent — Tribunal Engineer, 2026-08-30)
     setPricePick({ item, busy: true, candidates: [], fromTile });
     try {
       const products = await krogerSearch(item.food, locId);
@@ -870,14 +757,8 @@ export function ShoppingView({
   // picked, confirm it or search for something better
   const openPinConfirm = (/** @type {any} */ item, fromTile = false) => {
     const pin = pinFor(pins, item.food, homeStore);
-    // fromTile: opened from the price tile's REVIEW line, so the sheet
-    // renders right there under the tapped button, never three screens down
-    // under the row (David, 2026-08-19)
     if (pin) setPricePick({ item, busy: false, candidates: [], confirm: pin, fromTile });
   };
-  // from the tile's REVIEW queue, finishing one row auto-advances to the
-  // next auto-picked one — 12 provisional pins must not cost 12 separate
-  // REVIEW taps through a 92-row re-render (Tribunal, 2026-08-30)
   const advanceOrClose = (/** @type {any} */ finishedItem) => {
     if (pricePick?.fromTile) {
       const next = provisionalRows.find((r) => r.id !== finishedItem.id);
@@ -894,68 +775,16 @@ export function ShoppingView({
     onSavePrices(applyLivePrice(prices, homeStore, item.food, product, todayIso));
     advanceOrClose(item);
   };
-  // the weekly refresh (fix list 3.5): re-price every pinned UPC at this
-  // store, write through per item with a timestamp. A vanished UPC gets ONE
-  // same-food search and the cheapest allergen-clean survivor as a
-  // PROVISIONAL re-pin — a form swap by construction (rankCandidates only
-  // returns the same food, fix list 3.4); anything dish-changing can only
-  // enter through the pick sheet, which is the ask.
-  // ---- Kroger cart push (David, 2026-08-22) --------------------------------
-  // Mise builds the list; Kroger's own app does checkout. There is NO order
-  // placement and NO pickup-slot endpoint in the public API at any tier, so
-  // this hands off and never claims to have ordered anything.
   const [cartNote, setCartNote] = useState("");
   const [cartOff, setCartOff] = useState(false);
-  // THE SEVEN BROCCOLIS (David, 2026-08-24: "last time I ended up with like
-  // seven things of frozen broccoli"). Kroger's cart endpoint is ADD-ONLY and
-  // ADDITIVE, with no read-back at the public tier -- the same push twice puts
-  // the food in twice. Nothing here stopped a second tap: no disabled state,
-  // no sent flag, no confirm. A slow response on store wifi, an impatient
-  // second tap, or simply opening the list again later all stacked another
-  // full copy of the week into the cart, silently.
-  //
-  // So a send is now a one-time act that has to be explicitly re-armed. The
-  // count is what makes it legible: he can SEE it is about to go in twice.
   const [cartSent, setCartSent] = useState(0);
   const [pushLog, setPushLog] = useState(/** @type {any[]} */ ([]));
   useEffect(() => setPushLog(krogerPushLog()), []);
   const [cartArmed, setCartArmed] = useState(false);
-  // A RELOAD FORGOT THE SEND (2026-10-18): cartSent lives in memory, so
-  // reopening the List re-armed a full second copy. The per-week record
-  // (withCartSend) remembers this week's full sends across reloads, rotated
-  // logs and a second tap of GOING TO THE STORE.
   const shoppedOn = String(/** @type {any} */ (plan)?.fallback?.savedAt ?? "");
   const cartWeek = String(/** @type {any} */ (plan)?.week ?? weekId);
   const sentCount = Math.max(cartSent, cartSendsFor(cartWeek));
-  // THE CART, BACK (David, 2026-10-18: "I don't want you to order. I just
-  // want you to add it to the cart", and only once the week is set and he is
-  // going to the store). The live-price controls stay parked (decision 0018);
-  // the cart opens only after GOING TO THE STORE has saved the shopped week.
   const cartOpen = shoppedOn !== "";
-  // rows we can actually send: a UPC only exists once a food is pinned here
-  //
-  // TWO BUGS LIVED IN THE ONE LINE THIS REPLACES (David, 2026-08-24: "last
-  // time I ended up with like seven things of frozen broccoli"):
-  //
-  //  1. NO DEDUPE BY UPC. Several rows legitimately pin to the SAME product --
-  //     a week's broccoli arrives from a stir-fry, a steam-fry and a bowl, and
-  //     the list keeps them as separate foods. Each sent its own
-  //     `{upc, quantity: 1}` line and **Kroger SUMS duplicate UPCs**, so seven
-  //     rows became seven bags. That is the reported bug, exactly.
-  //  2. QUANTITY WAS HARD-CODED TO 1. A row needing 900 g of broccoli against
-  //     a 12 oz bag ordered one bag: a quarter of the need. The two bugs
-  //     pulled in opposite directions, which is why neither showed up as a
-  //     simple "too much" or "too little" and both survived.
-  //
-  // Both are answered by the pack count `itemCost` ALREADY computes for the
-  // budget line. Using it here means the number that PRICES a row is the same
-  // number that ORDERS it, so the cart and the week's total cannot drift apart.
-  // An unpriced row still falls back to one package, which is the old
-  // behaviour and is flagged to the user as an estimate elsewhere.
-  // the unticked rows the cart cannot carry (no product picked at this store
-  // yet, or a basic still waiting on HAVE IT / NEED IT), each named with its
-  // reason so it is bought by hand, not discovered missing at pickup (the
-  // 10/25 rehearsal: ponzu was skipped and nothing said so)
   const plannedCart = cartPlan(
     tripItems,
     (food) => pinFor(pins, food, homeStore)?.upc,
@@ -979,9 +808,6 @@ export function ShoppingView({
   // a food already sent under another product (a REFRESH or re-pin gave it a
   // new UPC) is held back and named, never sent a second time
   const heldBackNotes = haveSent ? alreadySentLines(cartRows, sentUpcs, foodForUpc) : [];
-  // a re-BUILD that raised a product already sent is never re-sent whole;
-  // the extra is named so it is added in the store app (Tribunal Final Gate).
-  // A product that matches no trip item is dropped, never a vague line.
   const raisedNotes = haveSent
     ? moreThanSentLines(
         raisedCartLines(cartRows, sentUpcs).flatMap((r) => {
@@ -992,22 +818,6 @@ export function ShoppingView({
       )
     : [];
 
-  // A THREE-ITEM TEST PUSH (David, 2026-08-24: "push a few things onto the
-  // payless cart so that i can check to see them... just a few test items and
-  // tell me the quantities as well ... and the price").
-  //
-  // Kroger's cart API is add-only with NO read-back, so the only way to know a
-  // push landed -- with the right products, at the right counts -- is for a
-  // human to open the Kroger app and look. Committing a whole week's groceries
-  // to find that out is an expensive way to run a test, and undoing it means
-  // deleting ~40 lines by hand. Three rows proves the same pipeline: auth,
-  // UPC match, quantity, store selection.
-  //
-  // The three cheapest rows on purpose: if the store selection turns out to be
-  // wrong, the mistake is a few dollars, not a week of food. Each goes as ONE
-  // pack, so cheapest means one pack's price; an unpriced row sorts last
-  // (audit 2026-10-23 finding 6: this once sorted by pack count, so one $15
-  // salmon fillet beat a $2 bag of rice).
   const onePackPrice = (/** @type {string} */ upc) => {
     const item = tripItems.find((i) => pinFor(pins, i.food, homeStore)?.upc === upc);
     const c = item ? rowCost(item) : null;
@@ -1104,10 +914,6 @@ export function ShoppingView({
       for (const p of products) {
         const hit = pinnedForStore.find((x) => x.pin.upc === p.upc);
         if (!hit) continue;
-        // the store's aisle, brand and pack size ride along on the same
-        // payload as the price; spending it on price alone is what left 89
-        // Pay Less pins with no aisle. Runs even when the price is missing,
-        // because knowing where a thing sits is useful without a price.
         book = refreshPinFacts(book, hit.key, homeStore, p, todayIso);
         if (p.price.regular == null) continue;
         cat = applyLivePrice(cat, homeStore, hit.key, p, todayIso);
@@ -1134,14 +940,8 @@ export function ShoppingView({
         }
       }
       if (cat !== prices) onSavePrices(cat);
-      // book changes on a re-pin OR on a store-facts backfill, so compare
-      // against the book we STARTED with (normalizePins returns a fresh
-      // object every call, so comparing to a new one is always true). Was
-      // `repinned > 0`, which is why a backfill would never have been saved.
       if (book !== book0 && onSavePins) onSavePins(book);
       const unpriceable = failed.length - repinned;
-      // the worker processes at most 60 UPCs per call and now SAYS so —
-      // without this line 29 of David's 89 pins silently read as refreshed
       const beyondCap = Math.max(0, upcs.length - requested);
       setRefreshNote(
         `${updated} refreshed${repinned > 0 ? `, ${repinned} re-pinned (tap REVIEW to confirm)` : ""}${unpriceable > 0 ? `, ${unpriceable} gone from the store` : ""}${beyondCap > 0 ? `, ${beyondCap} over this call's cap, tap REFRESH again` : ""}`,
@@ -1151,12 +951,6 @@ export function ShoppingView({
     }
   };
 
-  // the confirm-once pick sheet (fix list 3.2): search results for one row,
-  // cheapest first by UNIT price, allergen-screened on the OUTPUT — a
-  // hitting product renders its warning and cannot be pinned (fix list
-  // 3.4). Inline tile, never an overlay — rendered directly UNDER the
-  // tapped row (David, 2026-08-19: at the bottom of the page it opened
-  // three screens below his thumb and read as the button doing nothing).
   const pickSheet = () =>
     pricePick &&
     html`<div class="tile">
@@ -1227,11 +1021,6 @@ export function ShoppingView({
     }))
     .filter((g) => g.items.length > 0);
 
-  // render-level grouping (list audit 2026-08-30): "banana" and "bananas",
-  // mango in grams and mango in cups, are ONE food to a person in an aisle.
-  // The data rows stay separate (ids, ticks, prices, cart quantities are all
-  // per-row) — only the RENDER combines them: one line, one tick that ticks
-  // every member.
   const rowGroups = (/** @type {any[]} */ items) => {
     /** @type {Map<string, any[]>} */
     const byKey = new Map();
@@ -1317,11 +1106,6 @@ export function ShoppingView({
     return sum > 0 ? `$${sum.toFixed(2)}${partial ? "~" : ""}` : "";
   };
 
-  // survey-v2 David-ask #3: split the list into shopping trips when the
-  // profile shops more than once a week. One trip = today's single list —
-  // ordered this week's food first, STAPLES LAST (David, 2026-08-30: the
-  // stock-up rows may be bought in bulk online instead, so they read as
-  // their own block with their own subtotal).
   const stapleItems = tripItems.filter((i) => isStapleRow(i, prices, homeStore));
   const trips =
     shopsPerWeek >= 2
@@ -1338,10 +1122,6 @@ export function ShoppingView({
           },
         ].filter((t) => t.groups.length > 0)
       : [{ key: "all", label: "", groups: sections }];
-  // ONE LIST, one heading per aisle (David, 2026-10-16: "it's saying meat and
-  // then it repeats meat and then it's saying dairy and then it repeats
-  // dairy"). The staples used to be a second block with its own aisles; a
-  // staple row now carries a small stock-up tag in its own aisle instead.
   const stapleIds = new Set(stapleItems.map((i) => i.id));
 
   // combined household trip: this profile's list + every other profile's,
@@ -1351,10 +1131,6 @@ export function ShoppingView({
   const emojiFor = new Map();
   emojiFor.set(me, ownEmoji || "you");
   for (const o of others) emojiFor.set(o.profileId, o.emoji);
-  // FAMILY (David, 2026-07-25): the EVERYONE trip became a per-person picker,
-  // because you do not always shop for the whole house. Toggled-off people
-  // simply drop out of the merge. Persisted per profile, same pattern as the
-  // store pick. Absent = everyone on, which is the old behaviour exactly.
   const familyKey = `mise.familyTrip.${me}`;
   const [tripOff, setTripOff] = useState(() => {
     try {
@@ -1376,11 +1152,6 @@ export function ShoppingView({
     }
   };
   const tripOthers = others.filter((o) => !tripOff.has(o.profileId));
-  // FAMILY days (David, 2026-08-09): buy only SOME days for one member of the
-  // EVERYONE trip — mom eats at home the first three days, the rest of the
-  // house shops the whole week. Per person, per week (the picks are dates, so
-  // a new week starts clean), persisted like the member toggle. Absent/empty
-  // = their whole week, which is the old behaviour exactly.
   const daysKey = `mise.familyDays.${me}`;
   const [tripDays, setTripDays] = useState(() => {
     try {
@@ -1407,10 +1178,6 @@ export function ShoppingView({
       // storage blocked: the picks just do not persist across reloads
     }
   };
-  // week nav / auto-roll changes weekId under a mounted view: prior-week date
-  // picks would match nothing (all chips un-lit, empty contributions), so the
-  // picks re-read from storage — which the week guard resolves to {} for any
-  // other week — instead of surviving the shift
   useEffect(() => {
     try {
       const raw = JSON.parse(localStorage.getItem(daysKey) ?? "null");
@@ -1423,18 +1190,6 @@ export function ShoppingView({
   // the picker starts open when picks survived a reload, so the narrowed
   // trip is never invisibly narrowed
   const [showTripDays, setShowTripDays] = useState(Object.keys(tripDays).length > 0);
-  // A member with picked days contributes a list RE-DERIVED from their plan
-  // for just those dates — the same deriveShoppingList `only` path as my own
-  // partial build. Their stored list is a week total and carries no dates, so
-  // it cannot be filtered; passing it as `previous` keeps their ticks and
-  // manual rows. Honest fallbacks, each returning the FULL stored list:
-  //  - no plan on file / empty plan (nothing to day-filter);
-  //  - recipe index still loading (empty = every derive would drop rows);
-  //  - `misses`: a picked-day meal whose recipe this phone cannot resolve
-  //    (their personal recipe, or one my diet screen filtered from the pool)
-  //    would silently vanish from the trip — refuse to narrow and say so.
-  // Claimed family-dinner batches (allCookExtras, buyerId = this member) are
-  // appended before deriving, exactly like the canonical build's cookExtras.
   const tripContribFor = (
     /** @type {string} */ id,
     /** @type {any} */ memberPlan,
@@ -1687,10 +1442,6 @@ export function ShoppingView({
               )}
             </div>
             ${
-              // "give me a score on how well i did at the store" (David).
-              // Same spirit as the adherence score: three plain numbers over
-              // what is already known, and the names behind each, so a low
-              // score explains itself instead of just accusing.
               (() => {
                 const s = shopScore(
                   receipt.lines.filter(
@@ -1744,15 +1495,7 @@ export function ShoppingView({
     </div>
   `;
 
-  // THE PRICE TILE, one definition, two placements: legacy surfaces keep
-  // it under the rows; the brigade surface hoists it to the TOP, because a
-  // 79-row list put the total and the store switcher ten phone-screens
-  // down (Tribunal, 2026-08-30).
   const priceTileBlock = () => {
-    // pre-build (Tribunal Realist, 2026-08-30): before the first BUILD the
-    // list is empty and the full tile has nothing to total, but the brigade
-    // shopper still must be able to SEE and switch the pricing store before
-    // committing the build — a slim chips-only tile carries that
     if (tripItems.length === 0 && brigade?.iShop && homeStore && allStores.length > 0) {
       return html`<div class="tile">
         <div class="chips wrapchips" role="group" aria-label="Which store to price against">
@@ -1782,10 +1525,6 @@ export function ShoppingView({
         <div class="tile">
           <div class="chips wrapchips" role="group" aria-label="Which store to price against">
             ${allStores.map(
-              // coverage on the chip: switching stores is only an
-              // honest choice when you can SEE that aldi prices 11
-              // of 79 rows before you tap it (storeCoverage is the
-              // memo — never recompute here)
               (s) => html`
                 <button
                   class="chip ${homeStore === s ? "on" : ""}"
@@ -1805,13 +1544,6 @@ export function ShoppingView({
             >
             <span class="status num">
               ${
-                // P5: "Variable-weight items make the estimate a range,
-                // and the app says so. '$48 to $53,' never a
-                // false-precision point." A per-pound row is bought as
-                // whatever the tray weighs, so quoting one number to the
-                // cent was a lie told with a straight face. Only the
-                // variable rows widen it, so a trolley of packaged goods
-                // still quotes exactly.
                 homeSummary.variableRows > 0
                   ? `$${homeSummary.low.toFixed(2)} to $${homeSummary.high.toFixed(2)}`
                   : `$${homeSummary.total.toFixed(2)}`
@@ -1822,30 +1554,11 @@ export function ShoppingView({
             typeof weeklyBudgetUsd === "number" &&
             weeklyBudgetUsd > 0 &&
             (() => {
-              // a brigade trip feeds every seat, but weeklyBudgetUsd
-              // is MY number — judging the whole kitchen's eaten
-              // total against one person's budget read "over by $35"
-              // on a two-person week that was fine (David,
-              // 2026-08-30). The even split is the honest headline
-              // here; exact who-ate-what money lives in house money.
-              // David, 2026-11-06: "100 total". The budget is the WHOLE
-              // store trip for the house (it was read as each person's on
-              // 2026-10-16), so the trip itself is judged, and the eaten
-              // share is shown beside it: what this week's meals use up,
-              // the rest being stock for later weeks.
               const share = homeSummary.total;
               const label = "this trip";
-              // LAST WEEK'S OVERAGE COMES OFF THIS WEEK (David, 2026-11-06:
-              // "if necessary can go above but that means next weeks should
-              // be less"), and the eaten food answers to half the budget
-              // ("best ot keep the actual eaten bit at 50 or less")
               const cap = budgetWeek ? budgetWeek.cap : weeklyBudgetUsd;
               const carried = budgetWeek?.carried ?? 0;
               const owed = budgetWeek?.bulkCharge ?? 0;
-              // EACH PERSON'S OWN NUMBER (David, 2026-11-27: "obviously the
-              // $50 is just for me ... they pay their own 50"): the house's
-              // week is the people's numbers added up, and the eaten line is
-              // read per person
               const people = Math.max(1, Number(budgetPeople) || 1);
               const each = (budgetWeek?.eatenCap ?? weeklyBudgetUsd) / people;
               const many = people > 1;
@@ -1902,10 +1615,6 @@ export function ShoppingView({
             })()
           }
           ${
-            // today's prices and sales, checked by BUILD (2026-10-18): the one
-            // line that says the total is today's, outside the parked controls
-            // only the finished summary; progress and offline chatter stay
-            // behind the parked controls (Tribunal, v1.7a)
             repriceNote &&
             /^prices checked today/.test(repriceNote) &&
             html`<p class="hint">${repriceNote}</p>`
@@ -1918,7 +1627,6 @@ export function ShoppingView({
             </p>`
           }
           ${
-            // the marks on prices, explained once (Tribunal Usability)
             items.length > 0 &&
             html`<p class="hint">
               ~ an estimated price · † a price that may be out of date · "weighed" is sold by the
@@ -1927,9 +1635,6 @@ export function ShoppingView({
           }
           ${pricePick?.fromTile ? pickSheet() : ""}
           ${
-            // decision 0018 (David, 2026-10-16: "all I want to see is the price,
-            // I want to choose the store and then see the price, that's it"):
-            // the live-price controls and the Kroger cart stay built, doors shut
             !isParked("liveprices") &&
             html`
               ${
@@ -1965,8 +1670,6 @@ export function ShoppingView({
             `
           }
           ${
-            // who buys the other nights (Tribunal Realist, 2026-10-18): on
-            // "take turns" this list, and so the cart, holds only my nights
             (brigade?.othersBuy ?? []).length > 0 &&
             html`<p class="hint">
               ${[...new Set((brigade?.othersBuy ?? []).map((o) => o.name))]
@@ -1988,21 +1691,10 @@ export function ShoppingView({
             </p>`
           }
           ${
-            // the cart has its own door (2026-10-18): open once GOING TO THE
-            // STORE has saved the week, whatever the price controls do
             cartOpen &&
             !isParked("cart") &&
             html`
               ${
-            // NO FEATURE SHIPS DARK, and this one did (David,
-            // 2026-08-25: "it said not linked and push failed"). The
-            // Worker was missing KROGER_STATE_SECRET and
-            // KROGER_REDIRECT_URI, so /kroger/cart/link answered 503
-            // every time and no link could ever be made. The app's
-            // response to that 503 was to HIDE the whole cart block,
-            // which turned a server misconfiguration into a blank space
-            // — the worst possible way to report it, and why he was left
-            // guessing. Say it out loud instead.
             canLive &&
             cartOff &&
             html`<p class="hint">
@@ -2082,10 +1774,6 @@ export function ShoppingView({
           }
               ${canLive && cartNote && html`<p class="hint">${cartNote}</p>`}
               ${
-            // every row the cart will not carry, by name and why, under the
-            // send note itself so it is read right after a send (10/25
-            // rehearsal: ponzu skipped without a word). Live, so a NEED IT
-            // answer takes its line away at once.
             canLive &&
             !cartOff &&
             [...new Set([...notSentNotes, ...heldBackNotes, ...raisedNotes])].map(
@@ -2093,13 +1781,6 @@ export function ShoppingView({
             )
           }
               ${
-            // WHAT ACTUALLY HAPPENED (David, 2026-08-25: "I'm logged in
-            // to my account on the Pay Less app, but I see nothing").
-            // Kroger cannot be read back, so this shows what WE sent and
-            // what Kroger said about it, durably. The UPCs are printed
-            // because searching one in the Kroger app is the only way to
-            // tell "never arrived" from "arrived, looking in the wrong
-            // place".
             canLive &&
             html`<details class="pushlog">
               <summary>
@@ -2194,11 +1875,6 @@ export function ShoppingView({
           PANTRY
         </button>
         ${
-          // the HOUSEHOLD merge tab is a FAMILY-era surface: in a brigade
-          // house it summed each member's stored personal list on top of a
-          // pot that already feeds everyone — measured $1,141 for a $239
-          // trip, 20 rows from a housemate's stale old week (Tribunal,
-          // 2026-08-30). The pot IS the trip; there is nothing to merge.
           !brigade &&
           others.length > 0 &&
           html`<button
@@ -2224,10 +1900,6 @@ export function ShoppingView({
         </div>`
       }
       ${
-        // the non-shopper's standing answer, ALWAYS shown — the old
-        // empty-state-only message was dead code for any housemate whose
-        // list still held rows, which is exactly the state real housemates
-        // are in (Tribunal Realist, 2026-08-30)
         tab === "list" &&
         brigade &&
         !brigade.iShop &&
@@ -2256,9 +1928,6 @@ export function ShoppingView({
         />`
       }
       ${
-        // WHICH WEEK THIS LIST IS FOR (P4, 2026-11-09): BUILD replaces the
-        // list, so name the week it was built for, and say when the week on
-        // screen is a different one
         tab === "list" &&
         shopping.items.length > 0 &&
         /^\d{4}-W\d{2}$/.test(String(shopping.generatedFrom ?? "")) &&
@@ -2274,12 +1943,6 @@ export function ShoppingView({
         html`
           <div class="actions wrap">
             ${
-              // a housemate the brigade shops FOR has nothing to build or
-              // buy: a live BUILD sitting above "nothing for you to buy"
-              // both contradicts the message and, tapped, overwrites his
-              // list with food the cook already buys (Tribunal, 2026-08-30).
-              // ADD TO PANTRY and CLEAR LIST below stay — old rows and
-              // manual items are still his to tidy.
               !(brigade && !brigade.iShop) &&
               html`<button
                   class="primary"
@@ -2296,9 +1959,6 @@ export function ShoppingView({
                   }}
                 >
                   ${
-                    // a cold phone's BUILD before the bank lands would replace
-                    // the shared list with one missing every dinner (Tribunal
-                    // Realist, 2026-10-18): wait, and say so
                     !bankReady
                       ? "LOADING THE RECIPES…"
                       : buyDays.length > 0 || buySlots.length > 0
@@ -2312,8 +1972,6 @@ export function ShoppingView({
                   class="secondary"
                   disabled=${!bankReady}
                   onClick=${() => {
-                    // WHOLE TRIP undoes JUST SOME DAYS: the picked days and
-                    // slots go too, or BUILD stays "FOR 2 DAYS" (shrike 2026-10-25)
                     if (showPartial) {
                       setBuyDays([]);
                       setBuySlots([]);
@@ -2325,9 +1983,6 @@ export function ShoppingView({
                 </button>`
             }
             ${
-              // BUY FOR THE MONTH (bulk.js, David 2026-11-07): the packages
-              // that hold more than this week, kept on the shelf so the next
-              // weeks' lists buy less
               month.covers.length > 0 &&
               html`<div class="tile monthbuy" data-testid="month-buy">
                 <div class="block-title">
@@ -2455,18 +2110,10 @@ export function ShoppingView({
             ).map((line, i) => html`<p class="hint" role="note" key=${`mb${i}`}>🥩 ${line}</p>`)
           }
           ${
-            // the saved-plan confirmation stays; the always-on explainers went
-            // (David, 2026-10-16: "it's giving a lot of random data that i
-            // don't need")
             /** @type {any} */ (plan)?.fallback &&
             html`<p class="hint lockhint">Shopped plan saved ✓</p>`
           }
           ${
-            // CHECK YOU HAVE THESE (Mise 2.0, I-10; post-mortem 7: a pantry
-            // without salt and olive oil bought both, every time). At the top,
-            // before the aisles. HAVE IT is the P+ write (the pantry says
-            // PLENTY, the row leaves, the next BUILD skips it); NEED IT moves
-            // the row into its aisle and the cart.
             checkIds.size > 0 &&
             onNeedItem &&
             html`<details class="checkfirst">
@@ -2520,8 +2167,6 @@ export function ShoppingView({
                   (g) => html`
                     <h2 class="block-title" key=${g.section}>
                       ${g.section}${
-                        // the store's aisle name, only when it says something
-                        // the section name does not ("MEAT MEAT", 2026-10-16)
                         g.label &&
                         g.label.trim().toLowerCase() !== String(g.section).trim().toLowerCase() &&
                         html` <span class="hint">${g.label}</span>`
@@ -2529,11 +2174,6 @@ export function ShoppingView({
                     </h2>
                     <div class="slots">
                       ${rowGroups(g.items).map(
-                        // keyed Fragment: the row + its inline pick sheet are
-                        // two roots, and an unkeyed array child would make
-                        // Preact diff the list positionally (ui-review
-                        // 2026-08-19: P+ removing a row would remount every
-                        // row below it)
                         (members) => {
                           const i = members[0];
                           const grouped = members.length > 1;
@@ -2593,29 +2233,15 @@ export function ShoppingView({
           )}
           ${soloTrip && coveredBlock(soloTrip.covered)}
           ${
-            // legacy placement (no brigade). A brigade housemate the cook
-            // shops for gets NO price tile at all: pricing his stale rows at
-            // a coverage-ranked store 120 miles away, with a live SEND TO
-            // CART, was the measured failure (Tribunal Realist, 2026-08-30)
             !brigade && priceTileBlock()
           }
           ${
-            // fallback placement for the pick sheet: the sheet normally
-            // renders directly under its row (David, 2026-08-19: the
-            // bottom-of-page tile looked like the ? button did nothing), but
-            // if the row left the list mid-pick it still needs a home. A
-            // fromTile sheet already renders inside the price tile — without
-            // the guard, ticking the row under review drew both at once
             pricePick &&
             !pricePick.fromTile &&
             !tripItems.some((/** @type {any} */ x) => x.id === pricePick.item.id) &&
             pickSheet()
           }
           ${
-            // OUTSIDE the price tile on purpose: applying a receipt empties the
-            // list, and that tile only renders while the list has rows — the
-            // review panel and its confirmation would vanish under your thumb
-            // at the exact moment you pressed APPLY.
             prices && onReceiptApprove && receiptControl()
           }
           ${
@@ -2866,11 +2492,6 @@ export function ShoppingView({
           }
           <div class="chips wrapchips" role="group" aria-label="Which shelf">
             ${
-              // the shelf chips are the VIEW, not just the camera's target
-              // (David, 2026-07-26: "the fridge is kind of a thing but not
-              // really"). Picking one shows what is on it and points the next
-              // photo at it. "unsorted" only appears when rows are actually
-              // stranded there, so it never reads as a fifth shelf.
               [
                 ...pantryLocations.filter(
                   (l) =>
@@ -3424,11 +3045,6 @@ export function ShoppingView({
                       </span>
                       <span class="q num ${daysLeft != null && daysLeft <= 2 ? "expiring" : ""}">
                         ${
-                          // how much is LEFT, now that cooking subtracts —
-                          // "good til" alone can't tell you whether there is
-                          // enough chicken for Thursday
-                          // the words he said stay in front of the count the
-                          // arithmetic uses: "3 tubs (2721 g)"
                           p.qty ? `${p.said ? `${p.said} (${p.qty})` : p.qty} · ` : ""
                         }${
                           goodUntil
@@ -3580,11 +3196,6 @@ export function ShoppingView({
               `;
             })}
             ${
-              // EVERY profile not in this house is shown greyed with the
-              // reason, family field or not (David, 2026-08-02: dad and
-              // lena were simply invisible here while their household was
-              // stale, and invisible reads as broken — an explained absence
-              // says exactly what to fix in Settings)
               (profiles ?? [])
                 .filter((p) => p.id !== me && !others.some((o) => o.profileId === p.id))
                 .map(
@@ -3710,11 +3321,6 @@ export function ShoppingView({
             <span class="num">${combined.length}</span> items are already shared.
           </p>
           ${
-            // SUBSTITUTE (David: "regenerate lists to match each other more").
-            // Only ever rewrites MY week: applying a swap to someone else’s
-            // plan means writing their plan file from this device, which the
-            // Tribunal vetoed, because a recipe arriving that way passes no
-            // diet screen on their phone.
             onSubstitute &&
             substitutions.length > 0 &&
             html`
@@ -3869,11 +3475,6 @@ export function ShoppingView({
             `
           }
           ${
-            // THE receipt button (David, 2026-08-10: his mother stood at the
-            // till with the HOUSEHOLD list open and there was nothing to press).
-            // HOUSEHOLD is where the house shops, so HOUSEHOLD is where the receipt
-            // gets scanned. It was only ever on the personal list, which is
-            // the one list that receipt is NOT for.
             prices && onReceiptApprove && receiptControl()
           }
           ${combined.length === 0 && html`<div class="empty">no lists to combine yet</div>`}

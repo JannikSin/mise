@@ -108,21 +108,11 @@ export function SystemView({
   const ageDays = tokenAgeDays();
   const renewSoon = hasToken && ageDays != null && ageDays >= TOKEN_WARN_AGE_DAYS;
 
-  // ---- WHAT IS IN YOUR KITCHEN (P6/P7) -----------------------------------
-  // Until 2026-08-22 this could only be changed by editing a JSON file, which
-  // meant the app could not actually be run by the person using it. Two
-  // directions, and both are the point: a kitchen that cannot do something is
-  // not offered it, and adding a thing EXPANDS what you are offered, with the
-  // count shown so "is a Dutch oven worth it" has a number instead of a guess.
   const declared = Array.isArray(targets?.equipment) ? targets.equipment : null;
   const [gearDraft, setGearDraft] = useState(/** @type {string[] | null} */ (null));
   const [gearBusy, setGearBusy] = useState(false);
   const [gearNote, setGearNote] = useState("");
   const gear = gearDraft ?? declared ?? [];
-  // UNDECLARED IS NOT EMPTY, and the readout has to say so. Showing the
-  // empty-kitchen count to someone who has declared nothing reads as "you can
-  // cook 33 things and no dinners", which is both false and alarming: an
-  // undeclared kitchen is offered everything. Caught by opening the app.
   const undeclared = gearDraft === null && declared === null;
   const filterWith = undeclared ? null : gear;
   const bank = Array.isArray(bankRecipes) ? bankRecipes : [];
@@ -151,11 +141,6 @@ export function SystemView({
     }
   };
 
-  // ---- WHICH MEALS YOU PLAN (P2) -----------------------------------------
-  // Until 2026-09-13 the meal slots were set once at onboarding and could only
-  // be changed by editing targets.json: David dropped the daily smoothie by
-  // telling a session, which is the standing-rule failure. Same shape as the
-  // kitchen above: a draft, one SAVE, the next GENERATE MY WEEK honours it.
   const declaredSlots = Array.isArray(targets?.mealSlots) ? targets.mealSlots : null;
   const [slotDraft, setSlotDraft] = useState(/** @type {string[] | null} */ (null));
   const [slotBusy, setSlotBusy] = useState(false);
@@ -180,12 +165,6 @@ export function SystemView({
     }
   };
 
-  // YOUR WEEKLY FOOD BUDGET (P5). David, 2026-09-24: "under $50 per person,
-  // target about $40 ... this was said many times before". It was set once
-  // at onboarding and nothing in the app could change it, so every session
-  // asked again. The List's budget tile judges your share against it and the
-  // solo planner's swap-to-fit aims under it.
-  // shown as HIS OWN number: main.js resolves an older house-total file
   const savedBudget =
     Number(myBudgetUsd) > 0
       ? Number(myBudgetUsd)
@@ -212,9 +191,6 @@ export function SystemView({
     }
   };
 
-  // YOUR BUY DAY (P4, P7). David, 2026-09-25: Sunday was a bad day to buy
-  // (meetings), so the shop moved to Friday. One tap saves; BUILD on the List
-  // then shops the seven days that open on this day.
   const buyDay = buyDayOf(targets);
   const [buyDayNote, setBuyDayNote] = useState("");
   const saveBuyDay = async (/** @type {number} */ day) => {
@@ -258,11 +234,6 @@ export function SystemView({
   );
   const [profilesFallback, setProfilesFallback] = useState(false);
   const [profileErr, setProfileErr] = useState("");
-  // Re-read on every sync tick, not once on mount: readProfiles serves the
-  // cache first and refreshes behind it, so the first answer on a device that
-  // has been away is the OLD list. Without this subscription the refreshed
-  // file lands in IndexedDB and never reaches the screen — which is how this
-  // view kept insisting David lived in "thornton" days after he moved.
   useEffect(() => {
     let alive = true;
     const load = () => {
@@ -313,18 +284,6 @@ export function SystemView({
       .replace(/[^a-z0-9-]+/g, "-")
       .replace(/^-+|-+$/g, "");
 
-  // household (profiles.json household, absent = "home"): which grocery trip
-  // this profile's list merges into. Editable so a member can move for a week
-  // (Lena visiting joins "home", then moves back to hers).
-  //
-  // MOVING IS A CHOICE FROM A LIST, NOT A SPELLING TEST (David, 2026-08-28).
-  // This was a bare text box holding the raw slug, so moving into an existing
-  // house meant knowing its slug and typing it byte-for-byte: one typo and
-  // you silently founded an empty house with its own empty pantry, next to
-  // the one you meant to join, with nothing on screen to say so. The houses
-  // that exist are knowable — they are the distinct households the profile
-  // list declares — so they are offered, and inventing a new one is an
-  // explicit choice rather than the accidental default.
   const household = /** @type {string} */ (profile?.household ?? "home");
   // Cannot collide with a real house: slugify only ever emits [a-z0-9-].
   const NEW_HOUSE = "+new";
@@ -358,21 +317,9 @@ export function SystemView({
     });
   };
 
-  // ---- HOUSEHOLD MANAGEMENT (P6, spec 2026-08-25) ------------------------
-  // "Do this from the app": creating a house was already MOVE HOUSE above,
-  // but renaming one for EVERYONE and adding a housemate could only be done
-  // by editing JSON, which meant David could not do it. Standing rule: ship
-  // the button, never fix the data backstage.
-  // the admin's own controls (privacy.js): before any admin is marked,
-  // everyone keeps today's controls; once marked, only the admin edits houses
   const canEditHouses = !boundaryOn(allProfiles ?? []) || isAdmin(profile);
-  // YOUR PASSKEY, everyone's (David, 2026-10-18: "everybody else should also
-  // have their own passkey"). Typed twice and shown as digits: v1.8 hid both,
-  // so one stray tap saved a passkey nobody knew.
   const [newPin, setNewPin] = useState("");
   const [newPin2, setNewPin2] = useState("");
-  // changing a passkey that exists asks for it first (Tribunal Red Team: a
-  // phone left signed in could otherwise re-key someone's profile)
   const [curPin, setCurPin] = useState("");
   const [pinNote, setPinNote] = useState("");
   const savePin = async () => {
@@ -438,10 +385,6 @@ export function SystemView({
   const housemates = (allProfiles ?? []).filter((x) => (x.household ?? "home") === household);
   const outsiders = (allProfiles ?? []).filter((x) => (x.household ?? "home") !== household);
   const [houseDoc, setHouseDoc] = useState(/** @type {Record<string, any> | null} */ (null));
-  // Same cache-first trap as the profile list: `read` answers from IndexedDB
-  // and fetches behind your back, so the first answer for a house this device
-  // has not opened before is null — which reads as "headless, no members" and
-  // hides every role. Re-read on sync so the real file replaces it.
   useEffect(() => {
     let alive = true;
     const load = () => {
@@ -468,18 +411,6 @@ export function SystemView({
     }),
   );
 
-  // Rename the house for EVERYONE in it: carry the shared files to the new
-  // slug, then re-point every member profile. The old files are left in
-  // place (a copy, not a destructive move) — pantryPathFor derives from
-  // profiles.json, so once the profiles move nothing reads them again.
-  // Reviewer findings 2-4 (2026-08-25) shaped three guards below: the
-  // cache-only read means "null" can be "not synced to this device" as well
-  // as "does not exist", so misses are NAMED rather than swallowed; a
-  // rename into an existing slug would field-wise-MERGE two households'
-  // pantries and depose the target's head, so it is refused (with "home",
-  // every unmoved profile's default, refused outright); and the members to
-  // move are selected inside patchProfiles against the real list, never
-  // from this device's possibly-stale snapshot.
   const HOUSE_FILES = ["household.json", "pantry.json", "waste.json", "events.json", "ledger.json"];
   const renameHouse = async () => {
     const to = slugify(renameDraft);
@@ -498,9 +429,6 @@ export function SystemView({
     setHouseBusy(true);
     setHouseNote("");
     try {
-      // asked of GitHub itself, not the cache: a cached-first read is blind to
-      // a house this phone never synced (Tribunal Engineer, 2.0 loop 1), and a
-      // rename over a real house would overwrite its files
       /** @type {unknown[]} */
       let existing;
       try {
@@ -564,15 +492,6 @@ export function SystemView({
     }
   };
 
-  // Add a housemate: writes them into household.json (head-gated — adding IS
-  // assigning roles) and points their profile at this house. New members
-  // start as an eater; the head can hand out cook/shopper later.
-  // Deliberately NEVER writes a headId it did not read (reviewer finding 5,
-  // 2026-08-25): the read is cache-only, so a null here can mean "this
-  // device hasn't synced the file yet" — inventing headId = me would depose
-  // the real head through the field-wise merge. A house with no written
-  // head stays headless until someone assigns roles explicitly, which the
-  // lib already allows.
   const addMember = async () => {
     const id = addPick;
     if (!id || houseBusy) return;
@@ -620,10 +539,6 @@ export function SystemView({
     }
   };
 
-  // family (profiles.json family, optional): the top-level grouping the
-  // profile gate organizes people under. Family = who you ARE (fixed-ish);
-  // household = who you shop with right now (movable). David's structure,
-  // 2026-07-21.
   const [familyDraft, setFamilyDraft] = useState(/** @type {string | null} */ (null));
   const family = /** @type {string} */ (profile?.family ?? "");
   const familyShown = familyDraft ?? family;
@@ -1133,9 +1048,6 @@ export function SystemView({
       <details class="tile moresettings">
         <summary class="k">More · houses, data repo, tests, version notes</summary>
         ${
-          // houses, housemates and family are the admin's (David, 2026-10-18:
-          // "Other than me, who should have admin privileges ..."): a
-          // non-admin never sees other households here, nor moves into one
           canEditHouses
             ? html`
                 <h3>Houses</h3>
@@ -1245,12 +1157,6 @@ export function SystemView({
           </div>`
         }
                 ${
-          // INVITE BY LINK (David, 2026-10-05: "invite through a link, so I can
-          // send it through iMessage or Gmail"; each person makes their own
-          // profile). The machinery is the 2026-09-14 join-by-link: one person,
-          // one single-use code, seven days; the Worker writes their profile,
-          // no token ever leaves this phone. Until now its only door was a
-          // guest chip on one day's WHO row; this is the general one.
           onInviteLink &&
           html`<div class="row">
               <span class="k">Invite by link</span>

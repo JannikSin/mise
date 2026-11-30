@@ -1,24 +1,3 @@
-// OCCASIONS — dated overrides that take days off the generator.
-//
-// The gap this closes (David, 2026-08-10): every KIND of situation in Mise
-// used to be a code branch. Numbers and avoid-lists were data you could edit;
-// everything else — a medical prep, a holiday, a travel stretch, a sick week —
-// had no data shape at all, so the only way to express one was new code, which
-// meant a Claude session every single time. An occasion is the one data shape
-// that swallows the whole class: a name, a date range, whose days it owns, and
-// a fixed script per day.
-//
-// The rule David set: an occasion is FIXED, not generated. On a day an
-// occasion owns, the week generator hands off completely (weekbuilder.js reads
-// `entry.occasion` and holds the date exactly like a day already eaten), and
-// the person's seat comes off every shared table those days. No committee, no
-// macro top-up, no Daily Dozen floor. A clear-liquid prep day that the
-// generator "helped" by stacking four snacks onto is a failed colonoscopy.
-//
-// SAFETY, non-negotiable: presets in this file are hand-written, versioned,
-// and reviewed. They are never model-generated and never model-edited. A
-// medical preset carries a `disclaimer` the UI must show every time, because
-// the letter from the actual clinic outranks every line in this file.
 
 /**
  * @typedef {{
@@ -77,12 +56,6 @@ export function shiftIso(/** @type {string} */ iso, /** @type {number} */ days) 
   const t = Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1) + days * 86400000;
   return new Date(t).toISOString().slice(0, 10);
 }
-
-// ---------------------------------------------------------------------------
-// The preset bank. Each entry is a whole situation, expressed relative to one
-// anchor date the user picks. Add to this list to add a situation; nothing
-// else in the app needs to change.
-// ---------------------------------------------------------------------------
 
 /** @type {OccasionPreset[]} */
 export const PRESETS = [
@@ -395,7 +368,6 @@ export function presetById(id) {
 /**
  * Turn a preset into a real, dated occasion for one person. The anchor is the
  * one date the user actually knows ("the procedure is Friday"); every day of
- * the preset places itself around it.
  * @param {OccasionPreset} preset
  * @param {string} anchorIso the anchor date, YYYY-MM-DD
  * @param {string} profileId whose days these are
@@ -409,10 +381,6 @@ export function presetById(id) {
 export function occasionFromPreset(preset, anchorIso, profileId, opts = {}) {
   /** @type {Record<string, OccasionDay>} */
   const days = {};
-  // A REPEATABLE preset describes one day that stretches to fit: a lake-house
-  // weekend is three travel days, not one, and nobody should have to create
-  // three occasions to say so (David, 2026-08-10). A fixed preset ignores the
-  // length entirely — a colonoscopy prep is exactly as long as it is.
   const span = preset.repeatable ? Math.max(1, Math.min(30, Math.round(opts.days ?? 1))) : 1;
   for (const d of preset.days) {
     const repeats = preset.repeatable && d.offset === 0 ? span : 1;
@@ -437,9 +405,6 @@ export function occasionFromPreset(preset, anchorIso, profileId, opts = {}) {
     to: dates[dates.length - 1] ?? anchorIso,
     anchor: anchorIso,
     ...(preset.disclaimer ? { disclaimer: preset.disclaimer } : {}),
-    // an occasion takes you off shared tables by default: the house does not
-    // eat prep food with you, and a seat you cannot eat still sizes the pot
-    // and lands on somebody's shopping list (David, 2026-08-10)
     offTables: opts.offTables ?? true,
     days,
     ...(opts.createdAt ? { createdAt: opts.createdAt } : {}),
@@ -461,7 +426,6 @@ export function covers(o, iso) {
 /**
  * The occasion (if any) that owns a date for a given person. Later-created
  * occasions win an overlap, which is the honest reading: you added the newer
- * one knowing the older one was there.
  * @param {Occasion[]} occasions
  * @param {string} iso
  * @param {string} profileId
@@ -475,10 +439,6 @@ export function occasionOn(occasions, iso, profileId) {
 /**
  * The plan entries an occasion places. Every one is `pinned` (so nothing
  * clears it) and carries `occasion` (so the generator holds the whole date).
- * ids are DETERMINISTIC from the occasion id, date, slot and position, which
- * is what makes re-applying idempotent and two-device merges safe: the same
- * occasion applied twice produces the same ids, so the merge sees one entry,
- * not two.
  * @param {Occasion} o
  * @returns {import("./plan.js").PlanEntry[]}
  */
@@ -509,8 +469,6 @@ export function occasionEntries(o) {
 /**
  * Apply an occasion to a week's plan: every entry on a day the occasion owns
  * is REPLACED by the occasion's script. Replacing rather than merging is the
- * whole point — a low-residue day with yesterday's lentil soup still on it is
- * not a low-residue day.
  * @param {import("./plan.js").Plan} plan
  * @param {Occasion} o
  * @returns {import("./plan.js").Plan}
@@ -524,7 +482,6 @@ export function applyOccasion(plan, o) {
 /**
  * Remove an occasion's entries from a plan. The days come back EMPTY, not
  * regenerated: clearing an occasion is a separate act from planning the days
- * again, and doing both at once would silently rewrite a week.
  * @param {import("./plan.js").Plan} plan
  * @param {string} occasionId
  * @returns {import("./plan.js").Plan}
@@ -536,7 +493,6 @@ export function clearOccasion(plan, occasionId) {
 /**
  * Which shared tables this person must come off, given their occasions.
  * Returns table ids only; the caller writes the seat patches (this module
- * never touches house events, so it stays pure and testable).
  * @param {{ id: string, date: string, seats: { id: string, status?: string }[] }[]} tables
  * @param {Occasion[]} occasions
  * @param {string} profileId

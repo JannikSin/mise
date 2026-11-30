@@ -1,8 +1,3 @@
-// SEAT AND OCCASION SCREENS, fail closed on a missing dish (P8, terrigen
-// 2026-10-27). Both main.js handlers used to return "no reasons" for a recipe
-// they could not find, so an unresolved dish (a house dish this phone cannot
-// read, a deleted bank recipe) screened as safe for every diner. seatScreen
-// already refuses a missing dish; these loops now let it.
 
 import { seatScreen } from "./tables.js";
 

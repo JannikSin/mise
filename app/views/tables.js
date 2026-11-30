@@ -46,9 +46,6 @@ const SLOTS = SLOT_KEYS.map((key) => ({ key, ...(SLOT_META[key] ?? { label: key,
 /**
  * Tables tab: every shared meal I'm part of, managed in one place (moved off
  * the top of Plan, where a mid-week table used to hijack the feed). Lists
- * today-onward tables across every relevant house, hosts the create form and
- * the AI plate-tailoring. Plan keeps only the read-only derived entries in
- * its day grid. This tab is the seed of the future group tab.
  * @param {{
  *   houseEvents: { house: string, events: import("../lib/tables.js").HouseEvents }[],
  *   profiles: Record<string, any>[],
@@ -147,12 +144,6 @@ export function TablesView({
         // not alphabetical; unknown slots sort last
         (SLOT_KEYS.indexOf(a.t.slot) + 1 || 99) - (SLOT_KEYS.indexOf(b.t.slot) + 1 || 99),
     );
-  // THE INSTRUMENT (spec §12): how much the engine is actually doing this
-  // week, derived LIVE at render (never from frozen pots — pots only exist
-  // on solved tables, so a pot census flatters the engine). Aggregate
-  // counts only: this is a shared surface. With zero tagged recipes it
-  // reads "0 tailored", which is the line's whole job — it must be able to
-  // say, plainly, that the engine is doing nothing.
   const synthCounts = liveSynthFor
     ? myTables.reduce(
         (acc, { t }) => {
@@ -190,25 +181,9 @@ export function TablesView({
     setTailorBusy(null);
   };
 
-  // TAILORING IS THE DEFAULT, not a button (David, 2026-08-10: "the norm
-  // should be following exactly what you should be doing"). Every upcoming
-  // shared table in my house tailors itself once, unless somebody explicitly
-  // said everyone eats the same tonight.
-  //
-  // Three guards, because this spends an AI call and runs inside a render
-  // effect: ONE table at a time (tailorBusy), never the same table twice
-  // (`tried`, which also absorbs failures so a broken table cannot retry
-  // forever), and never while the token is missing. A table that fails keeps
-  // its manual button, so nothing becomes unreachable.
   const [tried, setTried] = useState(/** @type {Record<string, boolean>} */ ({}));
   useEffect(() => {
     if (tokenBlocked || tailorBusy) return;
-    // ONE DEVICE PER TABLE. Four family phones open the app and would each
-    // auto-tailor the same 21 tables: four times the AI spend, and four
-    // concurrent writes racing on one table's tailor block. The effective
-    // cook owns it — the same rule cookOf uses everywhere else, so every
-    // device agrees on the owner without talking to each other, and a skipped
-    // cook hands the job to the first present seat rather than stranding it.
     const ownsTailoring = (/** @type {any} */ t) => {
       const live = (t.seats ?? []).filter((/** @type {any} */ sx) => sx.status !== "skipped");
       const namedOk = live.some((/** @type {any} */ sx) => sx.id === t.cookId);
@@ -244,10 +219,6 @@ export function TablesView({
   const [brigadeNote, setBrigadeNote] = useState(/** @type {string[]} */ ([]));
   // the rule form as it opened, to tell an edited form from an untouched one
   const [formStart, setFormStart] = useState("");
-  // THE RULE'S PEOPLE, SCREENED (2.0, I-08): each member's targets while
-  // the form is open, so a named recipe someone cannot eat greys with the
-  // reason. Absent = still loading, null = could not be read; both leave the
-  // recipe "not checked", never passed.
   const [ruleTargets, setRuleTargets] = useState(/** @type {Record<string, any>} */ ({}));
   const ruleMemberKey = brigadeForm ? [...brigadeForm.memberIds].sort().join(",") : "";
   useEffect(() => {
@@ -271,8 +242,6 @@ export function TablesView({
    *   nights, named breakfasts, who is in it — without ending it and starting another
    */
   const openBrigadeForm = (seed, editing = false) => {
-    // the form opens below the card, under the tab bar: bring it up so the
-    // tap visibly did something (Tribunal Usability, 2026-10-18)
     setTimeout(
       () => document.getElementById("rule-form")?.scrollIntoView({ behavior: "smooth", block: "start" }),
       60,
@@ -290,8 +259,6 @@ export function TablesView({
       rotateCooks: Boolean(seed?.rotateCooks),
       from: editing && seed?.from ? seed.from : todayIso,
       until: editing && seed?.until ? seed.until : until.toISOString().slice(0, 10),
-      // no end date is the default (David, 2026-10-18): any save of the rule
-      // keeps it going, paused only for school breaks
       open: seed?.open !== false,
       sundayMinutes: Number(seed?.sundayMinutes) > 0 ? String(seed?.sundayMinutes) : "",
       cookDays:
@@ -301,14 +268,9 @@ export function TablesView({
       slotRecipes: { ...(seed?.slotRecipes ?? {}) },
       // ON unless saved off (2.0, I-14); ON, there is no second Sunday pot
       sundayBatch: sundayBatchOn(seed),
-      // two Sunday pots unless saved off (David, 2026-10-25); B's meat is
-      // cooked once on Tuesday unless he chose each night
       sundayTwoPots: sundayTwoPotsOn(seed),
       meatDaily: /** @type {any} */ (seed)?.meatDaily === true,
       batchFeeds: [...(seed?.batches?.find((b) => b.cookDay === 0)?.feeds ?? [])],
-      // a rule that opens ON keeps its saved batches through any save that
-      // leaves the setting alone (batchesOnSave): a rename is not an edit of
-      // his Sunday pot (Tribunal Final Gate 1.95)
       ...(sundayBatchOn(seed) && Array.isArray(seed?.batches) ? { keptBatches: seed.batches } : {}),
       dinnerMeat: seed?.dinnerMeat === true,
       snackFirst: /** @type {any} */ (seed)?.snackFirst === true,
@@ -351,10 +313,6 @@ export function TablesView({
     // cook nights: all seven means "no rule", stored absent; named recipes:
     // only slots that are shared AND have a non-empty list are kept
     const everyNight = ALL_DAYS.every((d) => brigadeForm.cookDays.includes(d));
-    // every named id is KEPT, even one this phone's bank doesn't hold yet
-    // (audit 2026-10-18: SAVE while the bank was still loading silently
-    // deleted his breakfast and snack picks). A recipe that is truly gone
-    // costs a "not in the bank" note; a dropped one costs his week.
     const slotRecipes = Object.fromEntries(
       Object.entries(brigadeForm.slotRecipes)
         .map(([slot, ids]) => [slot, [...new Set((ids ?? []).filter((id) => typeof id === "string" && id))]])
@@ -472,9 +430,6 @@ export function TablesView({
     setBrigadeBusy(null);
   };
 
-  // the ACTIVE brigade: the standing arrangement SET THIS WEEK runs for.
-  // Since 2026-08-30 (monolith) this is THE week engine — deterministic
-  // picks sized by the day composer, offline, no model in the loop.
   const activeBrigade =
     ((houseEvents ?? []).find((h) => h.house === myHouse)?.events?.brigades ?? [])
       .filter((b) => (b.until ?? "9999-12-31") >= todayIso)
@@ -486,8 +441,6 @@ export function TablesView({
   /** @type {Record<string, string[]>} */
   const dinnerGuests = {};
   for (const t of (houseEvents ?? []).find((h) => h.house === myHouse)?.events?.tables ?? []) {
-    // the kitchen's own dinners only: a one-off table's seat cannot be
-    // taken off from here (review, 2026-10-16)
     if (t.slot !== "dinner" || !t.fromBrigade || typeof t.date !== "string" || t.date < todayIso)
       continue;
     for (const st of t.seats ?? []) {
@@ -517,15 +470,7 @@ export function TablesView({
       seats,
     });
   };
-  // the dish the warnings above were screened for: SET TABLE waits for it,
-  // and a seat the screen refused (an unread profile included) is left off
-  // (Mise 2.0, D-01 follow-up, schelkin 10/23: the warnings used to be
-  // advice only, and a tap before they loaded seated everyone unscreened)
   const [screenedFor, setScreenedFor] = useState(/** @type {string | null} */ (null));
-  // the check failed or took over 15 seconds: SET TABLE stays shut (fail
-  // closed, nothing is seated unscreened) and TRY AGAIN runs the check anew
-  // (Tribunal Final Gate, Usability: the button hung on CHECKING ALLERGIES
-  // with no way out when the phone had no signal)
   const [screenFailed, setScreenFailed] = useState(false);
   const [screenTry, setScreenTry] = useState(0);
   useEffect(() => {
@@ -595,9 +540,6 @@ export function TablesView({
       </p>`
     }
     ${
-      // David-facing diagnostic (the §12 instrument's visible edge): gated
-      // by the scoreboard capability so family phones never see engine
-      // jargon; label says "upcoming" because myTables is not week-bounded
       showScoreboard &&
       synthCounts &&
       myTables.length > 0 &&
@@ -606,8 +548,6 @@ export function TablesView({
       </p>`
     }
     ${myTables.map(({ house, t }, idx) => {
-      // one small day header per date, so a 28-table brigade week reads as
-      // seven days instead of one undifferentiated pile (David, 2026-08-30)
       const prev = myTables[idx - 1];
       const dayHead =
         !prev || prev.t.date !== t.date
@@ -626,9 +566,6 @@ export function TablesView({
       const mySeat = (t.seats ?? []).find((s) => s.id === me);
       const skipped = mySeat?.status === "skipped";
       const conflicted = conflictIds.has(t.id);
-      // EFFECTIVE cook, mirroring lib cookOf: a skipped named cook hands the
-      // role to the first present seat (David 2026-08-09), and the card must
-      // show who actually cooks, not the original rota name
       const namedOk = (t.seats ?? []).some((s) => s.id === t.cookId && s.status !== "skipped");
       const cookShown = /** @type {string} */ (
         namedOk
@@ -662,12 +599,6 @@ export function TablesView({
             </div>`
           }
           ${
-            // the HEAD (spec §9): one named person whose plate decisions win
-            // for this table. Resolution chain lives in resolveHead; only a
-            // human tap ever writes headId (B5). Shown as "<name>'s table",
-            // David's register, not a title. The second line tells a
-            // non-head where the REDO PLATES button went, instead of
-            // letting it silently vanish on them.
             headId &&
             html`<div class="d">
               🪑 <strong>${nameOf(headId)}${headId === me ? " (you)" : ""}</strong>'s table
@@ -681,10 +612,6 @@ export function TablesView({
             </div>`
           }
           ${(() => {
-            // GROCERY CLAIM: the ONE rule (effectiveBuyerOf) — an explicit
-            // claim, else a brigade table's named cook buys by rule, else
-            // nobody. The nag renders only when the buy is genuinely
-            // homeless, so 28 brigade tables no longer cry "unclaimed".
             const eb = effectiveBuyerOf(t, house, profilesById);
             return eb
               ? html`<div class="d">
@@ -696,12 +623,6 @@ export function TablesView({
           })()}
           <div class="d num">
             ${
-              // NO SERVING COUNTS (David, 2026-08-10). "David ×2.5 · Mom ×0.75
-              // · cook total ×9.75" reads as "am I eating two and a half
-              // servings?" and "am I cooking nine servings?", neither of which
-              // means anything to a person. A serving is a denominator for the
-              // macros, not an amount anybody should eat. Say WHO is eating;
-              // each person's actual plate is the tailored line below.
               (t.seats ?? [])
                 .map((s) => `${nameOf(s.id)}${s.status === "skipped" ? " (out)" : ""}`)
                 .join(" · ")
@@ -727,11 +648,6 @@ export function TablesView({
             planWarn && html`<div class="d num redflag" role="status">⚠ ${planWarn}</div>`
           }
           ${
-            // the stacked all-four-people plate list is DELETED (spec §7.4:
-            // "the stacked list on the table card — audience: nobody"). The
-            // cook sees every plate on the SERVE STEP, the last step of Cook
-            // Mode; each person sees their own line on their own plan. One
-            // quiet line says the plates exist and where they live now.
             t.tailor &&
             !t.sameForEveryone &&
             html`<div class="d hint" role="status">
@@ -748,10 +664,6 @@ export function TablesView({
           }
           <div class="actions wrap">
             ${
-              // tailoring runs by itself now; this button only exists to RETRY
-              // a table that failed, or to redo one after a seat changed
-              // the head's control (spec §9): only the person who sets this
-              // table redoes its plates — absent for everyone else, not greyed
               mySeat &&
               headId === me &&
               !t.sameForEveryone &&
@@ -878,21 +790,12 @@ export function TablesView({
       />
 
       ${
-        // THE TABLE TAB'S WEEK (decision 0018, David 2026-10-16: "the whole
-        // table tab ... I don't ever look at it ... don't show every
-        // individual meal"). The meal cards, rota, batch tile, scoreboard and
-        // one-off tables stay built behind one parked flag; the week is read
-        // on Plan and set by SET MY WEEK.
         !isParked("tableweek") &&
         html`
       <div class="hero">
         <h1>${activeBrigade ? "Table" : "Today"}<span>.</span></h1>
         <div class="sub">
           ${
-            // David, 2026-08-30: "it's showing all of the quote-unquote
-            // family dinners for the entire week... that's clearly not
-            // today". Under a brigade this page IS the week's shared meals,
-            // so the page stops calling itself Today.
             activeBrigade
               ? "the week's shared meals, who cooks, what to prep"
               : "what's for dinner, who's cooking"
@@ -922,9 +825,6 @@ export function TablesView({
         !isParked("tableweek") &&
         html`
       ${
-        // the week's cook rota at the TOP of the page (David, 2026-08-09:
-        // "is it clear who cooks each day?") — one glance, not a scroll past
-        // 21 meal cards to the brigade card
         activeBrigade &&
         activeBrigade.rotateCooks &&
         html`<p class="hint" role="note">
@@ -950,12 +850,6 @@ export function TablesView({
         </p>`
       }
       ${
-        // BATCH PREP, on the page where David actually looks (2026-08-30:
-        // "I need a place to see where I batch prep all these things...
-        // I'm looking in today and I don't see anything"). The coming
-        // week's make-ahead components, cook-once deduped by recipe; the
-        // day-by-day assembly notes stay on PLAN under the week's days
-        // (CookBlocks), which this tile signposts.
         activeBrigade &&
         (() => {
           const end = new Date(`${todayIso}T12:00:00`);
@@ -989,10 +883,6 @@ export function TablesView({
       }
       ${dinnerBlock}
       ${
-        // the household competition: same yardstick for everyone (cooked
-        // confirmations + the receipt), numbers not judgment. The daily
-        // check-in retired 2026-08-09 (David: personal tracking lives in
-        // Crystal, not the family app), so logs left the score with it.
         showScoreboard &&
         (scoreboard ?? []).length > 0 &&
         html`<div class="tile">
@@ -1156,8 +1046,6 @@ export function TablesView({
       `
       }
       ${
-        // the block explains itself only when it has content or is being
-        // created — an empty jargon heading taught nothing (council 2026-08-02)
         (myBrigades.length > 0 || brigadeForm) &&
         html`<h2 class="block-title">Your kitchen's dinners</h2>
           <p class="hint">Who cooks, which nights, and the Sunday batch. SET MY WEEK on Plan uses it.</p>`
@@ -1173,9 +1061,6 @@ export function TablesView({
           return `${p?.emoji ?? ""} ${p?.name ?? id}`.trim();
         });
         const cook = (profiles ?? []).find((p) => p.id === b.cookId);
-        // the next few nights' cooks, so "take turns" is a schedule someone
-        // can actually read, not a mystery (Tribunal U1). Same date-offset
-        // rule planBrigadeWeek (compose.js) uses.
         const rotation = [];
         if (b.rotateCooks && b.memberIds.length > 0) {
           const start = new Date(`${todayIso}T12:00:00`); // noon: UTC slice can't day-shift
@@ -1184,7 +1069,6 @@ export function TablesView({
             d.setDate(d.getDate() + i);
             const iso = d.toISOString().slice(0, 10);
             if (!brigadeCovers(b, iso)) continue;
-            // a leftover night cooks nothing, so it names no cook (shrike 2026-10-25)
             if ((b.cookDays ?? []).length > 0 && !(b.cookDays ?? []).includes(d.getDay())) continue;
             const off = Math.round((Date.parse(iso) - Date.parse(b.from)) / 86400000);
             const id =
@@ -1217,23 +1101,12 @@ export function TablesView({
             </div>
           `;
         }
-        // THE SUNDAY TRAP, Table-tab edition (David, 2026-08-30: his re-roll
-        // ran on the dying W35 — one upcoming day — burned a salt, and the
-        // 28 visible W36 meals never changed). Same rule the List's BUILD
-        // learned: these buttons target the week holding MORE upcoming
-        // in-span days, viewed week or the next one; ties keep the view.
-        // counted from the day the planner starts (tomorrow after the dinner
-        // cutoff), or a Saturday 8 pm tap sets an empty week
         const planFrom = planStartIso(new Date());
         const upcomingIn = (/** @type {string} */ w) =>
           brigadeDaysLeft(b, datesOfWeek(w), planFrom).length;
         const dayAfter = parseLocalIso(/** @type {string} */ (datesOfWeek(weekId)[6] ?? todayIso));
         dayAfter.setDate(dayAfter.getDate() + 1);
         const nextWeekId = isoWeekId(dayAfter);
-        // 2026-10-13 (David: "can we have it start this week?"): the week on
-        // screen is planned from today whenever it has a day left; next week is
-        // its own button. The old rule picked whichever week had MORE days
-        // left, so a Tuesday-night run silently planned the next Sunday on.
         const thisLeft = upcomingIn(weekId);
         const nextLeft = upcomingIn(nextWeekId);
         const runWeek = thisLeft > 0 ? weekId : nextWeekId;
@@ -1268,8 +1141,6 @@ export function TablesView({
               }
             </div>
             ${
-              // the standing rules that shape the week (2026-09-05), so a
-              // glance says why Tuesday is leftovers and breakfast repeats
               (cookDaysLabel(b.cookDays) || Object.keys(b.slotRecipes ?? {}).length > 0) &&
               html`<div class="sub">
                 ${cookDaysLabel(b.cookDays) && html`🍳 cook dinner ${cookDaysLabel(b.cookDays)} · the nights after eat that pot`}
@@ -1400,7 +1271,6 @@ export function TablesView({
               <div class="sub">Which meals they share</div>
               <div class="chips wrapchips">
                 ${SLOTS.filter(
-                  // no smoothie category any more (2026-10-16), unless already chosen
                   ({ key }) => key !== "smoothie" || brigadeForm.slots.includes(key),
                 ).map(
                   (s) => html`
@@ -1420,10 +1290,6 @@ export function TablesView({
                 )}
               </div>
               ${
-                // COOK NIGHTS (David, 2026-09-05: "i want to only have to cook
-                // maybe 3 dinners a week... busy nights are tuesday wednesday
-                // thursday"). Tap the nights dinner is cooked; every other
-                // night eats leftovers of the nearest pot that is still safe.
                 brigadeForm.slots.includes("dinner") &&
                 html`<div class="sub">Nights you cook dinner</div>
                   <div class="chips wrapchips">
@@ -1456,11 +1322,6 @@ export function TablesView({
                     }
                   </p>
                   ${
-                    // WHAT SUNDAY COOKS, one of three: TWO POTS (David,
-                    // 2026-10-25, the default: A for Sun and Mon, B prepped
-                    // all but the meat for Tue to Thu), ONE POT for Mon to
-                    // Thu (2.0, I-14), or the 2026-09-24 second pot for the
-                    // nights ticked below.
                     brigadeForm.cookDays.includes(0) &&
                     brigadeForm.cookDays.length < 7 &&
                     html`<div class="sub">Sunday cooks</div>
@@ -1604,9 +1465,6 @@ export function TablesView({
                   </p>`
               }
               ${
-                // MUFFIN FIRST (David, 11/6: "i would prefer less emphasis on
-                // oat jar and more on muffin"): the snack is sized like a meal
-                // and breakfast smaller; the bands still hold
                 brigadeForm.slots.includes("snack") &&
                 brigadeForm.slots.includes("breakfast") &&
                 html`<div class="chips wrapchips">
@@ -1628,10 +1486,6 @@ export function TablesView({
                   </p>`
               }
               ${
-                // NAMED RECIPES per shared slot (David, 2026-09-05: "breakfast
-                // should just be variations of greek yogurt bowls"). Optional;
-                // nothing ticked = the whole pool. Every member's screens still
-                // apply.
                 brigadeForm.slots.map((slot) => {
                   const options = (bankRecipes ?? []).filter(
                     (r) => r.mealType === slot && autoPlanEligible(r),
@@ -1704,9 +1558,6 @@ export function TablesView({
                 </button>
               </div>
               ${
-                // ONE LIST, ONE BUYER (David, 2026-10-18): taking turns moves
-                // the cooking, never the shopping, so the shopper is picked
-                // either way
                 brigadeForm.rotateCooks &&
                 html`<p class="hint">
                   The cook rotates day by day in the order people are listed above. The shopping
@@ -1782,9 +1633,6 @@ export function TablesView({
         </div>`
       }
       ${
-        // bottom of the page on purpose (David, 2026-08-09): the daily
-        // check-offs moved to Crystal; remedies stay in Mise because they
-        // cook from the pantry, but they don't lead the family page
         !isParked("remedies") &&
         html`<div class="actions wrap">
           <a class="secondary linkbtn remedy" href="#/remedies">feeling off? → remedies</a>

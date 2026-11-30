@@ -16,15 +16,11 @@ import {
 /**
  * Turn the onboarder's finished raw answers into a profiles.json entry + a
  * fitness/targets.json, using the SAME deterministic Mifflin-St Jeor math as
- * the survey gate (the model never computes macros). Returns the new id.
  * @param {Record<string, any>} p0 validated onboard profile
  * @param {Record<string, any>[]} existing current profiles
  * @returns {Promise<{ id: string, synced: boolean, syncError: string | null, pending: number } | null>} null if the name collides / is empty
  */
 async function finalizeProfile(p0, existing) {
-  // the chat's reply never chooses the household (Tribunal Red Team loop 2,
-  // v1.8): on a non-admin device the new profile joins this device's own
-  // house, exactly like the form, and a family is dropped
   const read = (/** @type {string} */ k) => {
     try {
       return localStorage.getItem(k);
@@ -71,10 +67,6 @@ async function finalizeProfile(p0, existing) {
       skipBreakfast: p.skipBreakfast,
       smoothie: p.smoothie,
       state: p.state,
-      // 2026-08-22: the survey had gone stale against three shipped systems
-      // and asked about none of them. UNDECLARED equipment stays undeclared,
-      // because absent means "offer everything" while an empty array means
-      // "this kitchen has nothing", and collapsing them empties a week.
       ...(Array.isArray(p.equipment) ? { equipment: normalizeEquipment(p.equipment) } : {}),
       ...(p.mealsOutPerWeek != null ? { mealsOutPerWeek: p.mealsOutPerWeek } : {}),
       ...(p.shopsPerWeek != null ? { shopsPerWeek: p.shopsPerWeek } : {}),
@@ -137,14 +129,6 @@ async function finalizeProfile(p0, existing) {
   );
   if (!ok || duped) return null;
 
-  // AND THEN CONFIRM IT ACTUALLY LEFT THE PHONE.
-  // Both writes above resolve as soon as they are QUEUED, which is right for
-  // a shopping list in a store with no signal and wrong for the end of a
-  // sign-up. Without this the survey says "you're set" while the profile
-  // exists only in this browser's IndexedDB, which is exactly how a
-  // roommate's profile was lost: he saw a working app and the repo never
-  // heard of him. The profile is still safe locally either way — the caller
-  // is told the truth so it can say so, not so it can discard anything.
   const sync = await flushNow();
   return { id, synced: sync.landed, syncError: sync.error, pending: sync.pending };
 }
@@ -152,9 +136,6 @@ async function finalizeProfile(p0, existing) {
 /**
  * Chat onboarder: a short conversation that fills a new profile, then writes
  * it and drops into the app. The gate survey (passed as `survey`) is handed to
- * the model as already-known context so the chat stays a few turns / a few
- * cents. Requires the Worker AI key; without it every turn 503s and the view
- * points back at the survey.
  * @param {{ survey?: Record<string, any>, hasToken: boolean }} props
  * @returns {import("preact").VNode}
  */

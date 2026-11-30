@@ -1,8 +1,3 @@
-// Client for the Mise Worker (camera-pantry scan + live remedies).
-// Auth: the same fine-grained PAT the app already stores — the Worker
-// verifies it against the private data repo, so there is no second secret.
-// If WORKER_URL's origin changes, the CSP connect-src in index.html must
-// change with it.
 
 import { getToken, DATA_REPO, dataRepoOverridden, dataBranch } from "./github.js";
 import { withCartSend, withSentUpcs } from "./shopping.js";
@@ -53,26 +48,9 @@ async function post(path, body) {
       headers: {
         "content-type": "application/json",
         "x-mise-auth": token,
-        // B4: tell the Worker WHICH private repo this token is for, so an
-        // install pointed at its own data repo can use the AI endpoints
-        // instead of syncing fine and getting 401 on all of them. The Worker
-        // allowlists this value, so sending it buys nothing on its own.
-        //
-        // ONLY when this install actually overrides the repo, and that is not
-        // tidiness: a header outside the Worker's CORS allow-list fails the
-        // PREFLIGHT, which would take out scan, receipt, menu, tailor,
-        // dinner, onboard, remedy and ask for everyone the moment Pages
-        // served this file and before the Worker was redeployed. Sending it
-        // only on the path that needs it means the default install is
-        // byte-identical to before, and the override path needs the new
-        // Worker anyway.
         ...(dataRepoOverridden() ? { "x-mise-repo": `${DATA_REPO.owner}/${DATA_REPO.repo}` } : {}),
       },
       body: JSON.stringify(body),
-      // explicit ceiling: iOS Safari gives up around 60s of silence and
-      // surfaces it as a network error, which used to render as the LYING
-      // "no signal" message on a long two-model-call scan. Cap it ourselves
-      // and say what actually happened.
       signal: AbortSignal.timeout(180000),
     });
   } catch (err) {
@@ -91,8 +69,6 @@ async function post(path, body) {
         { cause: err },
       );
     }
-    // fetch network failures are technical strings ("Failed to fetch") —
-    // never show those to David
     throw new Error("no connection, try again when you have signal", { cause: err });
   }
   const data = await res.json().catch(() => ({}));
@@ -119,9 +95,6 @@ export async function scanPhoto(file) {
 /**
  * THE WALK'S NARRATION, the browser half (P6, David 2026-10-18: "show
  * everything and also narrate everything"). Decodes the video file's own
- * audio track with the Web Audio API (Safari and Chrome both decode the
- * AAC inside .mov/.mp4), turns it into a small 16 kHz WAV (narrationWav),
- * and returns it, or a plain reason the walk falls back to typing.
  * @param {File | Blob} file
  * @returns {Promise<{ wav: Uint8Array, trimmed: boolean } | { reason: "no-audio" | "decode-failed" }>}
  */
@@ -130,8 +103,6 @@ export async function extractNarration(file) {
     /** @type {any} */ (globalThis).OfflineAudioContext ??
     /** @type {any} */ (globalThis).webkitOfflineAudioContext;
   if (!Ctx) return { reason: "decode-failed" };
-  // a multi-minute 4K clip held whole in memory can kill the tab before any
-  // catch runs (Tribunal, v1.9); past this size the box is for typing
   if (file.size > 250 * 1024 * 1024) return { reason: "decode-failed" };
   try {
     const bytes = await file.arrayBuffer();
@@ -163,10 +134,6 @@ export async function transcribeNarration(wav) {
 /**
  * WALK THE FRIDGE, the browser half (P6, David 2026-10-18): stills from a
  * video he filmed along the shelves, taken at the times `timesFor` picks
- * (frameTimes in scan.js) with a hidden <video> and a <canvas>, each a JPEG
- * Blob that scanPhoto then downscales like any photo. A browser that cannot
- * decode the clip or seek in it rejects with a plain sentence, never a silent
- * empty walk.
  * @param {File | Blob} file
  * @param {(duration: number) => number[]} timesFor
  * @returns {Promise<Blob[]>}
@@ -238,8 +205,6 @@ export async function sampleVideoFrames(file, timesFor) {
 /**
  * Each frame through the SAME /scan the photo scan uses (one image per
  * request, so no Worker change), three at a time so a walk of 8 waits about
- * three scans' worth. A frame that fails is skipped and counted; the walk
- * fails only when every frame does.
  * @param {Blob[]} frames
  * @param {(done: number, total: number) => void} [onProgress]
  * @param {(file: Blob) => Promise<{ name: string, kind: string, qty: string }[]>} [scan] test seam
@@ -249,8 +214,6 @@ export async function scanFrames(frames, onProgress, scan = scanPhoto) {
   /** @type {{ name: string, kind: string, qty: string }[][]} */
   const items = [];
   let failed = 0;
-  // frames refused for asking too fast are counted apart, so the screen can
-  // say "slow down" instead of "could not be read" (Tribunal, v1.7b)
   let limited = 0;
   let done = 0;
   let next = 0;
@@ -279,15 +242,6 @@ export async function scanFrames(frames, onProgress, scan = scanPhoto) {
 /**
  * Grocery-receipt photo(s) → the store and its priced food lines, for the
  * price-catalogue freshness loop. Same downscale + auth path as the pantry
- * scan; returns empty when the model finds nothing.
- *
- * Takes one file or SEVERAL overlapping photos of one long receipt (David,
- * 2026-08-10: a Costco receipt does not fit in a frame). All of them go in
- * ONE request on purpose: the model reads the strip as a single continuous
- * receipt and so can tell that the bottom of photo 2 is the top of photo 3.
- * Scanning shot-by-shot and de-duplicating afterwards is the obvious design
- * and it is wrong — a receipt really can print the same item at the same
- * price twice, and any drop-the-repeat rule loses that line silently.
  * @param {File | Blob | (File | Blob)[]} files one photo, or several in order
  *   from the top of the receipt to the bottom
  * @returns {Promise<{ store: string, items: { name: string, price: number, size: string }[] }>}
@@ -307,8 +261,6 @@ export async function scanReceipt(files) {
 /**
  * One turn of the chat onboarder. Sends the running message history plus the
  * partial gate survey; gets back either the assistant's next question
- * (`reply`) or a finished raw profile (`profile`, ready for
- * targetsFromQuestionnaire). Gated on the Worker AI key like the scans.
  * @param {{ role: string, content: string }[]} messages
  * @param {Record<string, any>} survey
  * @returns {Promise<{ reply: string, profile: Record<string, any> | null }>}
@@ -340,7 +292,6 @@ export async function scanMenu(file, diners) {
 /**
  * Tray photo at the dining court → matched published items + portions +
  * macros (P1, P10). The Worker computes matched macros from Purdue's own
- * numbers; the model only identifies and counts.
  * @param {File | Blob} file
  * @param {{ id: string, name: string, calories: number, protein: number, servingSize?: string }[]} items this meal's published items
  * @returns {Promise<{ picks: { name: string, servings: number, calories: number, protein: number, servingSize: string }[], extras: { name: string, calories: number, protein: number }[], calories: number, protein: number, notes: string[] }>}
@@ -356,8 +307,6 @@ export async function scanHallPlate(file, items) {
     notes: Array.isArray(data.notes) ? data.notes : [],
   };
 }
-
-// ---- join by link (guesthouse spec §8, 2026-09-14) -------------------------
 
 /**
  * POST with NO token: the two open invite routes. The invitee's phone holds
@@ -432,9 +381,6 @@ export async function claimInvite(code, entry, targets, dinners = [], login = un
   };
 }
 
-// GUEST SESSION (v1.6, David 2026-10-18: "type your name + a quick passkey").
-// The signed session opens only this guest's own meals. Namespaced, because
-// janniksin.github.io localStorage is shared with David's other apps.
 const GUEST_SESSION = "mise.guest.session";
 
 /** @returns {string} the stored guest session, or "" */
@@ -487,7 +433,6 @@ export async function inviteStatus(code) {
 /**
  * One shared table dish → per-seat plate specs (scale-first: weighed base
  * portion + measured adjustments) + sequenced cook notes. The caller
- * persists the result onto the table (setTableTailor).
  * @param {{ name: string, servings: number, calories: number, protein: number, carbs: number, fat: number, ingredients: string[] }} recipe
  * @param {{ id: string, name: string, goal: string, calories: number, protein: number, diet: string, avoid: string[] }[]} seats
  * @returns {Promise<{ seats: Record<string, { portionGrams?: number, plate: string[], estCalories: number, estProtein: number }>, cook: string[] }>}
@@ -500,14 +445,9 @@ export async function tailorTable(recipe, seats) {
   };
 }
 
-// dinnerWeek retired 2026-08-30 (session monolith): the brigade week is
-// composed deterministically on-device (app/lib/compose.js), so the 32k-token
-// /dinnerweek call and this client left together.
-
 /**
  * One turn of the household dinner discussion. Gets back either the
  * mediator's next question (`reply`) or a settled `decision` (a bank pick or
- * a fully specified special meal, plus per-person plate notes).
  * @param {{ role: string, content: string }[]} messages
  * @param {{ id: string, name: string, goal: string, calories: number, protein: number, diet: string, avoid: string[], say: string }[]} people
  * @param {{ id: string, name: string, calories: number, protein: number, cuisine: string }[]} candidates
@@ -541,7 +481,6 @@ export async function notifyTest() {
 /**
  * HBP Recipe Scan: URL or photo in, an annotated recipe (or a hard stop /
  * refusal / verdict) out. Nothing is persisted by the scan itself (A3): the
- * transcription travels back with the result and is embedded only on save.
  * @param {{ url?: string, file?: File | Blob, objective: string, diners: Record<string, any>[], context: { plan: string[], pantry: string[], macros: string } }} args
  * @returns {Promise<Record<string, any>>} { result, transcription, extracted, path, refusalTokens, saveEligible } or { hardStop, path }
  */
@@ -561,16 +500,10 @@ export async function annotateRecipe({ url, file, objective, diners, context }) 
 /**
  * Save a scan to the cookbook: server-side revalidate-then-write (D3). The
  * Worker re-runs the fail-closed validator, maps to the canonical recipe
- * shape, and writes recipes/hbp-<slug>-<date>.json with the presented PAT.
  * @param {{ result: Record<string, any>, transcription: string, extracted: string, path: string, sourceUrl: string, pantryStaples: string[] }} payload
  * @returns {Promise<{ recipe: Record<string, any> }>}
  */
 export async function saveAnnotation(payload) {
-  // The Worker writes the cookbook server-side and, until it learns the data
-  // branch from the request origin, writes the LIVE one. A sandbox scan must
-  // not land in the cookbook the live app cooks from (Tribunal BLOCK,
-  // 2026-09-07). Remove this guard only in the commit that ships the Worker's
-  // branch threading.
   if (dataBranch() !== "main") {
     throw new Error("the sandbox can scan but not save to the cookbook yet");
   }
@@ -592,7 +525,6 @@ export async function liveRemedy(text) {
 /**
  * Live Kroger product search at one store (the PICK half of the confirm-once
  * pin flow, fix list 3.2). Quota discipline: called once per unresolved
- * ingredient ever, never in a loop.
  * @param {string} term
  * @param {string} locationId
  * @returns {Promise<import("./kroger.js").KrogerProduct[]>}
@@ -605,10 +537,6 @@ export async function krogerSearch(term, locationId) {
 /**
  * Current prices for pinned UPCs at one store (the weekly refresh, fix list
  * 3.5). `failed` lists UPCs the API no longer returns — those pins render
- * stale rather than silently keeping an old price.
- * `requested` echoes how many UPCs the worker actually processed (it caps at
- * 60 per call) so callers can detect a truncated batch instead of treating
- * dropped pins as priced.
  * @param {string[]} upcs
  * @param {string} locationId
  * @returns {Promise<{ products: import("./kroger.js").KrogerProduct[], failed: string[], requested: number }>}
@@ -634,16 +562,6 @@ export async function askTurn(messages, context) {
   return { reply: typeof data.reply === "string" ? data.reply : "" };
 }
 
-// ---------------------------------------------------------------------------
-// KROGER CART PUSH. Mise builds the list; Kroger's own app does checkout.
-// There is no order-placement and no pickup-slot endpoint in the public API
-// at any tier, so this is a hand-off and never claims otherwise.
-//
-// The customer's Kroger tokens live HERE, in this browser, not on the Worker.
-// The Worker holds the client secret and proxies; unlinking is just clearing
-// these keys, which is why there is no server-side token store to revoke.
-// ---------------------------------------------------------------------------
-
 const KROGER_ACCESS = "mise.kroger.access";
 const KROGER_REFRESH = "mise.kroger.refresh";
 const KROGER_EXPIRES = "mise.kroger.expires";
@@ -654,17 +572,6 @@ const KROGER_SENT_UPCS = "mise.kroger.sentUpcs";
 /**
  * A DURABLE RECORD OF WHAT WAS PUSHED (David, 2026-08-25: "I'm logged in to my
  * account on the Pay Less app, but I see nothing").
- *
- * Kroger's cart API is add-only with NO read-back at any public tier, so the
- * app genuinely cannot look in his cart and say what is there. What it CAN do,
- * and did not, is remember what it sent. The old note was transient component
- * state: it vanished on the next navigation, so a push that failed and a push
- * that never happened looked identical an hour later, and he had no way to
- * tell me which one he was living in.
- *
- * Keeps the last few pushes with the exact UPCs and counts, so a missing item
- * is checkable by searching that UPC in the Kroger app.
- *
  * @param {{ ok: boolean, rows: { upc: string, quantity: number }[], message: string, test?: boolean, store?: string }} entry
  */
 export function recordKrogerPush(entry) {
@@ -709,7 +616,6 @@ export function recordCartSend(weekId) {
 /**
  * The products this phone has sent to the cart for a week (see withSentUpcs:
  * a send after the first carries only what is new). Each entry is a UPC
- * string (oldest record), { upc, quantity } or { upc, quantity, food }.
  * @param {string} weekId
  * @returns {import("./shopping.js").SentEntry[]}
  */
@@ -756,7 +662,6 @@ export function krogerPushLog() {
 /**
  * When this browser's Kroger link expires, as an ISO string, or "" when it
  * holds no link. A link that LOOKS present but expired is the other way a
- * push silently does nothing.
  * @returns {string}
  */
 export function krogerLinkExpiry() {
@@ -789,7 +694,6 @@ export function krogerUnlink() {
 /**
  * Consume the tokens Kroger's callback put in the URL fragment, if any.
  * The fragment is used deliberately: browsers never send it to a server.
- * Clears the hash so a reload cannot replay it.
  * @returns {"linked" | "error" | null}
  */
 export function krogerConsumeRedirect() {
@@ -856,8 +760,6 @@ async function krogerAccessToken() {
 /**
  * Send items to the signed-in customer's Kroger cart.
  * Resolves with how many rows WE SENT. The public API is add-only with no
- * read-back, so this can never report what Kroger actually holds, and the
- * caller must not phrase it as though it can.
  * @param {{ upc: string, quantity: number }[]} items
  * @returns {Promise<number>}
  */
@@ -866,11 +768,6 @@ export async function krogerCartAdd(items) {
   const { sent } = await post("/kroger/cart/add", { accessToken, items });
   return Number(sent) || 0;
 }
-
-// ---------------------------------------------------------------------------
-// PURDUE DINING (P10). Proxied because their API sends no CORS header, not
-// because it needs a key. See worker/src/hall.js.
-// ---------------------------------------------------------------------------
 
 /**
  * One court's published menu for one ISO date.
@@ -886,7 +783,6 @@ export async function hallDay(court, date) {
 /**
  * Nutrition for many dishes in ONE round trip. The item endpoint is the only
  * place nutrition lives, so a dinner menu is ~40 lookups; batching them is the
- * difference between one request from a phone and forty.
  * @param {string[]} ids
  * @returns {Promise<Record<string, any>[]>}
  */

@@ -1,33 +1,3 @@
-// THE TWO SUNDAY POTS (David, 2026-10-25: "Sunday he cooks TWO separate
-// recipes: meal A eaten Sun and Mon; meal B for Tue, Wed, Thu, fully prepped
-// Sunday ... EXCEPT the meat ... beef is made day of to make sure it is still
-// fresh"). This module holds the facts about meal B that are not planning:
-// which dishes can be cooked that way, how much meat each night cooks, which
-// recipe steps are Sunday's and which are the night's, and the food-safety
-// lines the cards print. The planner (compose.js) decides the week; the
-// screens read these.
-//
-// FOOD SAFETY, every number verified 2026-10-25 against the government
-// charts (the direct pages refused this machine, so the figures were read
-// from the FoodSafety.gov chart text and USDA reprints):
-//  - raw ground meat and poultry: 1 to 2 days in the fridge (FoodSafety.gov
-//    Cold Food Storage Chart, https://www.foodsafety.gov/food-safety-charts/cold-food-storage-charts),
-//    so meat bought Sunday is cooked by Tuesday, and with the meat cooked each
-//    night, Wednesday's and Thursday's goes in the freezer on Sunday;
-//  - ground meat thawed in the fridge: cook within 1 to 2 days, and about a
-//    day to thaw a pound (USDA, via https://food.unl.edu/article/how-thaw-meat-and-poultry-safely),
-//    so it moves to the fridge the night before;
-//  - cooked food in the fridge within 2 hours, in shallow containers, keeps
-//    3 to 4 days (USDA FSIS Leftovers and Food Safety,
-//    https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/leftovers-and-food-safety);
-//    cooked rice ideally within 1 hour, spread shallow (Bacillus cereus
-//    spores survive cooking; NHS advice). Thursday is day 4, the edge, so
-//    Thursday's rice or noodles go in the freezer on Sunday too;
-//  - cooked meat keeps 3 to 4 days in the fridge (the same chart), so meat
-//    cooked Tuesday is good through Thursday;
-//  - reheat leftovers to 165 F; ground meat 160 F, ground poultry 165 F
-//    (FoodSafety.gov Safe Minimum Internal Temperatures,
-//    https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures).
 import { partOf } from "./synth.js";
 import { proteinClassOf } from "./foodclass.js";
 
@@ -50,11 +20,6 @@ const BAKED_IN =
 /**
  * The meat rows meal B cooks fresh each night, or null when the dish cannot
  * be cooked that way. A recipe's own `freshProtein` (true or false) wins;
- * otherwise it is DERIVED: every non-optional protein row (synth.js partOf,
- * dairy excluded, those hold like the rest) must cook from raw in about 15 to
- * 20 minutes, the dish must not bake or braise the meat into the rest, and
- * the rest must keep at least 3 days. Fish fillets are out (they keep 1 to 2
- * days raw, like ground meat, but are not on David's list); shrimp is in.
  * @param {Record<string, any> | null | undefined} recipe
  * @returns {Record<string, any>[] | null}
  */
@@ -92,10 +57,6 @@ export function freshProteinRows(recipe) {
  */
 export function freshProteinOk(recipe) {
   if (freshProteinRows(recipe) === null) return false;
-  // Sunday needs a rest to prep: a derived split that leaves it under two
-  // steps cooks the dish on the night, and the three screens disagreed about
-  // it (1.96 Final Gate, Usability F2: the Moroccan stew, oyakodon). A
-  // hand-written freshSplit says what Sunday does, so it stands
   if (validSplit(recipe?.freshSplit)) return true;
   // and the night needs a step of its own, or nothing cooks the meat (F4)
   const split = splitSteps(recipe);
@@ -138,7 +99,6 @@ export function meatPhrase(meat) {
 /**
  * A hand-written `freshSplit` counts only as two lists of plain steps with at
  * least one for the night; splitSteps and freshProteinOk both ask this, so
- * they never disagree about one (1.96 re-gate, Engineer F3).
  * @param {any} own
  * @returns {boolean}
  */
@@ -151,8 +111,6 @@ function validSplit(own) {
 /**
  * Split the recipe's steps: Sunday does every step that does not touch the
  * meat; the night does the rest. A recipe's own `freshSplit` ({ sunday,
- * night }, lists of plain steps) wins; otherwise a step naming a fresh row's
- * food (its main word, "beef" for "ground beef") is the night's.
  * @param {Record<string, any> | null | undefined} recipe
  * @returns {{ sunday: string[], night: string[] }}
  */
@@ -249,9 +207,6 @@ function dayBefore(/** @type {string} */ name) {
 /**
  * One meal B night's lines.
  *  - meat each day: cook this night's share, reheat the rest, and move the
- *    next night's meat (and the last night's rice) to the fridge;
- *  - meat once: the first night cooks it all and puts the later shares in
- *    the fridge; a later night reheats everything.
  * @param {{
  *   meat: { food: string, qty: number, unit: string }[],
  *   once: boolean,
@@ -328,7 +283,6 @@ export function mealBSundayLines(b, dayName) {
 /**
  * The List's note for meal B (Mise 1.96): the meat on this trip is for the
  * B nights, and where it goes when it gets home. One note per B pot still
- * ahead, read from its first night's plan row.
  * @param {Record<string, any>[]} entries the plan's entries (derived table rows included)
  * @param {(iso: string) => string} dayName
  * @param {(recipeId: string) => string} nameOf

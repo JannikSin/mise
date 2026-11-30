@@ -1,25 +1,9 @@
-// Decoding supermarket till text, and scoring the trip against the list.
-//
-// David, 2026-07-26: "BLDMD ALMND 16OZ was a bag of almonds and you assumed it
-// was almond milk." That is the whole problem in one line. Blue Diamond is
-// famous for almond milk, so a model reading the abbreviation cold guesses
-// milk. The fix he named himself is the right one: look at the list he was
-// SUPPOSEDLY BUYING FOR. His list had almonds on it and no almond milk, so the
-// answer was sitting there the whole time.
-//
-// So decoding runs in two passes. First expand the till's own shorthand, which
-// is mechanical and shared across US chains. Then score what is left against
-// the foods actually on this week's list, and if one of them clearly fits,
-// take it. Guessing from the abbreviation alone is the last resort, never the
-// first.
 
 import { canonicalFood } from "./ingredients.js";
 
 /**
  * Till shorthand seen on US grocery receipts. Chains differ in what they
  * abbreviate but not much in HOW: drop the vowels, cap at ~12 characters.
- * Brand tokens are listed so they can be stripped rather than mistaken for the
- * food, which is exactly the trap "BLDMD" set.
  * @type {[RegExp, string][]}
  */
 const TILL_WORDS = [
@@ -91,11 +75,6 @@ export function expandTillName(raw) {
 /**
  * Decide what a receipt line actually was, preferring the foods this shopper
  * was sent to buy.
- *
- * `expected` is the current shopping list's foods. A till line that shares a
- * word with something on the list is almost certainly that thing: you do not
- * usually come home with a food nobody planned. This is what stops "BLDMD
- * ALMND" becoming almond milk when the list said almonds.
  * @param {string} raw the till text
  * @param {string[]} expected food names on the current list
  * @returns {{ food: string, source: "list" | "expanded" | "raw", confident: boolean }}
@@ -128,11 +107,6 @@ export function decodeReceiptLine(raw, expected) {
 
 /**
  * How well the trip matched the list.
- *
- * David asked for a score on "did i buy for what i needed". Deliberately plain
- * arithmetic over what is already known, in the same spirit as the adherence
- * score: no judgment, just the three numbers and the names behind them, so a
- * low score is always explainable rather than accusing.
  * @param {{ name: string }[]} lines receipt lines, already decoded
  * @param {{ food: string, checked?: boolean }[]} listItems this week's list
  * @returns {{ score: number, bought: string[], missed: string[], extra: string[] }}

@@ -1,16 +1,3 @@
-// The generation manifest (fix list 2.5, council 2026-08-18): every
-// generated week publishes what each subsystem did, with its inputs, so a
-// subsystem that silently does nothing announces itself on day one. This
-// codebase shipped FOUR engines that never ran and never crashed (synth.js
-// plating, useSoon against an empty array, weightTrend with zero callers,
-// macroTopUp ignoring budget); the manifest is the structural answer, and
-// the registry test in tests/manifest.test.js fails the build if any
-// registered subsystem reports nothing.
-//
-// Chairman's required lines (council record System/Council-2026-08-18):
-// protein in g/kg against the Morton band (never grams-vs-floor alone),
-// floors met and missed, each active floor with the date it was last
-// reviewed, the active philosophy vector, and cooked-over-planned.
 
 import { weightTrend } from "./weight.js";
 import { weekAdherence } from "./adherence.js";
@@ -46,7 +33,6 @@ export const SUBSYSTEMS = [
 /**
  * Compose the full manifest for a generated week: the engine facts
  * weekbuilder reported, plus the out-of-engine lines (weight trend,
- * adherence, plating status, floor review dates).
  * @param {{
  *   engine: Record<string, any>,
  *   targets: Record<string, any> | null,
@@ -62,33 +48,15 @@ export function composeManifest({ engine, targets, recipes, dailyDays, recentPla
   /** @type {Record<string, any>} */
   const subsystems = { ...engine };
 
-  // RECOMPUTE delivered numbers from the plan AS IT STANDS, never trust the
-  // engine's copy: the auto-swap pass (main.js) mutates entries AFTER
-  // generateWeek composed its report, so engine floors/protein describe the
-  // pre-swap plan (the manifest lying about the plan it is stapled to is the
-  // exact dark-engine failure this file exists to kill). Same path serves
-  // the fluid week (P4-new): re-composing after any edit stays truthful.
   const current = recentPlans?.[0]?.plan ?? null;
   const weekDates = current ? datesOfWeek(current.week ?? "") : [];
   if (current && subsystems.floors && Array.isArray(current.entries) && weekDates.length > 0) {
     const byId = new Map(recipes.map((r) => [r.id, r]));
-    // held (occasion) dates are excluded exactly as the engine excludes them
-    // from liveDates (weekbuilder): a colonoscopy-prep day reporting as a
-    // calorie short day would be the manifest contradicting the engine's
-    // deliberate hand-off (reviewer finding 2)
     const held = new Set(
       current.entries.filter((/** @type {any} */ e) => e.occasion).map((e) => e.date),
     );
     const live = weekDates.filter((d) => d >= todayIso && !held.has(d));
     const dates = live.length > 0 ? live : weekDates.filter((d) => !held.has(d));
-    // THE CEILING, added 2026-08-19 (session koenig, P1, promise ledger job
-    // 3). The generator has always computed calorieOverDays, but into a
-    // TRANSIENT build report that is rendered once and then gone. Nothing
-    // persisted it and nothing recomputed it, so a breach created by an EDIT
-    // was invisible: marking two slots as dining swipes put 2026-08-19 at
-    // 4,055 kcal against a 3,885 ceiling and no screen in the app said so.
-    // P1 promises the check is re-run after every edit and that a miss is said
-    // out loud, and a floor-only counter can only ever keep half that promise.
     const ceilings = enforcedCeilings(targets?.macros);
     let cal = 0;
     let prot = 0;
@@ -104,10 +72,6 @@ export function composeManifest({ engine, targets, recipes, dailyDays, recentPla
       prot += t.protein;
       bought += b;
       if (t.calories < (subsystems.floors.calories ?? 0)) calShort++;
-      // FLOORS read what he EATS (health): a swipe genuinely feeds him.
-      // The protein CEILING reads what the list BOUGHT (money). They are
-      // different questions and must not share a number. See plan.js
-      // dayBought.
       if (t.protein < (subsystems.floors.protein ?? 0)) protShort++;
       if (t.calories > ceilings.calories) calOver++;
       if (ceilings.protein != null && b > ceilings.protein) protOver++;
@@ -117,11 +81,6 @@ export function composeManifest({ engine, targets, recipes, dailyDays, recentPla
       ...subsystems.floors,
       avgCalories: Math.round(cal / days),
       avgProteinG: Math.round(prot / days),
-      // what the GROCERY LIST paid for, which is the number the protein
-      // ceiling governs. avgProteinG above is what he EATS, swipes included.
-      // They differ by the whole swipe arbitrage and conflating them is what
-      // made a week that cut the bill from 234 g/day to 196 g report as
-      // 35 of 35 days failing (2026-08-23).
       avgBoughtProteinG: Math.round(bought / days),
       calorieShortDays: calShort,
       proteinShortDays: protShort,
@@ -143,19 +102,10 @@ export function composeManifest({ engine, targets, recipes, dailyDays, recentPla
     subsystems.away = awayBackfill(current, todayIso);
   }
 
-  // LEFTOVERS (P7, 2026-08-19). The batch note has always told the cook that
-  // "the plan has already scheduled it as leftovers"; nothing linked a pot to
-  // the later slot that eats it, so neither the no-orphans clause nor the
-  // safe-window clause had anything to answer to. Derived, never stored: a
-  // stored link is a second copy of the plan that can disagree with the plan.
-  // It reports unconditionally, including "no plan to read", because the
-  // registry test's whole job is that a subsystem can never go quiet.
   const led = current
     ? leftoverLedger(/** @type {any} */ (current), new Map(recipes.map((r) => [r.id, r])))
     : { cooks: [], orphans: [], reCooked: [] };
   subsystems.leftovers = {
-    // the engine's cook-nights facts ride along (weekbuilder, 2026-09-05);
-    // absent on a manifest recomposed from a stored plan
     ...(engine?.leftovers ?? {}),
     batchCooks: led.cooks.length,
     leftoverSlots: led.cooks.reduce((n, c) => n + Math.max(0, c.eats.length - 1), 0),
@@ -168,10 +118,6 @@ export function composeManifest({ engine, targets, recipes, dailyDays, recentPla
     readPlan: Boolean(current),
   };
 
-  // SWAP TO FIT (P5). Set by the generate path, which is the only place that
-  // can run it, and defaulted here so the registry can never find it silent.
-  // A budget pass that did not run has to say WHY it did not run: "no store
-  // chosen" and "the week fits" are opposite facts and must not render alike.
   if (!subsystems.swapToFit) {
     subsystems.swapToFit = {
       ran: false,
@@ -181,9 +127,6 @@ export function composeManifest({ engine, targets, recipes, dailyDays, recentPla
     };
   }
 
-  // fixedSlots (P3, spec 2026-08-25). Defaulted here so the registry can
-  // never find it silent: "no slot is fixed" and "the fixed pick fell back"
-  // are different facts, and only the engine can tell them apart.
   subsystems.fixedSlots = {
     declared: 0,
     applied: [],
@@ -212,11 +155,6 @@ export function composeManifest({ engine, targets, recipes, dailyDays, recentPla
     ...subsystems.household,
   };
 
-  // plating (synth.js): PARKED by council 2026-08-12, unparked 2026-08-19 on
-  // David's word, and rolling out one recipe at a time exactly as the council
-  // designed. The tag IS the rollout mechanism, so the manifest keeps saying
-  // how far it has got — an engine nobody counts is how this one went dark
-  // for a week in the first place.
   const plated = recipes.filter((r) => r.assembly === "plated").length;
   subsystems.plating = {
     status:
@@ -254,12 +192,6 @@ export function composeManifest({ engine, targets, recipes, dailyDays, recentPla
   subsystems.protein = {
     targetG: proteinTarget,
     deliveredG,
-    // Derived, not read raw. `proteinFloor` was DELETED from targets.json on
-    // 2026-08-19 when the council made `protein` itself the floor, and a bare
-    // read of the dead field made this report a 0 g protein floor on the Plan
-    // tab, on the same day the number was re-ratified. enforcedFloors() is the
-    // one place that knows a written floor wins and otherwise one is derived,
-    // and weekbuilder.js already goes through it.
     floorG: enforcedFloors(targets?.macros).protein,
     lastReviewed: targets?.lastReviewed ?? null,
     gPerKg: kg ? Math.round((proteinTarget / kg) * 100) / 100 : null,
@@ -270,8 +202,6 @@ export function composeManifest({ engine, targets, recipes, dailyDays, recentPla
       : "no bodyweight on file, g/kg unavailable, weigh in to arm the calibration signal",
   };
 
-  // floors carry their review date: a floor is trusted, so a stale floor is
-  // worse than a stale bonus (Attia, council 2026-08-18)
   if (subsystems.floors) {
     subsystems.floors = { ...subsystems.floors, lastReviewed: targets?.lastReviewed ?? null };
   }
@@ -295,29 +225,12 @@ export function composeManifest({ engine, targets, recipes, dailyDays, recentPla
   return {
     generatedAt: todayIso,
     subsystems,
-    // drift detection: the fingerprint of the entries this report describes.
-    // A view comparing it against the live plan's fingerprint can say "plan
-    // has changed since this report" instead of letting the report go stale
-    // silently (P4-new fluid week; PF.1).
     fingerprint: current ? planFingerprint(current) : null,
   };
 }
 
 /**
  * Re-derive a STORED manifest against the plan as it now stands.
- *
- * P1 promises its numbers are "re-checked after every edit... and where it
- * cannot, the app says so out loud instead of quietly missing," and until
- * 2026-08-19 nothing in the app did that. Generation composed a manifest and
- * every subsequent edit left it describing a week that no longer existed: two
- * slots switched to dining swipes put 2026-08-19 at 4,055 kcal against a 3,885
- * ceiling, and the stored report still reported the generated week.
- *
- * This is called from the ONE plan write point (main.js `updatePlan`) rather
- * than from each handler, deliberately. A per-handler fix is correct only
- * until somebody adds the eleventh handler, and the whole class of bug this
- * file exists to kill is "the engine was fine, nobody was watching."
- *
  * @param {{ generatedAt?: string, subsystems?: Record<string, any> } | null | undefined} manifest
  * @param {{ plan: Record<string, any>, targets: Record<string, any> | null,
  *   recipes: Record<string, any>[], dailyDays: Record<string, any>[], todayIso: string }} ctx
@@ -337,11 +250,6 @@ export function remanifest(manifest, { plan, targets, recipes, dailyDays, todayI
     recentPlans: [{ weekId: plan.week, plan }],
     todayIso,
   });
-  // ADHERENCE is the one subsystem that reads weeks this call did not load.
-  // Recomputing it from the current week alone would silently change what the
-  // number MEANS, turning "cooked 1 of 79 planned meals over 4 weeks" into a
-  // one-week figure wearing the same label. Keep the last full compose's
-  // answer; the next GENERATE recomputes it across all four weeks.
   if (manifest.subsystems.adherence) next.subsystems.adherence = manifest.subsystems.adherence;
   return next;
 }
@@ -349,11 +257,6 @@ export function remanifest(manifest, { plan, targets, recipes, dailyDays, todayI
 /**
  * Order-independent fingerprint of what the plan actually serves: recipe,
  * servings, est macros, and out-ness per slot. Cooked marks and pins don't
- * change what the manifest reported about macros, so they are excluded on
- * purpose. DERIVED table entries are excluded too (reviewer finding 3): they
- * exist on the merged view plan but are stripped before persist, so keeping
- * them would make drift depend on whether a device re-derived them
- * byte-identically at render time — a standing false alarm on table weeks.
  * @param {{ entries?: Record<string, any>[] } | null | undefined} plan
  * @returns {string}
  */
@@ -383,10 +286,6 @@ export function manifestDrifted(manifest, plan) {
 /**
  * The away/swipe credit derived from a plan's own entries (7.11, P5), for
  * manifests that predate the engine reporting it. Live-day scope matches the
- * engine's awayCredit (future, non-held) so a Wednesday view never counts
- * Monday's spent swipes. cookedNeedRatio stays null on purpose: only a real
- * GENERATE aims the cooked week at the remaining need, and the rendered line
- * says so instead of pretending.
  * @param {{ entries?: Record<string, any>[] } | null | undefined} plan
  * @param {string} todayIso
  * @returns {Record<string, any>}
@@ -408,9 +307,6 @@ export function awayBackfill(plan, todayIso) {
 /**
  * Render-ready lines, one per subsystem, in registry order. A registered
  * subsystem with no entry renders as the failure it is — except `away` when
- * a plan is supplied: a manifest STORED before 2026-08-19 never carried it,
- * so the view derives the credit from the plan instead of flashing a false
- * dark-engine alarm on every pre-upgrade week (live-verified 2026-08-19).
  * @param {{ subsystems: Record<string, any> } | null | undefined} manifest
  * @param {{ entries?: Record<string, any>[] } | null | undefined} [plan]
  * @param {string} [todayIso]
@@ -452,13 +348,9 @@ function lineFor(key, s) {
         (s.slots > 0
           ? `${s.slots} away slot${s.slots === 1 ? "" : "s"} (${s.swipeSlots} swipe) credit ${s.creditProtein} g protein / ${s.creditCalories} kcal, ${s.cookedNeedRatio != null ? `cooked week aims at the remaining need (density ${s.cookedNeedRatio} vs ${s.fullNeedRatio} full)` : "GENERATE again to aim the cooked week at the remaining need"}`
           : "no away/swipe slots, cooked week aims at the full need") +
-        // council 2026-08-26: say when the density instrument is pinned at
-        // its clamp rail instead of printing a plausible number silently
         (s.needRatioClamped ? " ⚠️ density CLAMPED at its rail (raw value out of range)" : "")
       );
     case "floors":
-      // both directions, always. A floors-only line is how a week sat over
-      // its ceiling in plain sight (P1, 2026-08-19).
       return (
         `${s.calories} kcal / ${s.protein} g floors (reviewed ${s.lastReviewed ?? "NEVER"}), ` +
         `short days: ${s.calorieShortDays} kcal / ${s.proteinShortDays} protein of ${s.liveDays}` +
@@ -471,7 +363,6 @@ function lineFor(key, s) {
             ? ", no protein ceiling set (over-delivery is unconstrained)"
             : "") +
         (s.avgCalories ? `, delivering ~${s.avgCalories} kcal/day avg` : "") +
-        // council 2026-08-26: the trim's give-up is never silent again
         (s.proteinAimG ? `; trim aims at ${s.proteinAimG} g bought` : "") +
         (s.trimResidualDays > 0
           ? `, COULD NOT REACH IT on ${s.trimResidualDays} day${s.trimResidualDays === 1 ? "" : "s"} (${(s.trimResiduals ?? []).map((/** @type {any} */ r) => `${r.date} +${r.residual}g`).join(", ")})`
@@ -505,7 +396,6 @@ function lineFor(key, s) {
             `${s.orphanContainers} orphan container${s.orphanContainers === 1 ? "" : "s"}` +
             (s.orphanServings > 0 ? ` (${s.orphanServings} servings unclaimed)` : "") +
             `, ${s.pastWindow} slot${s.pastWindow === 1 ? "" : "s"} past the safe window`) +
-        // the cook-days schedule (2026-09-05), when the profile declares one
         (Array.isArray(s.cookDays)
           ? `; cook nights ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].filter((_, i) => s.cookDays.includes(i)).join("/")}: ` +
             `${(s.cookNights ?? []).length} cooked, ${(s.leftoverNights ?? []).length} leftover night${(s.leftoverNights ?? []).length === 1 ? "" : "s"}` +
@@ -522,8 +412,6 @@ function lineFor(key, s) {
         (s.fits ? "FITS" : `OVER by $${s.over?.toFixed?.(2) ?? s.over}`)
       );
     case "fixedSlots":
-      // P3 (spec 2026-08-25). A declared fix that fell back to a committee is
-      // the one state that must never render like "nothing declared".
       return (
         (s.declared === 0
           ? "no slot is fixed to one recipe"

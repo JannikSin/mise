@@ -4,27 +4,9 @@ import { ProfileGateView } from "./profile-gate.js";
 import { claimInvite, guestLogin, guestMe, inviteStatus } from "../lib/worker.js";
 import { localIsoDate, parseLocalIso } from "../lib/dates.js";
 
-// JOIN BY LINK (guesthouse spec §8, David 2026-09-14: "more onboarding
-// planning and implementation"). The host taps "invite by link" on a day's
-// WHO row; the invitee opens the link on THEIR phone, fills the same
-// questionnaire every profile fills, and the Worker writes the profile for
-// them. No token ever leaves the host's device, the invitee's device never
-// signs in, and the code in the link is single-use.
-//
-// After joining, the same code opens a read-only STATUS page: the upcoming
-// meals they are seated at, with their plate. Nothing else on this device can
-// read the kitchen's data, which is the point.
-
-// The code is a bearer credential for one person's meal schedule, and on
-// janniksin.github.io localStorage is shared with David's other apps, so it
-// is NOT stored anywhere on the device: the link itself carries it, and a
-// home-screen bookmark of the status page keeps the URL (security review
-// 2026-09-14, M5).
-
 /**
  * This phone forgets the kitchen: the data key, the chosen profile, every
  * other Mise setting, and the cached copy of the records. Only Mise's own
- * keys go: localStorage on this origin is shared with David's other apps.
  */
 function forgetKitchenOnThisPhone() {
   try {
@@ -54,12 +36,7 @@ export function JoinView({
       kind: "form",
     }),
   );
-  // WHICH DINNERS CAN YOU MAKE (David, 2026-10-18: "just give me the form and
-  // I'll give it to them"). The guest picks; the host seats them with one tap
-  // on People, and that tap runs the allergy screen. Optional.
   const [dinners, setDinners] = useState(/** @type {string[]} */ ([]));
-  // SIGN UP sets a login (v1.6, David 2026-10-18: "set your login name +
-  // passkey"), so next time the guest types it instead of needing the link
   const [loginName, setLoginName] = useState("");
   const [pin, setPin] = useState("");
   // the server's own rule, checked here so SAVE waits until both are right
@@ -70,17 +47,12 @@ export function JoinView({
   // an error about the login (taken, too many tries, no signal) shows by the
   // login fields; the survey stays filled in
   const [loginError, setLoginError] = useState("");
-  // the login sits at the top of a long form: an error about it scrolls it
-  // into view, or the guest taps save and sees nothing happen (audit
-  // 2026-10-18: "name taken" was drawn 1,700px above the button)
   const showLoginError = (/** @type {string} */ msg) => {
     setLoginError(msg);
     requestAnimationFrame(() =>
       document.getElementById("join-login")?.scrollIntoView({ behavior: "smooth", block: "start" }),
     );
   };
-  // A SIGN-IN LINK (2026-11-09): made for someone already in the kitchen,
-  // it sets only their login. The Worker names them; null = an ordinary invite
   const [forName, setForName] = useState(/** @type {string | null} */ (knownName ?? null));
   useEffect(() => {
     let alive = true;
@@ -142,8 +114,6 @@ export function JoinView({
       </div>
     </div>`;
   }
-  // a used, expired or unknown link cannot be retried: no TRY AGAIN, just
-  // what to do (Tribunal, 2026-10-18)
   if (state.kind === "error") {
     return html`<div class="view">
       <div class="hero">
@@ -196,10 +166,6 @@ export function JoinView({
     ${loginError && html`<p class="hint scanerr" role="status">${loginError}</p>`}
   </div>`;
   if (forName !== null && !onSignedIn) {
-    // THIS PHONE HOLDS THE KITCHEN'S KEY (review 11/9): Elliot's phone today.
-    // Claiming here would spend the link and leave the key in place, so the
-    // link first makes this phone forget the key and its copy of the
-    // kitchen's records; the page then reloads as a phone with no key.
     return html`<div class="view">
       <div class="hero">
         <h1>Mise<span>.</span></h1>
@@ -415,12 +381,6 @@ export function StatusView({ code }) {
   </div>`;
 }
 
-// ---- the guest's side (v1.6, P8 + P3) ------------------------------------
-// David, 2026-10-18: "Welcome to Mise ... LOG IN or SIGN UP ... even seeing
-// other people's names isn't preferable." No screen here lists anyone. Once
-// in, a guest sees only their own upcoming meals and those recipes; the host
-// adds them to dinners from his own phone.
-
 const dayLabel = (/** @type {string} */ iso) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString([], {
     weekday: "short",
@@ -437,8 +397,6 @@ export function WelcomeView({ code, member = false, notice = "", onSignedIn }) {
   const [pin, setPin] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  // a sign-in link (2026-11-09) goes straight to "Hi Elliot": the person has
-  // been here before, and LOG IN would fail until the link sets a login
   const [forName, setForName] = useState(/** @type {string | null} */ (null));
   useEffect(() => {
     let alive = true;
@@ -558,7 +516,6 @@ export function GuestHomeView({ session, onSignOut }) {
       .catch((e) => {
         if (!alive) return;
         const msg = e instanceof Error ? e.message : "could not load";
-        // a removed login or an expired session goes back to Welcome
         if (/signed out/.test(msg)) onSignOut(true);
         else setError(msg);
       });
@@ -574,8 +531,6 @@ export function GuestHomeView({ session, onSignOut }) {
     ${!data && !error && html`<p class="hint">loading…</p>`}
     ${error && html`<p class="hint scanerr">${error}</p>`}
     ${
-      // their own profile, read only (David, 2026-10-18: a guest sees "their
-      // own profile"); editing comes later
       data?.profile &&
       (() => {
         const p = data.profile;

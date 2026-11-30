@@ -1,30 +1,3 @@
-// The build-time repricer (P4/P5): BUILD prices its own list, honestly and
-// within quota, instead of leaving 79 rows for a human to tap "$?" through.
-// Runs AFTER the list is built and saved, never awaited by the build itself:
-// a dead network prices nothing and breaks nothing. This is the ONLY
-// automatic pricing path — the plan generator and the OUT re-derive call
-// deriveShoppingList without repricing, deliberately, so quota is only ever
-// spent on a list the user asked to BUILD.
-//
-// Quota discipline (RATE_MAX is 30 units per 10 minutes, /kroger/byId weighs
-// 2 units per call): at most BYID_MAX_CHUNKS byId calls (3 x 2 = 6 units)
-// plus SEARCH_BUDGET searches (12 units) = 18 of 30, leaving room for the
-// human's own taps in the same window. Two BUILDs inside one window can
-// still reach the cap; the second run then reports "live pricing
-// unreachable" and the list stays built. Never widen these constants
-// without re-doing that arithmetic against the worker's allowRequest
-// weights.
-//
-// The negative cache (`pins.misses`): a search whose PRODUCTS came back
-// empty records food -> store -> date, and that food is not searched again
-// at that store for MISS_EXPIRY_DAYS — Kroger's catalogue does not grow
-// "fresh dill" by Thursday, and re-searching a known miss burns the budget
-// the unpriced expensive rows needed. Products that came back but were all
-// gated out (stock-outs, red-listed brands, allergen hits, sizeless packs)
-// record NOTHING — a stock-out ends by Thursday, and poisoning the food for
-// 30 days over it would lie about the store (Red Team, 2026-08-30). A
-// THROWN search (network, 429) also records nothing: failure to ask is not
-// an answer.
 
 import {
   allergenHits,
@@ -65,10 +38,6 @@ export const MISFIT_EATEN_SHARE = 1 / 3;
  * @returns {boolean}
  */
 export function isMissed(pins, food, store, todayIso) {
-  // keyed by plentyKey, the SAME key phase 2 dedupes rows by — under pinKey,
-  // "banana" and "bananas" were one search slot but two miss keys, so a
-  // shift in which spelling arrives first would dodge the cache and re-spend
-  // the budget (Loyalist, 2026-08-30)
   const at = pins.misses?.[plentyKey(food)]?.[store];
   if (!at) return false;
   const days = (Date.parse(todayIso) - Date.parse(at)) / 86400000;
@@ -108,13 +77,6 @@ export function recordMiss(pins, food, store, todayIso) {
 /**
  * Price a freshly built list: refresh the stale pinned rows by UPC (chunked),
  * then spend the search budget on pinless rows: the ones this store knows
- * NOTHING about first, then the most expensive still-estimated
- * rows. Pure over its inputs — the caller saves the returned books, ONCE
- * each, only when `pinsChanged` / `pricesChanged` say something moved. If
- * the live books moved while the run was in flight (a $? tap, a receipt),
- * replay `ops` onto the LIVE books with `reapplyOps` instead of saving the
- * returned ones — the user's own writes always win.
- *
  * @param {{
  *   items: { food: string, qty: number, unit: string, section?: string, checked?: boolean }[],
  *   pins: any,
@@ -184,13 +146,6 @@ export async function repriceList({ items, pins, prices, store, avoid = [], toda
   }
   const rows = [...byKey.values()];
 
-  // ---- phase 1: byId refresh for every pinned row not checked TODAY.
-  // THIS WEEK'S SALES (David, 2026-10-18: "Is it able to look for deals on
-  // Kroger? Because it should."): a sale lasts about a week, so a price
-  // checked 13 days ago (still "fresh" by STALE_PRICE_DAYS) misses this
-  // week's promo. Every row on the list that has a pin is re-checked on
-  // BUILD, inside the same byId chunk budget; a price already checked
-  // today is not asked for twice.
   const needsRefresh = rows.flatMap((it) => {
     const pin = pinFor(book, it.food, store);
     if (!pin?.upc) return [];
@@ -240,17 +195,6 @@ export async function repriceList({ items, pins, prices, store, avoid = [], toda
     }
   }
 
-  // ---- phase 2: search budget on pinless rows — dark rows first, then
-  // most expensive estimate. "Estimate" = this store's own estimate row;
-  // a row with none is dark and jumps the queue (see the sort comment).
-  // A PACK THAT DOES NOT FIT THIS WEEK (P5; 2026-11-27, David: "why is there
-  // budget issues with mise still"). A product the app picked by itself
-  // stayed picked for good, whatever the week needed: the week of 12/6 bought
-  // 2.6 kg of oats as six 16 oz canisters ($26.94) and 425 g of blueberries
-  // as a 4 lb bag ($10.49). A pick he never confirmed is asked again when
-  // the week needs three or more of it, or uses under a third of a pack
-  // costing $5 or more, and it is replaced only by a product that covers
-  // this week's amount for less. A product he chose himself is never touched.
   /** @type {Map<string, number>} what the row costs with the pick it has */
   const misfit = new Map();
   for (const it of rows) {
@@ -279,13 +223,6 @@ export async function repriceList({ items, pins, prices, store, avoid = [], toda
     })
     .map((it) => ({ it, est: itemCost(it, cat, store)?.cost ?? null }))
     .sort((a, b) => {
-      // DARK ROWS FIRST (David, 2026-08-30: "I know Payless sells
-      // blueberries... why would that not get priced?"). A row this store
-      // has an estimate for already counts toward the total; a row it knows
-      // NOTHING about silently turns the total into a floor. The old
-      // most-expensive-first sort estimated dark rows at $0 and parked
-      // every one of them behind the estimate-refreshes — exactly
-      // backwards. Within each group, most expensive first still holds.
       if ((a.est == null) !== (b.est == null)) return a.est == null ? -1 : 1;
       return (b.est ?? 0) - (a.est ?? 0);
     })
@@ -350,8 +287,6 @@ export async function repriceList({ items, pins, prices, store, avoid = [], toda
     }
   }
 
-  // the one line David reads (2026-10-18): how many rows on THIS list were
-  // checked today, and how many of them are on sale
   let checkedToday = 0;
   let onSale = 0;
   for (const it of rows) {
@@ -371,10 +306,6 @@ export async function repriceList({ items, pins, prices, store, avoid = [], toda
 /**
  * Replay a finished run's ops onto LIVE books that moved while the run was
  * in flight (the user tapped $?, confirmed a pin, applied a receipt). Rule:
- * an op only lands where the live pin for that food+store is still exactly
- * what the run started from — any human write in the window wins outright,
- * price included (Red Team + Engineer, 2026-08-30: the coalesced save was
- * silently clobbering concurrent picks).
  * @param {import("./kroger.js").PinBook} livePins normalized, current
  * @param {import("./prices.js").PriceCatalogue} livePrices current
  * @param {import("./kroger.js").PinBook} basePins the run's starting book

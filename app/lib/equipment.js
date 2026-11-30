@@ -1,28 +1,7 @@
-// WHAT THE KITCHEN CAN DO (P6, P7).
-//
-// Two directions, and David named both: the app must not tell you to make
-// something you have no equipment for, and owning a thing must EXPAND what it
-// offers you. A Dutch oven should unlock Dutch oven food.
-//
-// Until 2026-08-22 neither worked, and not because the filter was missing.
-// `weekbuilder.js` has always excluded a recipe whose `equipment` a profile
-// lacks — but NOT ONE of the 126 bank recipes declared any equipment, so
-// `r.equipment ?? []` was empty every time and the filter excluded nothing,
-// forever. A working filter over data nobody wrote is the same shape as
-// synth.js sitting inert behind a tag no recipe carried, which is this
-// codebase's standing lesson.
-//
-// A capability, not a possession. A recipe declares what it NEEDS to be
-// cookable ("oven", "pot"), never a brand or a specific pan, and a kitchen
-// declares what it HAS. Owning a bigger or more capable thing satisfies the
-// smaller need, which is the whole reason substitution exists here rather
-// than in a comment telling people to use their judgment.
 
 /**
  * Everything a recipe may require or a kitchen may declare. Kept small on
  * purpose: every entry is a thing whose ABSENCE genuinely stops you cooking.
- * A grater, a thermometer and a scale are all improvisable, so requiring them
- * would exclude food for no real reason.
  * @type {{ id: string, label: string, note?: string }[]}
  */
 export const EQUIPMENT = [
@@ -59,12 +38,6 @@ export const EQUIPMENT_IDS = new Set(EQUIPMENT.map((e) => e.id));
 
 /**
  * Owning the key satisfies every need in the value.
- *
- * Deliberately one-directional and deliberately conservative. A large pot
- * does a saucepan's job; a saucepan does NOT do a stockpot's, because volume
- * is the whole point. An air fryer does NOT satisfy an oven: it is the
- * substitution people most want to make and the one most likely to end with
- * a sheet pan that does not fit.
  * @type {Record<string, string[]>}
  */
 export const SATISFIES = {
@@ -94,11 +67,6 @@ export function capabilities(owned) {
 
 /**
  * Can this kitchen cook this recipe?
- *
- * An UNDECLARED kitchen (null/undefined) can cook everything, which is how
- * this stays safe to ship to people already using the app: nobody's week
- * changes until they tell the app what they own. An EMPTY declared list is a
- * different thing and means exactly what it says.
  * @param {string[] | null | undefined} owned what the kitchen HAS
  * @param {string[] | null | undefined} needs what the recipe REQUIRES
  * @returns {boolean}
@@ -124,11 +92,6 @@ export function missingFor(owned, needs) {
 
 /**
  * THE EXPANDING HALF, and the reason this is a feature rather than a filter.
- *
- * How many more bank recipes each un-owned item would unlock, so the app can
- * say "a Dutch oven opens 3 more dinners" instead of making someone guess
- * whether a purchase is worth it. Only items that unlock something are
- * returned, highest first.
  * @param {string[] | null | undefined} owned
  * @param {{ equipment?: string[] }[]} recipes
  * @returns {{ id: string, label: string, unlocks: number }[]}

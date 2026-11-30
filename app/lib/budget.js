@@ -1,23 +1,3 @@
-// SWAP TO FIT (P5). The budget is a CONSTRAINT on generation, never a readout.
-//
-// Canon: "Generate the week, price every row, and if the total is over the
-// number, Mise changes the week: swap a protein, resize a cut, pick a cheaper
-// recipe that keeps the overlap, and re-price, until it fits or the app says
-// plainly that it cannot and by how much. You review a week that already meets
-// the number."
-//
-// Until 2026-08-19 `grep swapToFit` returned nothing in this repo. The app
-// priced the week accurately and truthfully and then showed you the number,
-// which is a readout wearing a constraint's name.
-//
-// Two rules shape the implementation:
-//
-//   1. A swap may never buy the budget with a broken promise. Every candidate
-//      is re-checked against the day's calorie and protein floors and its
-//      calorie ceiling before it is kept, so P5 can never quietly cost P1.
-//   2. Failure is REPORTED, never hidden. If the week cannot reach the number,
-//      the result says so and by how much, because a budget that silently
-//      gives up is the readout again with extra steps.
 
 import { deriveShoppingList } from "./shopping.js";
 import { recipeServingCost } from "./money.js";
@@ -28,7 +8,6 @@ import { enforcedCeilings, enforcedFloors } from "./targets.js";
 /**
  * What a plan actually costs to eat this week, at one store.
  * `eaten` is the figure the budget judges: a non-perishable bought in excess
- * is stock, not spend (canon P5's stocking-week rule).
  * @param {Record<string, any>} plan
  * @param {Map<string, any>} recipesById
  * @param {Record<string, any>} pantry
@@ -55,9 +34,6 @@ export function priceWeek(plan, recipesById, pantry, catalogue, store, region, f
 /**
  * Can this entry be swapped at all? Pinned, past, away, table and FIXED
  * entries are somebody's decision or somebody else's meal, and the budget
- * does not get to overrule any of them. `fixed` is a profile's declared
- * "this recipe, every day" slot (targets.fixedSlots, spec 2026-08-25) — a
- * cheaper breakfast is exactly the swap the declaration forbids.
  */
 function swappable(/** @type {any} */ e, /** @type {string|undefined} */ today) {
   return (
@@ -188,20 +164,6 @@ export function swapToFit(args) {
       for (const r of recipes) {
         if (r.id === e.recipeId) continue;
         if (r.mealType !== from.mealType) continue;
-        // CHEAPER IS NOT ENOUGH, and this is the whole difficulty of the
-        // promise. The cheapest recipes in any bank are the smallest ones, so
-        // ranking on price alone fills the candidate list with meals that
-        // shrink the day under its own floor and get rejected one by one,
-        // burning the search on swaps that could never have been kept. Only
-        // consider a candidate that carries roughly the same food: the saving
-        // has to come from cheaper INGREDIENTS, not from less dinner.
-        // The band is two-sided as of 2026-08-23. It used to have a floor
-        // only, so "keeps roughly the same food" permitted UNBOUNDED protein
-        // increases, and since cheap-per-calorie food in this bank is
-        // disproportionately protein-dense (beans, eggs, yogurt, edamame)
-        // optimising for price walked straight toward protein: measured
-        // 1,661 g to 1,701 g across 20 swaps. The budget pass and the protein
-        // ceiling were fighting and neither knew the other existed.
         const keeps =
           (r.nutrition?.calories ?? 0) >= (from.nutrition?.calories ?? 0) * 0.9 &&
           (r.nutrition?.protein ?? 0) >= (from.nutrition?.protein ?? 0) * 0.9 &&
@@ -223,11 +185,6 @@ export function swapToFit(args) {
       };
       // never buy the budget with a broken promise
       if (breaksDay(next.entries, recipesById, c.entry.date, floors, ceiling)) continue;
-      // and never buy it with MORE protein than it started with. The ceiling
-      // is a money number (P5) and protein is the most expensive macro, so a
-      // "saving" that raises the protein bill is a saving in one column and a
-      // cost in another. Bought protein only, since a swipe's grams are free
-      // and were never on this bill.
       if (
         dayBought(next.entries, recipesById, c.entry.date) >
         dayBought(plan.entries, recipesById, c.entry.date) + 0.01
@@ -277,36 +234,9 @@ export function swapToFit(args) {
   };
 }
 
-// THE WEEK'S NUMBER, WITH LAST WEEK'S OVERAGE CARRIED (P5; David, 2026-11-06:
-// "100 total. and i mean it is not a hard hard cap but still.... it is best ot
-// keep the actual eaten bit at 50 or less. and if necessary can go above but
-// that means next weeks should be less.").
-//
-// THE NUMBER IS EACH PERSON'S OWN (David, 2026-11-27: "obviously the $50 is
-// just for me. and so if there are more people in the house they pay their
-// own 50."). The house's week is the sum of its people's numbers, $100 for
-// him and one housemate. personBudget and houseBudget below are the one place
-// that reading lives; the planner, the List, Settings and the checks call them.
-//
-// Three numbers, all for the whole house trip:
-//   cap      the trip budget this week: the weekly budget less whatever the
-//            last shopped trip went over ITS cap (the cap it was shopped
-//            against is stamped on the spend row, so a run of over weeks
-//            keeps carrying instead of forgiving after one).
-//   carried  that overage, shown so the smaller number is never a mystery.
-//   eatenCap the house's number itself: the food this week's meals actually
-//            use, $50 a person. It is not reduced by a carry: the carry is
-//            about money already spent on stock, the eaten line is about what
-//            the meals cost.
-// A soft cap: over it the planner sweeps cheaper and the List says by how
-// much. Food is never cut to fit (Mise-Decisions, consolidate rule).
-
 /**
  * One person's own weekly number, in dollars.
  * A targets file saved since 2026-11-27 carries `budgetPer: "person"` and its
- * `weeklyBudgetUsd` is that person's number as typed. An older file's number
- * was the whole house's trip (2026-11-06, "100 total"), so it is split across
- * the people of the kitchen: his stored 100 with one housemate reads as $50.
  * @param {Record<string, any> | null | undefined} targets
  * @param {number} [people] how many people his kitchen feeds (older files only)
  * @returns {number | null}
@@ -321,7 +251,6 @@ export function personBudget(targets, people = 1) {
 /**
  * The house's week: every person's own number added up. Somebody who has set
  * none pays what the others pay on average ("they pay their own 50").
- * Null when nobody in the kitchen has a number.
  * @param {(Record<string, any> | null | undefined)[]} memberTargets one per person eating from the List
  * @returns {{ house: number, perPerson: number, people: number } | null}
  */
@@ -336,7 +265,6 @@ export function houseBudget(memberTargets) {
 /**
  * What a shopped week actually cost: receipt totals when any were approved
  * (the real number), else the List's estimate recorded at GOING TO THE STORE.
- * Null when the week was never shopped through the app.
  * @param {Record<string, any> | null | undefined} plan
  * @returns {{ total: number, cap: number | null, estimate: boolean } | null}
  */
@@ -371,11 +299,6 @@ export function weekBudget(weeklyBudgetUsd, prevPlan) {
   const lastTrip = tripSpent(prevPlan);
   const lastCap = lastTrip?.cap ?? base;
   const carried = lastTrip ? Math.round(Math.max(0, lastTrip.total - lastCap) * 100) / 100 : 0;
-  // never below zero: a $300 week does not make the next one "minus $100",
-  // it makes it the cheapest week the bands allow, which the sweep already seeks
-  // BOUGHT AHEAD FOR THE MONTH (bulk.js, David 2026-11-07): each later week
-  // the purchase covers carries its share, so the month never spends more
-  // than its weeks' budgets while the first trip is not punished for it
   const owed = Array.isArray(prevPlan?.bulk)
     ? prevPlan.bulk.filter(
         (/** @type {any} */ b) => Number(b?.weeksLeft) > 0 && Number(b?.perWeek) > 0,
@@ -407,8 +330,6 @@ export function weekBudget(weeklyBudgetUsd, prevPlan) {
 /**
  * GOING TO THE STORE records the List's priced trip on the week, as an
  * estimate (`estimate: true`) stamped with the cap it was shopped against.
- * A re-save replaces the earlier estimate; approved receipts are kept and,
- * being real, win in tripSpent. Pure.
  * @param {Record<string, any>} plan
  * @param {{ store: string, date: string, total: number, cap?: number, bulk?: { perWeek: number, weeksLeft: number }[] }} trip
  *   `bulk`: what later weeks still owe for food bought ahead (bulk.js),

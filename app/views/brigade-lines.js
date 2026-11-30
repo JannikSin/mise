@@ -1,9 +1,3 @@
-// THE BRIGADE RUN, IN PLAIN LINES. One wording for the two places a run is
-// reported (the Table tab's SET THIS WEEK and the Plan tab's GENERATE, which
-// runs the brigade first since 2026-09-05), so the two screens can never
-// describe the same run differently. One line per fact: a 7-day 2-person
-// report as one semicolon-joined sentence was an unreadable wall on a phone
-// (Final Gate, 2026-08-30).
 import { datesOfWeek } from "../lib/plan.js";
 import { parseLocalIso } from "../lib/dates.js";
 
@@ -51,8 +45,6 @@ export function brigadeRunLines(result, { runWeek, todayIso, nameOf }) {
     const range = `${parseLocalIso(dates[0] ?? todayIso).toLocaleDateString([], { month: "short", day: "numeric" })} – ${parseLocalIso(dates[6] ?? todayIso).toLocaleDateString([], { month: "short", day: "numeric" })}`;
     lines.push(`Set ${made} shared ${made === 1 ? "meal" : "meals"} for ${range}.`);
   }
-  // COOK NIGHTS (2026-09-05): which nights cook, which eat leftovers of which
-  // pot, and any night that had to cook because no pot could safely reach it
   if (nights && (nights.cook.length > 0 || nights.leftover.length > 0)) {
     const cookText = nights.cook.map(day).join(", ");
     const leftText = nights.leftover
@@ -67,10 +59,6 @@ export function brigadeRunLines(result, { runWeek, todayIso, nameOf }) {
     );
   }
   for (const n of notes ?? []) lines.push(`ⓘ ${n}`);
-  // THE DAY REPORT (P1, 2026-08-30): the composer's per-seat verdicts, one
-  // line per fact. PLANNED numbers from recipe estimates — arithmetic the app
-  // guarantees, never a measurement of what anyone eats — and a miss names its
-  // DIRECTION, because too much and too little demand opposite reactions.
   const rows = report ?? [];
   const offBand = rows.filter((r) => r.status !== "band");
   if (rows.length > 0 && offBand.length === 0) {

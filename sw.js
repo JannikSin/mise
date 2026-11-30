@@ -1,18 +1,4 @@
-// Mise service worker — Task 10 hardening.
-//
-// Strategy (kills the old reopen-twice staleness):
-//   - app code + index (unhashed filenames that change per deploy):
-//     NETWORK-FIRST with cache fallback — online users always get the
-//     current deploy in one load; offline serves the last good copy.
-//   - vendor/, fonts, icons (version-pinned, replaced wholesale):
-//     CACHE-FIRST — immutable until a deploy changes CACHE_VERSION.
-//   - GitHub API: never intercepted (the data layer owns freshness).
-// P4: CACHE_VERSION is bumped AUTOMATICALLY by the pre-commit hook (tools/bump-sw-version.mjs)
-// whenever a commit touches app code — a deploy therefore always ships a
-// byte-different sw.js, the browser installs it (skipWaiting+claim), and
-// main.js reloads once on controllerchange so no load ever runs a half-old
-// module graph. tests/sw.test.js pins the SHELL list to the real app files.
-const CACHE_VERSION = "mise-shell-v404";
+const CACHE_VERSION = "mise-shell-v405";
 
 const SHELL = [
   "./suggest.css",
@@ -137,11 +123,6 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        // OWN caches only: every PWA on janniksin.github.io shares this
-        // origin, and caches.keys() sees all of them. Deleting anything not
-        // prefixed "mise-" evicted Tally/Finesse/Bonmot/Grandstand/AIMap's
-        // shells on every Mise deploy (the last app still doing this,
-        // verified 2026-08-18 session stanton).
         Promise.all(
           keys
             .filter((k) => k.startsWith("mise-") && k !== CACHE_VERSION)

@@ -1,33 +1,7 @@
-// VARIETY WITHOUT MOVING THE MACROS (P2, P9).
-//
-// David, 2026-08-24: "let's say for the yogurt bowl there are 10 toppings that
-// I could put on, just recommend per each day seven to put on... so then that
-// adds a little bit of variety while not sacrificing macros, and certain ones
-// can stay in every time like the protein powder."
-//
-// The bowl and the smoothie are the two meals he eats EVERY day, which is
-// exactly right nutritionally and exactly how a person gets bored. So the
-// recipe keeps its spine and rotates its trimmings.
-//
-// Three rules, and the third is the one that makes this safe:
-//  1. KEEP items are in every single day. Whey, yogurt, soy milk: the things
-//     the macros actually rest on.
-//  2. POOL items rotate. `perDay` of them are chosen, deterministically per
-//     (recipe, date), so the same day always shows the same bowl — refreshing
-//     the screen must not reshuffle his breakfast.
-//  3. THE MACROS ARE A CONSTRAINT, not an afterthought. A pick that moves
-//     protein or calories outside a stated tolerance is REJECTED and the next
-//     candidate ordering is tried. Variety that quietly costs him 12 g of
-//     protein is not variety, it is drift, and this whole lane has been one
-//     long argument about protein drift.
-//
-// The chosen set's REAL macros are returned, never the recipe's headline
-// numbers, so the plan totals reflect what is actually in the bowl.
 
 /**
  * Small stable string hash. Local rather than imported because the two
  * existing copies (weekbuilder.js, tables.js) are both private, and a third
- * private copy is cheaper than exporting one and coupling three modules.
  * @param {string} s
  * @returns {number}
  */
@@ -48,7 +22,6 @@ function hash(s) {
 /**
  * Deterministic shuffle of a pool for one (recipe, date, attempt). Same inputs
  * always give the same order, which is what stops a re-render changing
- * somebody's breakfast.
  * @param {Component[]} pool
  * @param {string} seed
  * @returns {Component[]}
@@ -111,10 +84,6 @@ export function rotateComponents(rotation, dateIso, salt = 0) {
     return true;
   };
 
-  // Try a few deterministic orderings before giving up. Each attempt is a
-  // different shuffle of the same pool, so a tolerance that is merely tight
-  // still finds a set, and one that is impossible fails honestly rather than
-  // silently drifting.
   let best = null;
   for (let attempt = 0; attempt < 12; attempt++) {
     const rotated = orderFor(pool, `${dateIso}|${salt}|${attempt}`).slice(0, perDay);

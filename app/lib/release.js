@@ -1,30 +1,4 @@
-// RELEASE VERSIONS (David, 2026-10-05: "we should have version numbers each
-// update so call what we have now v1, and we work from there"). One number a
-// person reads, separate from the service-worker shell number (mise-shell-v224
-// and on), which moves on every commit and means nothing to anyone using the
-// app.
-//
-// The sandbox carries NO number of its own (David: "it is a work in progress
-// newer version... it might be 1.1 or 1.15 or 1.5 or 2.0, it varies based on
-// improvement shown"). It shows the live number plus "work in progress", and
-// its changes collect under the top entry, version "unreleased".
-//
-// THE RULE: the number is chosen AT SHIP TIME, sized to the improvement. The
-// session taking David's yes proposes it with a one-line reason, he confirms,
-// and the session renames "unreleased" to that number and dates it with the
-// ship day. Versions compare as decimals (1.1 < 1.15 < 1.5 < 2.0).
-// tools/release.ps1 refuses a release whose top entry is not a number above
-// live's or is not dated the ship day. Right after a release, next opens a
-// fresh "unreleased" entry. Notes are for David: outcome, not mechanism.
-//
-// RELEASE CHECKLIST, v1.6: deploy the Worker BEFORE the app. The guest LOG IN
-// and SIGN UP screens call /guest/login, /guest/me and the login field of
-// /invite/claim; against the old Worker they fail.
 
-// THE COLOR SET (David, 2026-11-12: "i want each fix to come with a new color
-// scheme", then "only for releases"). Each release names its color set in
-// `palette`; the colors themselves are the tokens at the top of
-// app/styles.css. A release never reuses the one before it.
 
 /** @typedef {{ version: string, date: string, notes: string[], palette?: string }} Release */
 

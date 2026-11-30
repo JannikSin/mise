@@ -4,19 +4,6 @@ const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
 /**
  * The app's week id, e.g. "2026-W28".
- *
- * WEEKS START ON SUNDAY (David, 2026-09-05: "most calendars start the week on
- * Sunday", and his cooking rhythm — batch and cook Fri–Mon, eat leftovers
- * Tue–Thu — only fits inside one week when Sunday opens it). The id is the
- * ISO 8601 number of the week whose MONDAY falls inside these seven days, so
- * "2026-W36" is Sun Aug 30 … Sat Sep 5 and the number printed on the Plan
- * tab still matches every calendar. The ISO year can differ from the
- * calendar year at boundaries (Jan 1 2027 → 2026-W53).
- *
- * Before 2026-09-05 this was plain ISO (Mon–Sun); a Sunday now belongs to
- * the FOLLOWING id. Plan files written under the old rule keep their Sunday
- * entries in the earlier file; main.js adopts them at read time (the
- * straddle read) so no history is lost.
  * @param {Date} d
  * @returns {string}
  */
@@ -51,8 +38,6 @@ export const DINNER_CUTOFF_MINUTES = 19 * 60 + 30;
 /**
  * The first day a GENERATE plans and a BUILD buys for (David, 2026-09-24:
  * "a generate must start from today, or tomorrow if dinner is past"). Before
- * the cutoff that is today; after it, tomorrow, so a late-night run never
- * plans or buys a dinner that already did not happen.
  * @param {Date} now
  * @param {number} [cutoffMinutes]
  * @returns {string}
@@ -66,8 +51,6 @@ export function planStartIso(now, cutoffMinutes = DINNER_CUTOFF_MINUTES) {
 /**
  * The day the week's food is bought, 0 Sun … 6 Sat. FRIDAY by default
  * (David, 2026-09-25: "sunday was not a good day to buy. cause busy with
- * mtgs and all that. so really lets switch the buy day to friday"). Each
- * shopper can change it in SYS (`targets.buyDay`).
  */
 export const DEFAULT_BUY_DAY = 5;
 
@@ -84,9 +67,6 @@ export function buyDayOf(targets) {
 /**
  * THE TRIP: the seven days one shop buys for, opening on the buy day. Plans
  * stay Sunday-to-Saturday weeks; only the buying moves, so a Friday trip
- * takes Fri + Sat from one week's plan and Sun … Thu from the next. Returns
- * the trip that contains `iso` (a Friday returns itself + six; a Wednesday
- * returns the trip that opened on the Friday before it).
  * @param {string} iso YYYY-MM-DD
  * @param {number} [buyDay] 0 Sun … 6 Sat
  * @returns {string[]}

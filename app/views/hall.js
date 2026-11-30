@@ -7,20 +7,6 @@ import { localIsoDate } from "../lib/dates.js";
 
 /**
  * THE DINING HALL, made reachable (P10).
- *
- * The composer in `dininghall.js` has been correct and tested since it
- * shipped and had zero importers, so "choose a hall and get a tray" was not
- * something a person could do. This is the screen.
- *
- * Three deliberate choices:
- *  - The QUOTA is the day's remaining need, not a third of the day. A tray is
- *    picked knowing what has already been eaten.
- *  - Allergens are a HARD screen, from Purdue's own per-item table, which is
- *    better data than a photographed menu. P3's obligation, recorded on P10.
- *  - The caution is not fine print. A court serving is whatever the server
- *    puts on the plate, so the tray is a shape, not a measurement, and the
- *    screen says so where it cannot be missed.
- *
  * @param {{
  *   targets?: Record<string, any> | null,
  *   onAddToPlan?: (meal: string, tray: Record<string, any>, court: string, date: string, slot: string) => void,
@@ -45,9 +31,6 @@ export function HallView({ targets = null, onAddToPlan, forDate = "", forMeal = 
   // cannot know what a buffet plate weighed
   const [eatenCal, setEatenCal] = useState("");
   const [eatenPro, setEatenPro] = useState("");
-  // SCAN MY PLATE (P1, P10, David 2026-08-29): a photo of the actual tray,
-  // matched against this meal's published items — the model identifies and
-  // counts portions, the Worker computes macros from Purdue's own numbers
   const [plateBusy, setPlateBusy] = useState(false);
   const [plateErr, setPlateErr] = useState("");
   const [plate, setPlate] = useState(/** @type {any} */ (null));
@@ -83,34 +66,10 @@ export function HallView({ targets = null, onAddToPlan, forDate = "", forMeal = 
     protein: Number(targets?.macros?.protein) || 0,
   };
   const already = { calories: Number(eatenCal) || 0, protein: Number(eatenPro) || 0 };
-  // MEALS LEFT, not 1. Defaulting to "the whole day" produced a tray of three
-  // turkey burgers, three queso dips and two slices of Boston cream pie
-  // totalling 3,972 kcal, which is a day at one sitting and not a meal. The
-  // profile's own slot count is the honest default; a person eating their
-  // last meal of the day sets it to 1 and gets the rest of the budget.
   const slotCount = Array.isArray(targets?.mealSlots) ? targets.mealSlots.length : 3;
-  // null until the person types: useState captures its initial value ONCE, and
-  // `targets` arrives from IndexedDB AFTER first render, so seeding it here
-  // would freeze whatever was known at mount (it showed 3 for a four-slot
-  // profile). Deriving until touched keeps it honest.
   const [mealsLeftDraft, setMealsLeft] = useState(/** @type {string | null} */ (null));
   const mealsLeft = mealsLeftDraft ?? String(Math.max(1, slotCount));
   const evenQuota = quotaFor(dayTarget, already, Number(mealsLeft) || 1);
-  // A SWIPE IS WHERE PROTEIN IS FREE (P5). The grocery budget treats protein
-  // above target as money spent for nothing, and a buffet delivers it at a
-  // marginal cash cost of zero — so a tray deliberately overshoots protein,
-  // and the week's cooking then buys less of the expensive macro.
-  //
-  // THE STATED TRAY WINS (David 2026-08-25: "this is buffet style eating...
-  // i can get lots and lots of food"). buffetMacroEstimate has honoured a
-  // currency's stated estCalories/estProtein since 2026-08-24 and its
-  // comment promised "the tray composer then AIMS at this figure" — but
-  // this screen never read the currency, so the promise was false: the
-  // composer aimed at remaining-day ÷ meals-left, which lowballs an
-  // all-you-care-to-eat meal. Now the swipe quota IS the stated tray
-  // (self-checking: composeTray says so when the hall cannot reach it),
-  // with the old derived loading only as the fallback for a currency that
-  // states nothing.
   const isSwipe = Boolean(forDate && forMeal);
   const statedTray = (() => {
     const cur = (Array.isArray(targets?.currencies) ? targets.currencies : []).find(
@@ -198,10 +157,6 @@ export function HallView({ targets = null, onAddToPlan, forDate = "", forMeal = 
       </div>
 
       ${
-        // when the STATED tray governs a swipe, these three inputs steer
-        // nothing — rendering controls that paint but cannot act is the
-        // named CLAUDE.md failure mode, so they are hidden rather than left
-        // as dead levers under hints that still promise they work
         !(isSwipe && statedTray) &&
         html`<p class="hint">
             Already eaten today, if you know it. Leave blank and the tray aims at your whole day,
@@ -304,9 +259,6 @@ export function HallView({ targets = null, onAddToPlan, forDate = "", forMeal = 
                     <strong>${p.servings}×</strong> ${p.name}
                     <small class="hint">
                       ${
-                        // the court's own serving language, so "2×" is
-                        // answerable at the counter: "2 × 4 oz" is an order,
-                        // "2×" alone is a guess (David 2026-08-29)
                         p.servingSize ? `${p.servingSize} each · ` : ""
                       }${Math.round(p.calories)} kcal · ${Math.round(p.protein)} g protein</small
                     >

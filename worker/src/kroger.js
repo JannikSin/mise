@@ -1,19 +1,8 @@
-// Kroger API proxy (fix list Tier 3, promises P4 store + P5 budget). The
-// client id/secret live ONLY in Worker secrets; the app calls these endpoints
-// with the same x-mise-auth PAT as every other route. Three operations:
-//   POST /kroger/locations { term }              -> { locations }
-//   POST /kroger/search    { term, locationId }  -> { products }
-//   POST /kroger/byId      { upcs, locationId }  -> { products }
-// Quota discipline (fix list 3.3): the app caches into prices.json/pins.json
-// and refreshes weekly — these endpoints exist for the confirm-once pin flow
-// and the weekly refresh, never for a live re-pricing loop. Products quota is
-// 10k calls/day; a whole-list refresh is ~50.
 
 const TOKEN_URL = "https://api.kroger.com/v1/connect/oauth2/token";
 const API = "https://api.kroger.com/v1";
 
 /** Where a cart consent hand-off may return to. Mirrors the Worker CORS list. */
-// mise-next added 2026-10-18: the sandbox could not link Kroger at all
 export const ALLOWED_RETURN_ORIGINS = [
   "https://janniksin.github.io",
   "http://127.0.0.1:8378",
@@ -109,18 +98,6 @@ export function trimProduct(p) {
 /**
  * WHERE THE THING PHYSICALLY IS (David, 2026-08-24: "I was just at Pay Less
  * the other day and it would be nice if I could have navigated that better").
- *
- * Kroger returns a whole `aisleLocations` object per product and we were
- * keeping ONE string from it, `description`, and throwing the rest away.
- * `description` is a merchandising label ("NATURAL FOODS") -- useful for
- * sorting a list into store order, useless for walking to a shelf. The
- * navigable fields are the aisle NUMBER, which SIDE of it, and the bay.
- *
- * Every field is optional in Kroger's response and frequently absent
- * (independent banners like Pay Less populate less of it than Mariano's), so
- * this returns only what the store actually said and an empty object when it
- * said nothing. A caller must always be able to fall back to the description.
- *
  * @param {any} p a Kroger product payload
  * @returns {{ number?: string, side?: string, bay?: string, shelf?: string, description?: string }}
  */
@@ -278,8 +255,6 @@ export async function handleKroger(pathname, body, env, respond) {
 /**
  * The ONE GET route this Worker serves: Kroger's redirect after the customer
  * consents. It cannot carry `x-mise-auth` (it is a browser navigation), which
- * is exactly why the flow is started by an AUTHENTICATED POST that mints a
- * signed, time-limited state. This route trusts nothing but that signature.
  * @param {URL} url
  * @param {any} env
  * @returns {Promise<Response | null>} null = not this route
@@ -313,35 +288,6 @@ export async function handleKrogerCallback(url, env) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// CART PUSH (David, 2026-08-22: "as long as you put it in the cart, I will
-// place the order").
-//
-// What is and is not possible, established 2026-08-22 by probing the gateway
-// directly rather than reading docs (developer.kroger.com is a client-rendered
-// SPA that returns the same shell for every path):
-//   PUT /v1/cart/add   -> 401 (route registered)
-//   PUT /v1/cart/zzz   -> 404 (control)
-// So cart-add is live and reachable on the public tier. Order placement and
-// pickup-slot booking do NOT exist at any tier. Checkout happens in Kroger's
-// own app. This is a HAND-OFF, and calling it "in-store pickup integration"
-// would be a promise the API cannot keep.
-//
-// Two hard limits the caller must design around:
-//  1. ADD-ONLY. No read-back, no remove, no clear on the public tier. "Did it
-//     work" is an HTTP status and nothing else, so we never claim more.
-//  2. NO locationId IN THE PAYLOAD. Items land in whatever store the customer
-//     account currently has selected. With Mariano's as the home store a Pay
-//     Less basket lands in the Mariano's cart, so the UI must say which store
-//     the account is set to and make the user confirm it.
-//
-// Auth is the other half. Products uses client_credentials; cart needs
-// `cart.basic:write` via authorization_code, i.e. a real Kroger customer
-// login. The Worker holds the client secret and never gives it out; the
-// customer's own tokens live in their browser and are presented per request.
-// The Worker is a proxy here, not a token store, which is why no KV binding
-// is needed and why revoking is just clearing localStorage.
-
 const AUTHORIZE_URL = "https://api.kroger.com/v1/connect/oauth2/authorize";
 export const CART_SCOPE = "cart.basic:write";
 /** an authorize hand-off is only good for a few minutes */
@@ -357,7 +303,6 @@ export function krogerCartConfigured(env) {
 /**
  * HMAC a state string so the callback can prove IT started the flow. Without
  * this the callback is an open door: anyone could hand Kroger our client_id
- * and a redirect back into the app.
  * @param {string} payload
  * @param {string} secret
  */
@@ -460,7 +405,6 @@ export function refreshCustomerToken(env, refresh) {
 /**
  * Normalize a cart payload. Kroger takes `{ items: [{ upc, quantity,
  * modality }] }`; anything else is a 400 we would rather raise here than
- * discover as an opaque upstream failure.
  * @param {any} raw
  * @returns {{ upc: string, quantity: number, modality: string }[]}
  */
@@ -481,7 +425,6 @@ export function normalizeCartItems(raw) {
 /**
  * PUT the items into the signed-in customer's Kroger cart.
  * Returns nothing useful on success because the API returns nothing useful:
- * 204 and no body. That is why the caller must never claim more than "sent".
  * @param {string} customerAccessToken
  * @param {{ upc: string, quantity: number, modality: string }[]} items
  */

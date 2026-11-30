@@ -1,33 +1,3 @@
-// NEUTRAL FOOD FACTS. Not a philosophy.
-//
-// This module answers questions ABOUT a food that no nutrition philosophy
-// disputes: is this a whole food or an industrially formulated one, is this
-// grain whole or refined, is this an added sugar, is this processed red meat,
-// does this protein come from a plant or an animal, and which plant species
-// is it. What to DO with those facts, which ones matter and how much, is the
-// bundle's job (see philosophy.js). Keeping the facts here and the weights
-// there is what makes "the engine holds no philosophy" true rather than
-// asserted.
-//
-// STATED JUDGMENTS, because a reader deserves to argue with them:
-//  - Three tiers, NOVA-shaped but deliberately coarser. Tier 0 is a food you
-//    could have grown or butchered; tier 1 is something a kitchen does to a
-//    food (pressing oil, milling flour, culturing milk, canning tomatoes);
-//    tier 2 is something only a factory does (emulsified sauces, cured deli
-//    meat, formulated drinks).
-//  - CONVENIENCE IS NOT PENALISED. Frozen vegetables, canned beans, canned
-//    tuna, tofu and plain whey are a broke student's friends and score clean.
-//    Gardner's SWAP-MEAT trial found a NOVA-4 food beating beef on TMAO and
-//    LDL, so processing degree is a signal, never a verdict.
-//  - Flavor rows are NOT classified here. `partOf` in synth.js already does
-//    that, and it has been debugged the hard way: black pepper once read as a
-//    vegetable, beef broth as beef, rice vinegar as rice, green beans as a
-//    starch. Reusing it rather than writing a second keyword list is the
-//    whole point.
-//
-// The matcher is LONGEST-KEYWORD-FIRST, never first-match, for exactly the
-// reason above: "whole wheat pasta" must not resolve on "pasta", and
-// "unsweetened soy milk" must not resolve on "milk".
 
 /**
  * Foods a factory makes. Anything not listed and not culinary is treated as
@@ -182,7 +152,6 @@ const ADDED_SUGAR = ["sugar", "brown sugar", "honey", "maple syrup", "apple juic
 /**
  * Processed red meat. The ONE animal-food rule with evidence strong enough
  * to be absolute here (IARC 2015 and the EPIC cohorts), and deliberately
- * narrower than "red meat", which does not carry the same weight.
  */
 const PROCESSED_RED_MEAT = [
   "bacon",
@@ -264,21 +233,6 @@ const ANIMAL_PROTEIN = [
   "sliced turkey",
 ];
 
-// ONE RESOLUTION, NOT EIGHT INDEPENDENT ONES.
-//
-// The first version of this asked each category "does any of your keywords
-// appear in this food name", which made the longest-first ordering
-// decorative: "whole wheat pasta" matched WHOLE_GRAIN *and* REFINED_GRAIN,
-// because it contains "pasta". That is the identical shape of the bug the P8
-// unparking found four times in an hour, and the test caught it here before
-// it could score anything.
-//
-// So: find the single LONGEST keyword that matches, once, and then ask which
-// categories that exact keyword belongs to. A food may legitimately sit in
-// several (whole wheat flour is a whole grain AND a kitchen ingredient); what
-// it may never do is answer to a shorter keyword that happens to be a
-// substring of its real name.
-
 /** every keyword any table knows, longest first */
 const KEYWORDS = [
   ...new Set([
@@ -319,7 +273,6 @@ function inCategory(food, list) {
 /**
  * How processed a food is. 0 whole, 1 kitchen-processed, 2 industrially
  * formulated. Unknown foods return 0: we do not claim a food is bad merely
- * because this table has not heard of it.
  * @param {string} food
  * @returns {0 | 1 | 2}
  */
@@ -361,10 +314,6 @@ export function proteinSourceOf(food) {
 /**
  * THE PROTEIN CLASS of one food, for rotating a week's dinners (David,
  * 2026-09-05: "chicken is fine for 1 night a week but mix in ground beef and
- * ground turkey for the rest and maybe fish... if it is 4 dinners a week it
- * can be one of each"). Coarser than proteinSourceOf on purpose: the question
- * is "did we already eat this animal this week", so cod and salmon are one
- * class and every bean is one class. Null = not a protein anchor.
  * @param {string} food
  * @returns {"chicken" | "turkey" | "beef" | "pork" | "fish" | "plant" | "egg" | "dairy" | null}
  */
@@ -398,7 +347,6 @@ export function proteinClassOf(food) {
 /**
  * A recipe's protein class: its ANCHOR protein, meat or fish first (a chicken
  * and chickpea tagine is a chicken night), then legumes, then egg, then
- * dairy. Optional rows never decide it. Null when nothing anchors the dish.
  * @param {Record<string, any> | null | undefined} recipe
  * @returns {ReturnType<typeof proteinClassOf>}
  */
@@ -424,7 +372,6 @@ export function recipeProteinClass(recipe) {
 /**
  * A canonical plant name for diversity counting, or null for anything that
  * is not a distinct plant. Species diversity is a WEEK-level idea, which is
- * exactly why it lives as a fact here and a floor in the bundle.
  * @param {string} food
  * @returns {string | null}
  */

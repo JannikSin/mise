@@ -8,7 +8,6 @@ import { recipesById } from "../lib/plan.js";
 /**
  * Sick/down mode (blueprint §6.7): pick symptoms → merged protocol.
  * Rules-based and fully offline (the rules ship with the app); the live
- * ask box is the one online extra.
  * @param {{ recipes: Record<string, any>[], hasToken: boolean, repo: Record<string, any> | null }} props
  */
 export function RemediesView({ recipes, hasToken, repo }) {

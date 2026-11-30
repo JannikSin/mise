@@ -1,17 +1,7 @@
-// HBP Recipe Scan (P2) client logic. Starts with the fail-closed diner read:
-// the old handleDinerFacts collapsed a FAILED targets read (null) and a CLEAN
-// profile ([]) into the same avoid:[], so an offline/corrupt profile screened
-// nothing and looked allergy-free (P2 gate2 fix C1). The split lives here so
-// every AI surface shares one mapper and /annotate can refuse on unconfirmed.
 
 /**
  * Map one profile's targets file (or a failed read) to the diner-facts shape
  * every AI feature sends the Worker.
- *
- * `unconfirmed` is the load-bearing field: true means the targets file could
- * not be read or parsed, so the avoid list is UNKNOWN, not empty. Callers
- * that gate on allergens must treat unconfirmed as "refuse or say not
- * checked", never as clean.
  * @param {string} id profile id
  * @param {string} name display name
  * @param {Record<string, any> | null} t the parsed targets file, or null when
@@ -35,13 +25,6 @@ export function dinerFacts(id, name, t) {
     unconfirmed: t === null,
   };
 }
-
-// ---- the untruncated allergen screen (P2 gate2 C2) -------------------------
-// The Worker's sanitizePeople caps avoid at 20 terms, so the WORKER's scan can
-// silently drop the 21st (misses "pecan"). The client therefore re-screens the
-// returned transcription + result here, on the FULL medical-preset expansion,
-// before anything renders or saves. Derivative rows are a compact port of the
-// P1 skill's references/allergens.md.
 
 /** @type {Record<string, string[]>} */
 const DERIVATIVES = {
@@ -294,8 +277,6 @@ export function expandAvoid(avoid) {
  */
 export function screenTextForDiners(text, diners) {
   const t = String(text).toLowerCase();
-  // hyphens and repeated spaces folded too, so "japanese-style curry" is
-  // caught; only ever adds hits (Tribunal Red Team, 1.95 loop 3)
   const fold = (/** @type {string} */ x) => x.replace(/[-_]+/g, " ").replace(/\s+/g, " ");
   const ft = fold(t);
   const out = [];
@@ -308,23 +289,6 @@ export function screenTextForDiners(text, diners) {
 
 /**
  * Screen a menu-scan report against the diners it was produced for (P3).
- *
- * The annotator has run the untruncated client-side screen since its C1
- * review. The MENU SCAN never did, and it is the more exposed of the two: the
- * Worker's `sanitizePeople` caps each diner's avoid list at 20 terms, so a
- * model pick can come back naming the 21st, and a restaurant dish's real
- * ingredients are not visible to anybody. P3 names this case in its own text:
- * external meals and scanned menus "are screened against stated allergens with
- * a visible warning and never silently trusted."
- *
- * Two outputs, and the second one matters as much as the first:
- *   - `flagged` picks, pulled OUT of the order. A recommendation naming
- *     something the person avoids is worse than no recommendation.
- *   - `caution`, set for anybody with a declared avoid list even when nothing
- *     was flagged. A clean screen is not a clearance: Mise read the menu's
- *     words, not the kitchen.
- *
- * Pure, so the behaviour is testable without a DOM. The view renders it.
  * @param {{ diners?: Record<string, any>[] }} report a /menu scan result
  * @param {{ id?: string, name: string, avoid?: string[] }[]} diners the facts
  *   the scan was run for
@@ -366,7 +330,6 @@ export function screenMenuReport(report, diners) {
 /**
  * The fail-closed gate in front of a scan (C1): a diner whose targets file
  * could not be read is UNCONFIRMED and the scan refuses to run: an unread
- * profile must never screen as allergy-free.
  * @param {{ name: string, unconfirmed?: boolean }[]} diners
  * @returns {string} the refusal reason, "" when everyone read cleanly
  */
@@ -379,10 +342,6 @@ export function unconfirmedReason(diners) {
 /**
  * The human-readable text of a scan result, for the untruncated client
  * allergen screen. Deliberately NOT JSON.stringify (Tribunal F1: a diner
- * avoiding "nut" would hard-stop every scan on the word "nutrition", and
- * "egg" on a done-egg temperature label). Covers everything a person could
- * eat or read: title, ingredient foods and notes, step text and notes,
- * summary, planFit and the found-allergen list.
  * @param {Record<string, any>} result a validated /annotate result
  * @returns {string}
  */

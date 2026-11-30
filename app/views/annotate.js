@@ -41,16 +41,6 @@ const STASH_KEY = "mise.annotate.last";
 /**
  * Recipe Scan (HBP P2): a recipe enters by URL or photo, the engine annotates
  * it under the household's plan, macros, pantry and per-diner avoid lists,
- * and one tap saves it to the cookbook unpromoted. Entered from the cookbook,
- * menu-scan pattern: not a tab.
- *
- * Safety posture, enforced here on top of the Worker's validators:
- *  - a diner whose targets read failed is UNCONFIRMED: the scan refuses to
- *    run (fail closed, never "no allergies")
- *  - the returned transcription and result are re-screened CLIENT-side on
- *    each diner's untruncated, derivative-expanded avoid list (the Worker's
- *    20-term cap must not be the last line)
- *  - photo scans and tier-2 / refusal / abandon results render but never save
  * @param {{
  *   profiles: Record<string, any>[],
  *   me: string,
@@ -220,8 +210,6 @@ export function AnnotateView({
     if (file) await run(file);
   };
 
-  // USE IT THIS WEEK (David, 2026-10-18): which night, and what happened.
-  // The nights offered are the Plan week on screen, from today on.
   const todayIso = localIsoDate(new Date());
   const nights = plan?.week ? datesOfWeek(String(plan.week)).filter((d) => d >= todayIso) : [];
   const [useOn, setUseOn] = useState(/** @type {string} */ (""));
