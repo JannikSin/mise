@@ -69,7 +69,7 @@ import {
 } from "./lib.js";
 
 import { callModel, providerConfigured, transcribeLocal } from "./provider.js";
-import { handleKroger, handleKrogerCallback } from "./kroger.js";
+import { handleKroger } from "./kroger.js";
 import { handleHall } from "./hall.js";
 
 const DATA_REPO = "JannikSin/mise-data";
@@ -901,8 +901,6 @@ export default {
       return handleAte(url, request, env);
     }
     if (request.method === "GET") {
-      const cb = await handleKrogerCallback(url, env);
-      if (cb) return cb;
       return new Response("not found", { status: 404 });
     }
 

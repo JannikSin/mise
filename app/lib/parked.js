@@ -2,7 +2,6 @@
 /** @type {ReadonlySet<string>} */
 export const PARKED = new Set([
   "liveprices",
-  "cart",
 ]);
 
 /** @param {string} feature */

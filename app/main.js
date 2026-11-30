@@ -55,7 +55,6 @@ import { dinerFacts } from "./lib/annotate.js";
 import {
   tailorTable,
   newInvite,
-  krogerConsumeRedirect,
   krogerPricesById,
   krogerSearch,
   guestSession,
@@ -326,16 +325,6 @@ function App() {
   const [targets, setTargets] = useState(/** @type {Record<string, any> | null} */ (null));
 
   const [krogerLinkNote, setKrogerLinkNote] = useState("");
-  useEffect(() => {
-    const r = krogerConsumeRedirect();
-    if (r === "linked") {
-      setKrogerLinkNote("Kroger account linked, SEND TO CART is ready on List.");
-      // land on the List the note points at, not on Plan
-      window.location.hash = "#/list";
-    } else if (r === "error")
-      setKrogerLinkNote("Kroger sign-in did not complete. Try LINK KROGER again.");
-  }, []);
-
   const handleSaveEquipment = useCallback(async (/** @type {string[]} */ owned) => {
     const me = activeProfile();
     const cur = /** @type {any} */ (await readTargetsOf(me)) ?? {};

@@ -4,25 +4,14 @@ import { Fragment } from "preact";
 import { tokenBroken } from "../lib/github.js";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  krogerCartAdd,
-  krogerCartLink,
-  krogerLinked,
   krogerPricesById,
   krogerSearch,
-  krogerUnlink,
   scanPhoto,
   sampleVideoFrames,
   extractNarration,
   transcribeNarration,
   scanFrames,
   scanReceipt,
-  recordKrogerPush,
-  krogerPushLog,
-  cartSendsFor,
-  recordCartSend,
-  cartSentUpcsFor,
-  recordCartUpcs,
-  krogerLinkExpiry,
 } from "../lib/worker.js";
 import {
   aisleLabelsFromPins,
@@ -53,13 +42,7 @@ import {
   sectionOf,
   tripOf,
   isStapleRow,
-  cartPlan,
   checkFirstIds,
-  newCartLines,
-  notSentLines,
-  raisedCartLines,
-  moreThanSentLines,
-  alreadySentLines,
   priceFlag,
   labelLineFor,
 } from "../lib/shopping.js";
@@ -770,131 +753,6 @@ export function ShoppingView({
     onSavePrices(applyLivePrice(prices, homeStore, item.food, product, todayIso));
     advanceOrClose(item);
   };
-  const [cartNote, setCartNote] = useState("");
-  const [cartOff, setCartOff] = useState(false);
-  const [cartSent, setCartSent] = useState(0);
-  const [pushLog, setPushLog] = useState(/** @type {any[]} */ ([]));
-  useEffect(() => setPushLog(krogerPushLog()), []);
-  const [cartArmed, setCartArmed] = useState(false);
-  const shoppedOn = String(/** @type {any} */ (plan)?.fallback?.savedAt ?? "");
-  const cartWeek = String(/** @type {any} */ (plan)?.week ?? weekId);
-  const sentCount = Math.max(cartSent, cartSendsFor(cartWeek));
-  const cartOpen = shoppedOn !== "";
-  const plannedCart = cartPlan(
-    tripItems,
-    (food) => pinFor(pins, food, homeStore)?.upc,
-    (i) => itemCost(i, prices, homeStore)?.packs,
-    checkIds,
-  );
-  const cartRows = plannedCart.lines;
-  const notSentNotes = notSentLines(plannedCart.notSent, STORE_NAMES[homeStore] ?? "Kroger");
-  // a send after the first carries only products not yet sent this week, so
-  // a basic answered NEED IT later is one new line, not a second copy of the
-  // week. No record (an older send) = no shortcut, the full re-arm stands.
-  const [sentUpcs, setSentUpcs] = useState(
-    /** @type {import("../lib/shopping.js").SentEntry[]} */ ([]),
-  );
-  useEffect(() => setSentUpcs(cartSentUpcsFor(cartWeek)), [cartWeek]);
-  // the food a cart line is for, to tell a re-pinned product from a new food
-  const foodForUpc = (/** @type {string} */ upc) =>
-    tripItems.find((i) => pinFor(pins, i.food, homeStore)?.upc === upc)?.food;
-  const haveSent = sentCount > 0 && sentUpcs.length > 0;
-  const freshRows = haveSent ? newCartLines(cartRows, sentUpcs, foodForUpc) : [];
-  // a food already sent under another product (a REFRESH or re-pin gave it a
-  // new UPC) is held back and named, never sent a second time
-  const heldBackNotes = haveSent ? alreadySentLines(cartRows, sentUpcs, foodForUpc) : [];
-  const raisedNotes = haveSent
-    ? moreThanSentLines(
-        raisedCartLines(cartRows, sentUpcs).flatMap((r) => {
-          const food = foodForUpc(r.upc);
-          return food ? [{ food, more: r.more }] : [];
-        }),
-        STORE_NAMES[homeStore] ?? "Kroger",
-      )
-    : [];
-
-  const onePackPrice = (/** @type {string} */ upc) => {
-    const item = tripItems.find((i) => pinFor(pins, i.food, homeStore)?.upc === upc);
-    const c = item ? rowCost(item) : null;
-    return c ? c.cost / (c.packs ?? 1) : Infinity;
-  };
-  const testRows = [...cartRows]
-    .sort((a, b) => onePackPrice(a.upc) - onePackPrice(b.upc))
-    .slice(0, 3)
-    .map((r) => ({ ...r, quantity: 1 }));
-
-  const sendToKrogerCart = async (/** @type {{ test?: boolean, fresh?: boolean }} */ opts = {}) => {
-    const rows = opts.test === true ? testRows : opts.fresh === true ? freshRows : cartRows;
-    if (rows.length === 0) return;
-    // a test push is small and repeatable by design, and a fresh send holds
-    // only products never sent this week, so both skip the re-arm that
-    // protects the full list
-    if (opts.test !== true && opts.fresh !== true && sentCount > 0 && !cartArmed) {
-      setCartArmed(true);
-      setCartNote(
-        `already sent ${sentCount} time${sentCount === 1 ? "" : "s"}. Sending again ADDS another copy to your ${STORE_NAMES[homeStore] ?? "Kroger"} cart. Tap once more only if you really want doubles.`,
-      );
-      return;
-    }
-    setCartArmed(false);
-    setCartNote("sending…");
-    try {
-      if (!krogerLinked()) {
-        setCartNote("opening Kroger to sign in…");
-        location.href = await krogerCartLink();
-        return;
-      }
-      const sent = await krogerCartAdd(rows);
-      if (opts.test !== true) {
-        // a fresh send is part of the same week's cart, not another copy
-        if (opts.fresh !== true) {
-          setCartSent((n) => n + 1);
-          recordCartSend(cartWeek);
-        }
-        recordCartUpcs(
-          cartWeek,
-          rows.map((r) => ({ ...r, food: foodForUpc(r.upc) })),
-        );
-        setSentUpcs(cartSentUpcsFor(cartWeek));
-      }
-      recordKrogerPush({
-        ok: true,
-        rows,
-        test: opts.test === true,
-        store: homeStore,
-        message: `Kroger accepted ${sent} row${sent === 1 ? "" : "s"}`,
-      });
-      setPushLog(krogerPushLog());
-      // "sent", never "added": the public tier is add-only with no read-back,
-      // so an HTTP 200 is the ONLY evidence there is. Overclaiming here is
-      // how a missing item becomes a surprise at the pickup counter.
-      setCartNote(
-        `sent ${sent} row${sent === 1 ? "" : "s"} to your ${STORE_NAMES[homeStore] ?? "Kroger"} cart. Open the ${STORE_NAMES[homeStore] ?? "Kroger"} app to check it and place the order.`,
-      );
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "that did not work";
-      recordKrogerPush({
-        ok: false,
-        rows,
-        test: opts.test === true,
-        store: homeStore,
-        message: msg,
-      });
-      setPushLog(krogerPushLog());
-      if (/not set up yet/.test(msg)) {
-        setCartOff(true);
-        setCartNote("");
-        return;
-      }
-      if (/link expired|not linked/.test(msg)) {
-        krogerUnlink();
-        setCartNote("that link expired, tap again to sign in to Kroger");
-        return;
-      }
-      setCartNote(msg);
-    }
-  };
-
   const refreshLivePrices = async () => {
     if (!canLive || !onSavePrices || !prices || pinnedForStore.length === 0) return;
     setRefreshNote("refreshing…");
@@ -1684,151 +1542,6 @@ export function ShoppingView({
                 .join("; ")},
               so that food is not on your list.
             </p>`
-          }
-          ${
-            cartOpen &&
-            !isParked("cart") &&
-            html`
-              ${
-            canLive &&
-            cartOff &&
-            html`<p class="hint">
-              ⚠️ Cart push is switched off on the server, so nothing can be sent yet. This is a
-              configuration gap, not something you did wrong.
-            </p>`
-          }
-              ${
-            canLive &&
-            !cartOff &&
-            html`<div class="row">
-                <span class="k"
-                  >${
-                    // after a send the header says what was sent and what is
-                    // new, never "12 items ready to send" again (shrike UI 14)
-                    `${STORE_NAMES[homeStore] ?? "Kroger"} cart · ${
-                      sentCount === 0
-                        ? `${cartRows.length} items ready to send`
-                        : haveSent && freshRows.length > 0
-                          ? `sent, ${freshRows.length} new to send`
-                          : `sent${sentCount > 1 ? ` ${sentCount} times` : ""} this week`
-                    }`
-                  }</span
-                >
-                <button
-                  class="primary"
-                  disabled=${cartRows.length === 0 || cartNote === "sending…"}
-                  onClick=${() => sendToKrogerCart()}
-                >
-                  ${
-                    krogerLinked()
-                      ? `SEND TO ${(STORE_NAMES[homeStore] ?? "KROGER").toUpperCase()} CART`
-                      : "LINK KROGER"
-                  }
-                </button>
-              </div>
-              <p class="hint">
-                Adds your unticked items to your cart. It never orders: you pick a pickup time and
-                pay in the ${STORE_NAMES[homeStore] ?? "Kroger"} app. First check that app's store
-                says ${" "}${STORE_NAMES[homeStore] ?? homeStore}.
-              </p>
-              ${
-                sentCount > 0 &&
-                freshRows.length > 0 &&
-                html`<div class="row">
-                    <span class="k">${freshRows.length} new since you sent the cart</span>
-                    <button
-                      class="secondary"
-                      style="min-height: 44px"
-                      disabled=${cartNote === "sending…"}
-                      onClick=${() => sendToKrogerCart({ fresh: true })}
-                    >
-                      SEND ${freshRows.length} NEW ITEM${freshRows.length === 1 ? "" : "S"}
-                    </button>
-                  </div>
-                  <p class="hint">
-                    Sends only items added since your last send from this phone, for example a basic
-                    you just marked NEED IT. Nothing already in the cart is sent twice.
-                  </p>`
-              }
-              ${
-                testRows.length > 0 &&
-                html`<div class="row">
-                    <span class="k">test it first · ${testRows.length} cheap items, 1 each</span>
-                    <button
-                      class="secondary"
-                      disabled=${cartNote === "sending…"}
-                      onClick=${() => sendToKrogerCart({ test: true })}
-                    >
-                      SEND 3 TEST ITEMS
-                    </button>
-                  </div>
-                  <p class="hint">
-                    Sends 3 cheap items so you can check it works before the full list.
-                  </p>`
-              }`
-          }
-              ${canLive && cartNote && html`<p class="hint">${cartNote}</p>`}
-              ${
-            canLive &&
-            !cartOff &&
-            [...new Set([...notSentNotes, ...heldBackNotes, ...raisedNotes])].map(
-              (line) => html`<p class="hint notsent" key=${line}>${line}</p>`,
-            )
-          }
-              ${
-            canLive &&
-            html`<details class="pushlog">
-              <summary>
-                kroger status ·
-                ${krogerLinked() ? "linked" : "NOT LINKED, that is why nothing arrives"}
-              </summary>
-              ${
-                !krogerLinked() &&
-                html`<p class="hint">
-                  Signing in to the Pay Less app is <b>not</b> the same as linking Mise. Tap LINK
-                  KROGER above, finish Kroger's sign-in page, and let it bounce you back here, the
-                  link only exists once you land back in Mise.
-                </p>`
-              }
-              ${
-                krogerLinked() &&
-                html`<p class="hint">
-                  link valid until
-                  ${krogerLinkExpiry().slice(0, 16).replace("T", " ") || "unknown"}. Items land in
-                  whichever store your Kroger ACCOUNT has selected, and in its PICKUP basket, check
-                  that it says ${" "}${STORE_NAMES[homeStore] ?? homeStore}, and look under Pickup
-                  rather than Delivery.
-                </p>`
-              }
-              ${
-                pushLog.length === 0
-                  ? html`<p class="hint">
-                      No push has ever been made from this phone. If you tapped and saw nothing, the
-                      tap did not reach Kroger.
-                    </p>`
-                  : pushLog.map(
-                      (/** @type {any} */ e) =>
-                        html`<div class="pushrow">
-                          <p class="hint">
-                            <b>${e.ok ? "sent" : "FAILED"}</b>
-                            ${e.at.slice(0, 16).replace("T", " ")} ${e.test ? " (test)" : ""} ·
-                            ${e.store} · ${e.message}
-                          </p>
-                          <p class="hint mono">
-                            ${e.rows
-                              .map((/** @type {any} */ r) => `${r.upc} ×${r.quantity}`)
-                              .join("  ")}
-                          </p>
-                        </div>`,
-                    )
-              }
-              <p class="hint">
-                Search one of those UPCs in the Kroger app. Found = it arrived and the cart you are
-                looking at is the wrong one. Not found = it never arrived.
-              </p>
-            </details>`
-          }
-            `
           }
           ${
             !isParked("liveprices") &&

@@ -2273,23 +2273,13 @@ before it will apply, and the draft's food is screened against the OCCASION
 OWNER's `diet`/`avoidIngredients`/`avoidRecipes`: not the device owner's,
 whose allergens filtered the picker. A conflict blocks APPLY with no override.
 
-## Device-local Kroger cart records (localStorage, never synced)
+## Device-local Kroger cart records (retired)
 
-These live only in one phone's browser. They are not in the data repo, never
-sync, and a different phone starts with none.
-
-- `mise.kroger.sends`: `{ "<weekId>": <n> }`, how many full sends of that
-  week's list this phone made. It drives the "already sent" re-arm.
-- `mise.kroger.sentUpcs`: `{ "<weekId>": [ { "upc": "...", "quantity": 2, "food": "rice" } ] }`,
-  each product this phone sent, the total quantity sent (summed over sends)
-  and the food it was sent for. The older shapes are still read: a plain UPC
-  string, and `{ upc, quantity }` with no food. A missing quantity means it is
-  unknown and stays unknown on later sends, so a raised quantity is never
-  named for it. The food lets a REFRESH or re-pin, which gives a food a new
-  UPC, hold that food back from SEND N NEW ITEMS ("<food> was already sent as
-  another product. Check your cart.") instead of sending it twice. The 8 newest weeks are kept. A send of only new items skips any
-  product already here; if a re-BUILD wants more than was sent, the extra is
-  named ("N more than you sent. Add it in the <store> app.") and never re-sent.
+The Kroger cart send was removed with the parked features. A phone that once
+linked or sent may still hold `mise.kroger.access`, `mise.kroger.refresh`,
+`mise.kroger.expires`, `mise.kroger.log`, `mise.kroger.sends` and
+`mise.kroger.sentUpcs` in localStorage. Nothing reads or writes them now;
+they never synced and can be left alone.
 
 The kitchen rule's `onReadTargets` contract: a null result for an id means that
 profile is unread, and the check must refuse that person, never pass them.

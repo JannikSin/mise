@@ -14,13 +14,6 @@ preview_urls = false
 #                     open invite routes answer 503 and nothing is written)
 #   NTFY_TOPIC       (unguessable ntfy.sh topic David's phone subscribes to)
 #   KROGER_CLIENT_ID / KROGER_CLIENT_SECRET  (Kroger Developer API, /kroger/*)
-#   KROGER_STATE_SECRET  (any long random string; HMACs the OAuth state, which
-#                         is the ONLY thing stopping /kroger/cart/callback
-#                         being an open redirect)
-# Optional plain var, and the cart push stays dark (503) until it is set:
-#   KROGER_REDIRECT_URI  https://<this-worker>/kroger/cart/callback — must ALSO
-#                        be registered as a redirect URI on the Kroger app, and
-#                        that app needs the cart.basic:write scope granted.
 # Optional plain var, B4 (friend groups). Comma-separated "owner/repo" list of
 # ADDITIONAL private data repos this Worker will authenticate against, e.g.
 #   MISE_DATA_REPOS = "roommate/mise-data"
@@ -41,19 +34,6 @@ crons = ["0 * * * *"]
 # without this, console.log output exists only under a live `wrangler tail`
 [observability]
 enabled = true
-
-# THE CART WAS DARK FROM THE DAY IT SHIPPED (David, 2026-08-25: "it said not
-# linked and push failed"). krogerCartConfigured() requires FOUR values and only
-# two were ever set — KROGER_CLIENT_ID and KROGER_CLIENT_SECRET — so
-# /kroger/cart/link answered 503 "cart push not set up yet" every single time
-# and no link could ever be made. This is not sensitive (it is a public callback
-# URL) so it lives here in the open, where its absence is visible, rather than
-# as an invisible dashboard secret.
-#
-# STILL NEEDS DAVID: this exact URL must also be registered as a redirect URI on
-# his Kroger developer app, and that app needs the cart.basic:write scope.
-[vars]
-KROGER_REDIRECT_URI = "https://mise-worker.janniksin.workers.dev/kroger/cart/callback"
 
 [ai]
 binding = "AI"

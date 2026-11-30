@@ -38,8 +38,6 @@ import { kitchenHas, stapleAssumed,
   normalizeShoppingList,
   cycleDayPick,
   expiryFrom,
-  cartLines,
-  withCartSend,
   isStapleRow,
   recipeBought,
   CHECK_BASICS,
@@ -48,13 +46,6 @@ import { kitchenHas, stapleAssumed,
   withNeedIt,
   priceFlag,
   PRICE_FLAG_USD,
-  cartPlan,
-  notSentLines,
-  raisedCartLines,
-  moreThanSentLines,
-  withSentUpcs,
-  newCartLines,
-  alreadySentLines,
 } from "../app/lib/shopping.js";
 import { itemCost, tripTotal } from "../app/lib/prices.js";
 import { readFileSync } from "node:fs";
@@ -2190,62 +2181,6 @@ test("perishableStatus reads the stamped expiry when present", () => {
   );
 });
 
-test("rows sharing ONE product become ONE cart line, not seven", () => {
-  const items = [
-    { food: "broccoli", qty: 340, unit: "g" },
-    { food: "broccoli florets", qty: 340, unit: "g" },
-    { food: "frozen broccoli", qty: 340, unit: "g" },
-  ];
-  const lines = cartLines(
-    items,
-    () => "0001111041700",
-    () => 1,
-  );
-  assert.equal(lines.length, 1, "three rows on one UPC must send one line");
-  assert.equal(lines[0].quantity, 3, "and carry the summed count, not three lines of 1");
-});
-
-test("quantity is the REAL pack count, never a hard-coded 1", () => {
-  // 900 g of broccoli against a 12 oz bag is three bags, not one
-  const lines = cartLines(
-    [{ food: "broccoli", qty: 900, unit: "g" }],
-    () => "u1",
-    () => 3,
-  );
-  assert.equal(lines[0].quantity, 3);
-});
-
-test("an unpriced row still orders one package rather than vanishing", () => {
-  const lines = cartLines(
-    [{ food: "saffron", qty: 2, unit: "g" }],
-    () => "u1",
-    () => null,
-  );
-  assert.equal(lines.length, 1);
-  assert.equal(lines[0].quantity, 1);
-});
-
-test("checked and unpinned rows never reach the cart", () => {
-  const lines = cartLines(
-    [
-      { food: "broccoli", qty: 1, unit: "each", checked: true },
-      { food: "unpinned thing", qty: 1, unit: "each" },
-    ],
-    (f) => (f === "broccoli" ? "u1" : null),
-    () => 1,
-  );
-  assert.deepEqual(lines, []);
-});
-
-test("a line is clamped to what Kroger will accept", () => {
-  const lines = cartLines(
-    [{ food: "x", qty: 1, unit: "each" }],
-    () => "u1",
-    () => 500,
-  );
-  assert.equal(lines[0].quantity, 99);
-});
-
 test("isStapleRow: stock-up shelf rows are staples, this week's food is not", () => {
   const cat = {
     stores: ["pay-less"],
@@ -2441,35 +2376,6 @@ test("P+ on a food the shelf already counts confirms the count instead of laying
   assert.equal(r.shopping.items.length, 0, "and the list row still leaves");
 });
 
-test("a week's full cart sends are remembered per week, whatever else happens (2026-10-18)", () => {
-  let book = withCartSend({}, "2026-W43");
-  assert.deepEqual(book, { "2026-W43": 1 });
-  book = withCartSend(book, "2026-W43");
-  assert.equal(book["2026-W43"], 2, "a second full copy is counted, so the re-arm shows 2");
-  // only the 8 newest weeks are kept, so the record never grows without end
-  for (let w = 30; w < 42; w++) book = withCartSend(book, `2026-W${w}`);
-  assert.equal(Object.keys(book).length, 8);
-  assert.equal(book["2026-W43"], 2, "this week survives the pruning");
-  assert.equal(book["2026-W30"], undefined);
-});
-
-test("a row counted in pieces with no pack size sends that many pieces (2026-10-18)", () => {
-  const lines = cartLines(
-    [
-      { food: "sweet potatoes", qty: 10, unit: "each" },
-      { food: "banana", qty: 3.5, unit: "each" },
-      { food: "saffron", qty: 2, unit: "g" },
-    ],
-    (food) => `u-${food}`,
-    () => null,
-  );
-  assert.deepEqual(
-    lines.map((l) => l.quantity),
-    [10, 4, 1],
-    "pieces round up; a weighed unpriced row still sends one package",
-  );
-});
-
 // ---- Mise 2.0, I-09: the $15 flag -------------------------------------------
 
 test("a list row over $15 carries a plain flag saying to check the size (I-09)", () => {
@@ -2624,7 +2530,7 @@ test("HAVE IT records the basic in the pantry and the next BUILD leaves it off w
   assert.ok(rebuilt.items.some((i) => i.food === "olive oil"), "the unanswered basic is still there");
 });
 
-test("NEED IT moves a basic to its aisle and the cart, and a re-BUILD keeps the answer (I-10)", () => {
+test("NEED IT moves a basic to its aisle, and a re-BUILD keeps the answer (I-10)", () => {
   const { recipes, plan } = basicsWeek();
   const pantry = { items: [] };
   const list = deriveShoppingList(plan, recipes, pantry);
@@ -2635,13 +2541,9 @@ test("NEED IT moves a basic to its aisle and the cart, and a re-BUILD keeps the 
   const rebuilt = deriveShoppingList(plan, recipes, pantry, answered);
   assert.equal(rebuilt.items.find((i) => i.id === oil.id)?.needIt, true, "BUILD again keeps NEED IT");
   assert.ok(!checkFirstIds(rebuilt.items, pantry).has(oil.id));
-  const upc = (/** @type {string} */ f) => `u-${f}`;
-  const plan2 = cartPlan(rebuilt.items, upc, () => 1, checkFirstIds(rebuilt.items, pantry));
-  assert.ok(plan2.lines.some((l) => l.upc === "u-olive oil"), "olive oil goes to the cart");
-  assert.ok(!plan2.lines.some((l) => l.upc === "u-salt"), "salt, still unanswered, does not");
 });
 
-test("an unanswered basic stays in the total but out of the cart, and the cart says why (I-10)", () => {
+test("an unanswered basic stays in the total (I-10)", () => {
   const items = [
     { id: "salt", food: "salt", qty: 1, unit: "x" },
     { id: "chicken-thighs", food: "chicken thighs", qty: 600, unit: "g" },
@@ -2657,10 +2559,6 @@ test("an unanswered basic stays in the total but out of the cart, and the cart s
   assert.ok(hold.has("salt"));
   // the List prices tripItems whole: the held row is in it
   assert.ok(tripTotal(items, cat, "pay-less").subtotal >= 1.99 + 6, "salt counts in the total");
-  const planned = cartPlan(items, (f) => `u-${f}`, () => 1, hold);
-  assert.deepEqual(planned.lines, [{ upc: "u-chicken thighs", quantity: 1 }]);
-  assert.deepEqual(planned.notSent, [{ food: "salt", why: "check" }]);
-  assert.match(notSentLines(planned.notSent, "Pay Less")[0], /^Not sent: salt, you have not said if you have it\./);
 });
 
 test("the List assumes staples are on hand: out of the total, folded above the aisles, one tap to say he is out", () => {
@@ -2694,130 +2592,6 @@ test("a staple the pantry says nothing about counts as held; LOW, OUT or any pan
 });
 
 // ---- Mise 2.0: the cart names every row it did not send ---------------------
-
-test("a row with no store product is named after a send, with the reason in plain words (ponzu, 10/25 rehearsal)", () => {
-  const items = [
-    { id: "ponzu", food: "ponzu", qty: 1, unit: "x" },
-    { id: "rice", food: "jasmine rice", qty: 1, unit: "kg" },
-    { id: "milk", food: "milk", qty: 1, unit: "L", checked: true },
-  ];
-  const planned = cartPlan(items, (f) => (f === "ponzu" || f === "milk" ? null : `u-${f}`), () => 1);
-  assert.equal(planned.lines.length, 1);
-  assert.deepEqual(planned.notSent, [{ food: "ponzu", why: "product" }], "a ticked row is not named");
-  assert.deepEqual(notSentLines(planned.notSent, "Pay Less"), [
-    "Not sent: ponzu, no Pay Less product found. Add it in the Pay Less app.",
-  ]);
-});
-
-test("every unticked row either goes to the cart or is named, never skipped in silence", () => {
-  const items = [
-    { id: "a", food: "ponzu", qty: 1, unit: "x" },
-    { id: "b", food: "salt", qty: 1, unit: "x" },
-    { id: "c", food: "kosher salt", qty: 1, unit: "x" },
-    { id: "d", food: "broccoli", qty: 300, unit: "g" },
-    { id: "e", food: "frozen broccoli", qty: 300, unit: "g" },
-  ];
-  const upc = (/** @type {string} */ f) => (f === "ponzu" ? null : /broccoli/.test(f) ? "u-broc" : `u-${f}`);
-  const hold = checkFirstIds(items, { items: [] });
-  const planned = cartPlan(items, upc, () => 1, hold);
-  const named = new Set(planned.notSent.map((n) => n.food));
-  // two broccoli rows share one product: one line, two packages
-  assert.deepEqual(planned.lines, [{ upc: "u-broc", quantity: 2 }]);
-  assert.ok(named.has("ponzu"));
-  assert.ok(named.has("salt"), "salt and kosher salt are one jar, named once");
-  assert.equal(planned.notSent.length, 2);
-  // cartPlan with nothing held is exactly cartLines
-  assert.deepEqual(
-    cartPlan(items.slice(3), upc, () => 1).lines,
-    cartLines(items.slice(3), upc, () => 1),
-  );
-});
-
-test("a send after the first carries only products not yet in the cart, never a second copy", () => {
-  let book = withSentUpcs({}, "2026-W44", ["u-rice", "u-broc"]);
-  const lines = [
-    { upc: "u-rice", quantity: 1 },
-    { upc: "u-broc", quantity: 2 },
-    { upc: "u-salt", quantity: 1 },
-  ];
-  assert.deepEqual(newCartLines(lines, book["2026-W44"]), [{ upc: "u-salt", quantity: 1 }]);
-  book = withSentUpcs(book, "2026-W44", ["u-salt"]);
-  assert.deepEqual(newCartLines(lines, book["2026-W44"]), [], "nothing new after the salt went");
-  for (let w = 30; w < 42; w++) book = withSentUpcs(book, `2026-W${w}`, ["x"]);
-  assert.equal(Object.keys(book).length, 8, "only the 8 newest weeks are kept");
-  assert.ok(book["2026-W44"]);
-});
-
-test("a send of new items names a product whose quantity went up, and never sends it twice", () => {
-  // first send: 1 rice, 2 broccoli. A re-BUILD then wants 3 broccoli and a salt
-  let book = withSentUpcs({}, "2026-W44", [
-    { upc: "u-rice", quantity: 1 },
-    { upc: "u-broc", quantity: 2 },
-  ]);
-  const lines = [
-    { upc: "u-rice", quantity: 1 },
-    { upc: "u-broc", quantity: 3 },
-    { upc: "u-salt", quantity: 1 },
-  ];
-  const sent = book["2026-W44"];
-  assert.deepEqual(newCartLines(lines, sent), [{ upc: "u-salt", quantity: 1 }], "the whole broccoli is not re-sent");
-  assert.deepEqual(raisedCartLines(lines, sent), [{ upc: "u-broc", more: 1 }]);
-  assert.deepEqual(moreThanSentLines([{ food: "broccoli", more: 1 }], "Pay Less"), [
-    "broccoli: 1 more than you sent. Add it in the Pay Less app.",
-  ]);
-  // sending the salt keeps the broccoli count, so the extra is still named
-  book = withSentUpcs(book, "2026-W44", [{ upc: "u-salt", quantity: 1 }]);
-  assert.deepEqual(raisedCartLines(lines, book["2026-W44"]), [{ upc: "u-broc", more: 1 }]);
-  assert.deepEqual(newCartLines(lines, book["2026-W44"]), []);
-});
-
-test("the older sent record (plain UPC strings) still works and never names a raised quantity", () => {
-  const old = ["u-rice", "u-broc"];
-  const lines = [
-    { upc: "u-broc", quantity: 5 },
-    { upc: "u-salt", quantity: 1 },
-  ];
-  assert.deepEqual(newCartLines(lines, old), [{ upc: "u-salt", quantity: 1 }]);
-  assert.deepEqual(raisedCartLines(lines, old), [], "an unknown sent quantity is never guessed");
-  const merged = withSentUpcs({ "2026-W44": old }, "2026-W44", [{ upc: "u-salt", quantity: 2 }]);
-  assert.deepEqual(merged["2026-W44"], ["u-rice", "u-broc", { upc: "u-salt", quantity: 2 }]);
-});
-
-test("a food sent under one product is never sent again as a new product after a REFRESH, and is named", () => {
-  const book = withSentUpcs({}, "2026-W44", [
-    { upc: "u-rice-old", quantity: 1, food: "Rice" },
-    { upc: "u-broc", quantity: 2, food: "broccoli" },
-  ]);
-  const sent = book["2026-W44"];
-  assert.deepEqual(sent[0], { upc: "u-rice-old", quantity: 1, food: "Rice" }, "the food is recorded");
-  // REFRESH gave rice a new UPC; salt is genuinely new
-  const lines = [
-    { upc: "u-rice-new", quantity: 1 },
-    { upc: "u-broc", quantity: 2 },
-    { upc: "u-salt", quantity: 1 },
-  ];
-  const foodOf = (/** @type {string} */ u) => ({ "u-rice-new": "rice", "u-broc": "broccoli", "u-salt": "salt" })[u];
-  assert.deepEqual(newCartLines(lines, sent, foodOf), [{ upc: "u-salt", quantity: 1 }]);
-  assert.deepEqual(alreadySentLines(lines, sent, foodOf), ["rice was already sent as another product. Check your cart."]);
-  // an older record with no food still sends the new UPC, as before
-  assert.deepEqual(newCartLines(lines, ["u-rice-old", "u-broc"], foodOf).map((l) => l.upc), ["u-rice-new", "u-salt"]);
-});
-
-test("a product whose sent quantity was unknown stays unknown after later sends, so no 'more than you sent' is claimed", () => {
-  const book = withSentUpcs({ "2026-W44": ["u-broc"] }, "2026-W44", [{ upc: "u-broc", quantity: 2 }]);
-  assert.deepEqual(book["2026-W44"], ["u-broc"], "still unknown, not 2");
-  assert.deepEqual(raisedCartLines([{ upc: "u-broc", quantity: 5 }], book["2026-W44"]), []);
-  const withFood = withSentUpcs({ "2026-W44": ["u-broc"] }, "2026-W44", [{ upc: "u-broc", quantity: 2, food: "broccoli" }]);
-  assert.deepEqual(withFood["2026-W44"], [{ upc: "u-broc", food: "broccoli" }], "the food is learned, the quantity stays unknown");
-  assert.deepEqual(raisedCartLines([{ upc: "u-broc", quantity: 5 }], withFood["2026-W44"]), []);
-});
-
-test("a raised product that matches no trip item is dropped, never printed as 'an item'", () => {
-  const src = readFileSync(new URL("../app/views/shopping.js", import.meta.url), "utf8");
-  assert.doesNotMatch(src, /"an item"/);
-  assert.match(src, /return food \? \[\{ food, more: r\.more \}\] : \[\]/);
-  assert.match(src, /STORE_NAMES\[homeStore\] \?\? "Kroger",\s*\)\s*: \[\];/, "the store name is passed");
-});
 
 test("a PLENTY perishable expires: undated eggs buy, eggs asserted 3 days ago do not, undated broth never expires (P6)", async () => {
   const { plentyHolds, kitchenHas } = await import("../app/lib/shopping.js");
@@ -2945,8 +2719,3 @@ test("restoreFromCook never makes two rows with one id: an undated row of that i
   assert.ok(back.items.some((r) => r.id === "p-oats" && r.state === "plenty"), "the plenty row is untouched");
 });
 
-test("the test push sorts by one pack's price, not by pack count", () => {
-  const src = readFileSync(new URL("../app/views/shopping.js", import.meta.url), "utf8");
-  assert.match(src, /\.sort\(\(a, b\) => onePackPrice\(a\.upc\) - onePackPrice\(b\.upc\)\)/);
-  assert.doesNotMatch(src, /\.sort\(\(a, b\) => a\.quantity - b\.quantity\)/);
-});
