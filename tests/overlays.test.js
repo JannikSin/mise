@@ -21,11 +21,6 @@ const KNOWN_BLOCKERS = {
     file: "../app/views/recipe-peek.js",
     marker: "peek-close",
   },
-  ".tour": {
-    escape: "CLOSE TOUR button, outside the measured-card guard",
-    file: "../app/views/tour.js",
-    marker: "tour-escape",
-  },
 };
 
 /** Rules that cover the viewport and still take pointer events. */
@@ -67,17 +62,4 @@ test("the layers we know about are all still accounted for", () => {
   for (const selector of Object.keys(KNOWN_BLOCKERS)) {
     assert.ok(found.includes(selector), `${selector} is registered but no longer a blocking layer`);
   }
-});
-
-test("the tour's escape is not gated on a step resolving", () => {
-  // the precise regression: `rect &&` gates the card, and the card used to be
-  // the only thing carrying END
-  const src = readFileSync(new URL("../app/views/tour.js", import.meta.url), "utf8");
-  const escape = src.indexOf("tour-escape");
-  const cardGuard = src.indexOf("rect &&");
-  assert.ok(escape > 0, "the tour must carry an unconditional escape");
-  assert.ok(
-    cardGuard === -1 || escape < src.lastIndexOf("tour-card"),
-    "the escape must not sit inside the measured-card branch",
-  );
 });

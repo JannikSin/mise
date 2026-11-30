@@ -28,7 +28,6 @@ import {
   normalizeHousehold,
   setMemberRoles,
 } from "../lib/household.js";
-import { TOUR_STEPS, TOUR_TABS } from "../lib/tour.js";
 import { ProfileGateView } from "./profile-gate.js";
 import {
   boundaryOn,
@@ -69,8 +68,6 @@ const BUY_DAY_NAMES = [
  *   onSaveToken: () => void,
  *   onTestWrite: () => void,
  *   onExport: () => void,
- *   onReplayTour: () => void,
- *   tourState: import("../lib/tour.js").TourState | null,
  *   targets?: Record<string, any> | null,
  *   bankRecipes?: Record<string, any>[],
  *   onSaveEquipment?: (owned: string[]) => Promise<void>,
@@ -93,8 +90,6 @@ export function SystemView({
   onSaveToken,
   onTestWrite,
   onExport,
-  onReplayTour,
-  tourState,
   targets,
   bankRecipes,
   onSaveEquipment,
@@ -869,39 +864,6 @@ export function SystemView({
             days, follows a fixed script instead, and takes that person off shared tables while it
             runs.
           </p>
-        </div>`
-      }
-      ${
-        !isParked("tour") &&
-        html` <div class="tile">
-          <h2 class="k">Tour</h2>
-          <div class="row tourrow">
-            <span class="k">Guided tour</span>
-            <button class="secondary" onClick=${onReplayTour}>REPLAY THE TOUR</button>
-          </div>
-          ${
-          tourState &&
-          html`<p class="hint num">
-            last run:
-            ${tourState.status === "done" ? "finished" : `reached step ${tourState.lastStep} of ${TOUR_STEPS.length}`}
-          </p>`
-        }
-          <details class="whatlist">
-            <summary class="block-title">What everything does</summary>
-            ${Object.entries(TOUR_TABS).map(
-            ([route, tab]) => html`
-              <div class="batch" key=${route}>
-                <div class="k">${tab}</div>
-                ${TOUR_STEPS.filter((st) => st.route === route).map(
-                  (st) =>
-                    html`<div class="whatitem" key=${st.selector}>
-                      <b>${st.title}.</b> ${st.text}
-                    </div>`,
-                )}
-              </div>
-            `,
-          )}
-          </details>
         </div>`
       }
 

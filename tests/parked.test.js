@@ -15,19 +15,12 @@ test("the parked set is exactly what David parked on 2026-10-12 and 2026-10-16, 
       "occasions",
       "remedies",
       "tableweek",
-      "tour",
     ],
   );
   assert.equal(isParked("menu"), true);
   assert.equal(isParked("hall"), false, "hall trays were kept, never parked");
   assert.equal(isParked("invite"), false, "invites were kept, never parked");
   assert.equal(isParked("reroll"), false, "PICK DIFFERENT MEALS is back (2026-10-18)");
-});
-
-test("the tour offer is gated on the tour being parked", async () => {
-  const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("../app/main.js", import.meta.url), "utf8");
-  assert.match(src, /const tourOfferVisible =\s*!isParked\("tour"\) &&/);
 });
 
 test("fridge components are never auto-planned", async () => {

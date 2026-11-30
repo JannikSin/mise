@@ -9,7 +9,6 @@ export const PARKED = new Set([
   "cart",
   "cookbook",
   "dinnerchat",
-  "tour",
   "tableweek",
 ]);
 

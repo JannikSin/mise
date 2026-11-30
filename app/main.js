@@ -71,9 +71,6 @@ import { RecipeView } from "./views/recipe.js";
 import { RecipePeek } from "./views/recipe-peek.js";
 import { SystemView } from "./views/system.js";
 import { HallView } from "./views/hall.js";
-import { TourOverlay, TourOffer } from "./views/tour.js";
-import { readTourState, writeTourState } from "./lib/tour.js";
-import { isParked } from "./lib/parked.js";
 import { PlannerView } from "./views/planner.js";
 import { ShoppingView } from "./views/shopping.js";
 import { RemediesView } from "./views/remedies.js";
@@ -2528,54 +2525,6 @@ function App() {
     });
   };
 
-  const tourProfileId = activeProfile() ?? "";
-  const [tourRecord, setTourRecord] = useState(() =>
-    tourProfileId ? readTourState(tourProfileId) : null,
-  );
-  const [tourOpen, setTourOpen] = useState(/** @type {{ startStep: number } | null} */ (null));
-  const [tourOfferHidden, setTourOfferHidden] = useState(false);
-  // ANY bailed record offers resume — a lastStep threshold here once wedged
-  // the offer shut forever for someone who tapped END on the first step
-  const tourResumeStep = tourRecord?.status === "bailed" ? Math.max(1, tourRecord.lastStep) : null;
-  const tourOfferVisible =
-    !isParked("tour") &&
-    Boolean(tourProfileId) &&
-    !tourOpen &&
-    !tourOfferHidden &&
-    (tourRecord === null || tourResumeStep !== null);
-  const saveTour = useCallback(
-    (/** @type {import("./lib/tour.js").TourState} */ state) => {
-      if (!tourProfileId) return;
-      writeTourState(tourProfileId, state);
-      setTourRecord(state);
-    },
-    [tourProfileId],
-  );
-  const handleTourStart = useCallback(() => {
-    setTourOfferHidden(true);
-    setTourOpen({ startStep: tourResumeStep !== null ? tourResumeStep - 1 : 0 });
-  }, [tourResumeStep]);
-  const handleTourDismiss = useCallback(() => {
-    setTourOfferHidden(true);
-    saveTour({ status: "skipped", lastStep: tourRecord?.lastStep ?? 0 });
-  }, [saveTour, tourRecord]);
-  const handleTourEnd = useCallback(
-    (/** @type {"done" | "bailed"} */ status, /** @type {number} */ lastStep) => {
-      setTourOpen(null);
-      setTourOfferHidden(true); // ended by hand: don't re-offer this session
-      saveTour({ status, lastStep });
-    },
-    [saveTour],
-  );
-  const handleTourProgress = useCallback(
-    (/** @type {number} */ step) => saveTour({ status: "bailed", lastStep: step + 1 }),
-    [saveTour],
-  );
-  const handleReplayTour = useCallback(() => {
-    setTourOfferHidden(true);
-    setTourOpen({ startStep: 0 });
-  }, []);
-
   // Tables derivation (the Engineer seam): persisted `plan` state stays
   // PURE; virtual pinned entries exist only in this memo and the viewPlan
   // built from it. Any failure degrades to "no tables", never a broken app.
@@ -5019,8 +4968,6 @@ function App() {
         onSaveToken=${saveToken}
         onTestWrite=${testWrite}
         onExport=${handleExport}
-        onReplayTour=${handleReplayTour}
-        tourState=${tourRecord}
         targets=${targets}
         bankRecipes=${bankRecipes}
         onSaveEquipment=${handleSaveEquipment}
@@ -5047,23 +4994,6 @@ function App() {
       )}
     </nav>
     ${confirmAsk && html`<${ConfirmModal} message=${confirmAsk.message} onResolve=${settleConfirm} />`}
-    ${
-      tourOfferVisible &&
-      !loading &&
-      html`<${TourOffer}
-        resumeStep=${tourResumeStep}
-        onStart=${handleTourStart}
-        onDismiss=${handleTourDismiss}
-      />`
-    }
-    ${
-      tourOpen &&
-      html`<${TourOverlay}
-        startStep=${tourOpen.startStep}
-        onProgress=${handleTourProgress}
-        onEnd=${handleTourEnd}
-      />`
-    }
     ${
       peek &&
       html`<${RecipePeek}
@@ -5111,15 +5041,6 @@ function App() {
 /**
  * ?fresh=1 — the one-tap cure for a wedged install.
  */
-/**
- * ?notour=1 — drop the guided-tour state for every profile on this device.
- */
-if (location.search.includes("notour")) {
-  for (const k of Object.keys(localStorage)) {
-    if (k.startsWith("mise.tour.")) localStorage.removeItem(k);
-  }
-}
-
 if (new URLSearchParams(location.search).get("fresh") === "1") {
   const clean = location.href.split("?")[0] + location.hash;
   void (async () => {
