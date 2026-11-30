@@ -12,7 +12,7 @@
 // byte-different sw.js, the browser installs it (skipWaiting+claim), and
 // main.js reloads once on controllerchange so no load ever runs a half-old
 // module graph. tests/sw.test.js pins the SHELL list to the real app files.
-const CACHE_VERSION = "mise-shell-v403";
+const CACHE_VERSION = "mise-shell-v404";
 
 const SHELL = [
   "./suggest.css",
@@ -22,7 +22,6 @@ const SHELL = [
   "./manifest.webmanifest",
   "./app/styles.css",
   "./app/main.js",
-  "./app/types.js",
   "./app/lib/adherence.js",
   "./app/lib/annotate.js",
   "./app/lib/awake.js",

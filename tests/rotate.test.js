@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { rotateComponents, rotates, rotationLine } from "../app/lib/rotate.js";
+import { rotateComponents, rotates } from "../app/lib/rotate.js";
 
 const BANK = new URL("../../mise-data/recipes/", import.meta.url);
 const load = (id) => JSON.parse(readFileSync(new URL(`${id}.json`, BANK), "utf8"));
@@ -122,9 +122,3 @@ test("THE LIVE BOWL AND SMOOTHIE rotate, and hold their macros all week", () => 
   }
 });
 
-test("rotationLine says what is in it today and what it comes to", () => {
-  const line = rotationLine(rotateComponents(ROT, "2026-08-31"));
-  assert.match(line, /today:/);
-  assert.match(line, /kcal/);
-  assert.match(line, /g$/);
-});

@@ -45,15 +45,3 @@ export function appendWaste(existing, rows, todayIso, reason = "expired") {
   return { events };
 }
 
-/**
- * The review's tossed-vs-used input: events inside [fromIso, toIso].
- * @param {Record<string, any> | null | undefined} waste
- * @param {string} fromIso inclusive
- * @param {string} toIso inclusive
- * @returns {Record<string, any>[]}
- */
-export function wasteBetween(waste, fromIso, toIso) {
-  return (Array.isArray(waste?.events) ? waste.events : []).filter(
-    (/** @type {any} */ e) => typeof e.date === "string" && e.date >= fromIso && e.date <= toIso,
-  );
-}

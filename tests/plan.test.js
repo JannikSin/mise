@@ -5,12 +5,10 @@ import {
   shiftWeek,
   addEntry,
   removeEntryById,
-  moveEntry,
   normalizePlan,
   entriesAt,
   dayTotals,
   entryNutrition,
-  togglePinById,
   toggleSlotOut,
   outEntryAt,
   slotMacroEstimate,
@@ -29,8 +27,6 @@ import {
   mergeRecipePool,
   dietOf,
   prepSundayOf,
-  recipeGated,
-  unlockRecipe,
   switchCandidate,
   setEntryRecipe,
   settleTableEntry,
@@ -169,20 +165,6 @@ test("removeEntryById removes exactly one entry", () => {
   assert.equal(next.entries[0].recipeId, "congee");
 });
 
-test("moveEntry reassigns date+slot, keeping id and content", () => {
-  let plan = { week: "2026-W28", entries: [] };
-  plan = addEntry(plan, "2026-07-06", "dinner", { recipeId: "beef", servings: 2 });
-  const id = plan.entries[0].id;
-  const next = moveEntry(plan, id, "2026-07-07", "lunch");
-  assert.deepEqual(next.entries[0], {
-    id,
-    date: "2026-07-07",
-    slot: "lunch",
-    recipeId: "beef",
-    servings: 2,
-  });
-});
-
 test("normalizePlan preserves locked across a read-refresh (regression: was silently dropped)", () => {
   const raw = { week: "2026-W28", locked: true, entries: [] };
   assert.equal(normalizePlan(raw, "2026-W28").locked, true);
@@ -223,21 +205,6 @@ test("normalizePlan self-heal ids are DETERMINISTIC — two devices agree", () =
   );
   // identical twins in the same slot still get DISTINCT ids
   assert.notEqual(a.entries[0].id, a.entries[1].id);
-});
-
-test("togglePinById flips pinned on the matching entry and leaves others untouched", () => {
-  let plan = { week: "2026-W28", entries: [] };
-  plan = addEntry(plan, "2026-07-06", "dinner", { recipeId: "beef", servings: 1 });
-  plan = addEntry(plan, "2026-07-06", "dinner", { recipeId: "congee", servings: 1 });
-  const [a, b] = plan.entries;
-
-  const pinned = togglePinById(plan, a.id);
-  assert.equal(pinned.entries.find((e) => e.id === a.id)?.pinned, true);
-  assert.equal(pinned.entries.find((e) => e.id === b.id)?.pinned, undefined);
-  assert.deepEqual(plan.entries, [a, b]); // pure: original untouched
-
-  const unpinned = togglePinById(pinned, a.id);
-  assert.equal(unpinned.entries.find((e) => e.id === a.id)?.pinned, false);
 });
 
 test("setPlanLocked sets/clears locked without touching entries, and is pure", () => {
@@ -510,34 +477,6 @@ test("toggleEntryCooked confirms, and a second tap takes it back", () => {
   const undone = toggleEntryCooked(cooked, "a", "2026-07-24");
   assert.ok(!("cookedAt" in undone.entries[0]), "toggle off removes the field");
   assert.equal(plan.entries[0].cookedAt, undefined, "pure: input untouched");
-});
-
-test("the recipe gate hides the METHOD, and reads the HOUSE not the person", () => {
-  const plan = { week: "2026-W31", entries: [] };
-  // no receipt anywhere: the method waits
-  assert.equal(recipeGated(plan, "chili"), true);
-  // my own receipt opens it
-  assert.equal(recipeGated({ ...plan, shoppedAt: "2026-07-27" }, "chili"), false);
-  // and so does ANYONE in the house. This is the one that matters: a brigade
-  // has one cook and one receipt, so keying the gate to each person's own
-  // plan would hide every instruction from the three who never scan anything.
-  assert.equal(recipeGated(plan, "chili", true), false);
-});
-
-test("the per-meal override opens one recipe without faking a shop", () => {
-  const plan = { week: "2026-W31", entries: [] };
-  const after = unlockRecipe(plan, "chili");
-  assert.equal(recipeGated(after, "chili"), false, "this one opens");
-  assert.equal(recipeGated(after, "tagine"), true, "the rest still wait");
-  assert.equal(after.shoppedAt, undefined, "and no shop is invented");
-  // idempotent, and it survives a normalize round trip
-  assert.equal(unlockRecipe(after, "chili"), after);
-  assert.deepEqual(normalizePlan(after, "2026-W31").unlocked, ["chili"]);
-});
-
-test("a gate with no plan or no recipe never blocks anything", () => {
-  assert.equal(recipeGated(null, "chili"), false);
-  assert.equal(recipeGated({ week: "2026-W31", entries: [] }, ""), false);
 });
 
 test("switchCandidate cycles the same-slot pool in order and wraps", () => {

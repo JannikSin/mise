@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendWaste, wasteBetween } from "../app/lib/waste.js";
+import { appendWaste } from "../app/lib/waste.js";
 import { expirePerishables } from "../app/lib/shopping.js";
 
 test("expirePerishables returns the tossed rows, not just names", () => {
@@ -54,17 +54,3 @@ test("appendWaste is idempotent per (row, date, reason) — two devices, one eve
   assert.notEqual(later.events[0].id, later.events[1].id);
 });
 
-test("wasteBetween filters to the review window", () => {
-  const waste = {
-    events: [
-      { date: "2026-07-12", food: "a" },
-      { date: "2026-07-19", food: "b" },
-      { date: "2026-07-26", food: "c" },
-    ],
-  };
-  assert.deepEqual(
-    wasteBetween(waste, "2026-07-13", "2026-07-19").map((e) => e.food),
-    ["b"],
-  );
-  assert.deepEqual(wasteBetween(null, "2026-07-01", "2026-07-31"), []);
-});

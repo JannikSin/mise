@@ -654,33 +654,6 @@ export function removeEntryById(plan, id) {
   return { ...plan, entries: plan.entries.filter((e) => e.id !== id) };
 }
 
-/**
- * @param {Plan} plan
- * @param {string} id
- * @param {string} date
- * @param {string} slot
- * @returns {Plan}
- */
-export function moveEntry(plan, id, date, slot) {
-  return {
-    ...plan,
-    entries: plan.entries.map((e) => (e.id === id ? { ...e, date, slot } : e)),
-  };
-}
-
-/**
- * Flip one entry's pinned flag by id. Pure.
- * @param {Plan} plan
- * @param {string} id
- * @returns {Plan}
- */
-export function togglePinById(plan, id) {
-  return {
-    ...plan,
-    entries: plan.entries.map((e) => (e.id === id ? { ...e, pinned: !e.pinned } : e)),
-  };
-}
-
 /** The eating-out placeholder a slot's OUT toggle creates. */
 export const OUT_TEXT = "eating out";
 
@@ -1385,43 +1358,6 @@ export function setPlanShopped(plan, dateIso, spend) {
         }
       : {}),
   };
-}
-
-/**
- * Is this recipe's METHOD still behind the receipt?
- *
- * David, 2026-07-25: recipes should not show until the receipt is there. He
- * chose the soft version: the meal name, its macros and its ingredients stay
- * visible all week, and only the steps wait, with a per-meal override for the
- * nights you cook out of the pantry.
- *
- * `houseShopped` is the whole reason this takes three arguments. `shoppedAt`
- * lives on a profile's OWN week plan, but a brigade has one cook and one
- * receipt: Mom, Dad and Lena never scan anything, so keying the gate to
- * each person's own plan would hide every instruction from three of the four
- * of them permanently. The gate asks whether the HOUSE has shopped.
- * @param {Plan | null | undefined} plan
- * @param {string} recipeId
- * @param {boolean} [houseShopped] anyone in the house confirmed this week
- * @returns {boolean}
- */
-export function recipeGated(plan, recipeId, houseShopped) {
-  if (!plan || !recipeId) return false;
-  if (plan.shoppedAt || houseShopped) return false;
-  return !(plan.unlocked ?? []).includes(recipeId);
-}
-
-/**
- * "I already have this": open one recipe for the rest of the week without
- * pretending a shop happened. Pure, and idempotent.
- * @param {Plan} plan
- * @param {string} recipeId
- * @returns {Plan}
- */
-export function unlockRecipe(plan, recipeId) {
-  const unlocked = plan.unlocked ?? [];
-  if (!recipeId || unlocked.includes(recipeId)) return plan;
-  return { ...plan, unlocked: [...unlocked, recipeId] };
 }
 
 /**
