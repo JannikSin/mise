@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { weekAdherence, rankScoreboard } from "../app/lib/adherence.js";
+import { weekAdherence } from "../app/lib/adherence.js";
 
 // 2026-W30 = Mon Jul 20 .. Sun Jul 26; "today" Thu Jul 23 -> 3 elapsed days
 const WEEK = "2026-W30";
@@ -67,18 +67,6 @@ test("all cooked + receipt = 100, no phantom log component", () => {
   };
   const a = weekAdherence({ plan, weekId: WEEK, today: "2026-07-22" });
   assert.equal(a.score, 100);
-});
-
-test("rankScoreboard sorts by score desc, name as stable tiebreak", () => {
-  const rows = [
-    { name: "Mom", score: 80 },
-    { name: "David", score: 95 },
-    { name: "Lena", score: 80 },
-  ];
-  assert.deepEqual(
-    rankScoreboard(rows).map((r) => r.name),
-    ["David", "Lena", "Mom"],
-  );
 });
 
 test("an occasion day never counts against the score", () => {

@@ -2184,10 +2184,6 @@ button.linktext {
 
 /* ---- tables (shared meals, docs/tables-design.md) ---- */
 
-.tablecard.skipped {
-  opacity: 0.6;
-}
-
 .tableform input[type="text"],
 .tableform input:not([type]),
 .tableform select {
@@ -2232,26 +2228,10 @@ button.linktext {
   border-radius: 8px;
 }
 
-.seatservings {
-  width: 72px;
-  min-height: 44px;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  color: var(--text);
-  text-align: center;
-}
-
 /* AI features (menu scan, plate tailoring, dinner discussion) */
 .plateline {
   display: block;
   margin-top: 2px;
-}
-
-/* redflag was only styled inside .buildreport; table cards use it too
-   (conflicts, collisions, tailoring errors) */
-.tablecard .redflag {
-  color: var(--red);
 }
 
 /* Plan scoreboard (David's layout pick, 2026-07-23): the week as seven

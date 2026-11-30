@@ -73,7 +73,6 @@ import { ShoppingView } from "./views/shopping.js";
 import { AnnotateView } from "./views/annotate.js";
 import { AskView } from "./views/ask.js";
 import { TablesView } from "./views/tables.js";
-import { screenSeats } from "./lib/screen-seats.js";
 import { ConfirmModal } from "./views/confirm-modal.js";
 import { upsertDay, mergeProfileAnswers, enforcedFloors, enforcedCeilings } from "./lib/targets.js";
 import {
@@ -180,15 +179,12 @@ import {
   normalizeHousehold,
 } from "./lib/household.js";
 import { addHousemate } from "./lib/roommates.js";
-import { weekAdherence, rankScoreboard } from "./lib/adherence.js";
 import {
   normalizeEvents,
   eventsPathFor,
   deriveTables,
   mergeViewPlan,
   stripTableEntries,
-  addTable,
-  removeTable,
   patchSeat,
   setTableCooked,
   unsetTableCooked,
@@ -200,10 +196,6 @@ import {
   removeBrigade,
   effectiveBuyerOf,
   setTableTailor,
-  setTableSameForEveryone,
-  setTableBuyer,
-  setTableHead,
-  setTableGuests,
   cookOf,
   updateBrigade,
   rolledRule,
@@ -3021,64 +3013,6 @@ function App() {
     });
   };
 
-  /** claim (or release) ONE dinner's groceries from its card */
-  const handleSetBuyer = useCallback(
-    async (
-      /** @type {string} */ house,
-      /** @type {string} */ tableId,
-      /** @type {string | null} */ buyerId,
-    ) => {
-      if (house !== myHouseOf()) return;
-      const cur = houseEventsRef.current.find((h) => h.house === house)?.events;
-      if (!cur) return;
-      let next = setTableBuyer(cur, tableId, buyerId, localIsoDate(new Date()));
-      const claimed = next.tables.find((x) => x.id === tableId);
-      if (claimed) {
-        const recipe = bankRecipesRef.current.find((r) => r.id === claimed.recipeId);
-        if (buyerId) {
-          if (!parsePot(claimed.pot, recipe)) {
-            const pot = await potStringFor(claimed);
-            if (pot) next = setTablePot(next, tableId, pot, localIsoDate(new Date()));
-          }
-        } else if (!claimed.cookedAt) {
-          next = setTablePot(next, tableId, null, localIsoDate(new Date()));
-        }
-      }
-      writeHouseEvents(house, next);
-      rebuildListWithEvents(house, next);
-    },
-    // writeHouseEvents is declared later in this component but is
-    // identity-stable; body (call-time) reference is safe, the dep array
-    // must not touch it (TDZ at definition time)
-    [rebuildListWithEvents],
-  );
-
-  /** name the table's head — written ONLY by this human tap (spec §9/B5) */
-  const handleSetHead = useCallback(
-    (/** @type {string} */ house, /** @type {string} */ tableId, /** @type {string} */ headId) => {
-      if (house !== myHouseOf()) return;
-      const cur = houseEventsRef.current.find((h) => h.house === house)?.events;
-      if (!cur) return;
-      const next = setTableHead(cur, tableId, headId, localIsoDate(new Date()));
-      writeHouseEvents(house, next);
-    },
-    // writeHouseEvents: body-only reference, TDZ — see handleSetBuyer
-    [],
-  );
-
-  /** a guest is one more plate (7.4, canon P8): whole plates, 0..10 */
-  const handleSetGuests = useCallback(
-    (/** @type {string} */ house, /** @type {string} */ tableId, /** @type {number} */ guests) => {
-      if (house !== myHouseOf()) return;
-      const cur = houseEventsRef.current.find((h) => h.house === house)?.events;
-      if (!cur) return;
-      const next = setTableGuests(cur, tableId, guests, localIsoDate(new Date()));
-      writeHouseEvents(house, next);
-    },
-    // writeHouseEvents: body-only reference, TDZ — see handleSetBuyer
-    [],
-  );
-
   /** claim every unclaimed upcoming dinner (true) or release my claims (false) */
   const handleClaimAllDinners = useCallback(
     (/** @type {boolean} */ claim) => {
@@ -3110,7 +3044,7 @@ function App() {
       rebuildListWithEvents(house, next);
       return n;
     },
-    // writeHouseEvents: body-only reference, TDZ — see handleSetBuyer
+    // writeHouseEvents: body-only reference, TDZ (declared later in this component)
     [rebuildListWithEvents, me],
   );
 
@@ -3299,61 +3233,6 @@ function App() {
       note: day?.note ?? "",
     };
   }, [occasions, me]);
-
-  const handleCreateTable = useCallback(
-    (
-      /** @type {{ name: string, date: string, slot: string, recipeId: string, seats: import("./lib/tables.js").Seat[] }} */ t,
-    ) => {
-      const house = myHouseOf();
-      const cur =
-        houseEventsRef.current.find((h) => h.house === house)?.events ?? normalizeEvents(null);
-      writeHouseEvents(house, addTable(cur, t, localIsoDate(new Date())));
-    },
-    [writeHouseEvents],
-  );
-
-  const handleRemoveTable = useCallback(
-    async (/** @type {string} */ house, /** @type {string} */ id) => {
-      if (house !== myHouseOf()) return; // amendment 5: foreign houses are read-only
-      const cur = houseEventsRef.current.find((h) => h.house === house)?.events;
-      if (!cur) return;
-      const seats = cur.tables.find((t) => t.id === id)?.seats?.length ?? 0;
-      if (
-        seats > 1 &&
-        !(await askConfirm(
-          `Cancel this shared dinner for all ${seats} people? To bow out yourself, use SKIP MINE instead.`,
-        ))
-      )
-        return;
-      writeHouseEvents(house, removeTable(cur, id, localIsoDate(new Date())));
-    },
-    [writeHouseEvents, askConfirm],
-  );
-
-  const handleSameForEveryone = useCallback(
-    (/** @type {string} */ house, /** @type {string} */ tableId, /** @type {boolean} */ same) => {
-      const cur = houseEventsRef.current.find((h) => h.house === house)?.events;
-      if (!cur) return;
-      writeHouseEvents(
-        house,
-        setTableSameForEveryone(cur, tableId, same, localIsoDate(new Date())),
-      );
-    },
-    [writeHouseEvents],
-  );
-
-  const handlePatchSeat = useCallback(
-    (
-      /** @type {string} */ house,
-      /** @type {string} */ tableId,
-      /** @type {Partial<import("./lib/tables.js").Seat>} */ patch,
-    ) => {
-      const cur = houseEventsRef.current.find((h) => h.house === house)?.events;
-      if (!cur) return;
-      writeHouseEvents(house, patchSeat(cur, tableId, me, patch, localIsoDate(new Date())));
-    },
-    [writeHouseEvents],
-  );
 
   const handleCreateBrigade = useCallback(
     (
@@ -3803,11 +3682,6 @@ function App() {
   );
   runBrigadeRef.current = handleRunBrigade;
 
-  const handleSeatScreen = useCallback(async (/** @type {string} */ recipeId) => {
-    const recipe = recipesById(bankRecipesRef.current).get(recipeId);
-    return screenSeats(recipe, allProfilesRef.current, (id) => readTargetsOf(id).catch(() => null));
-  }, []);
-
   // THE KITCHEN RULE'S PEOPLE (2.0, I-08): each member's targets for the
   // rule form's plate screen; a read that fails is null, so the form says
   // "not checked" instead of passing the recipe
@@ -3892,57 +3766,6 @@ function App() {
     await write(`recipes/${recipe.id}.json`, /** @type {any} */ (promoted), { raw: true });
     setBankRecipes([...bankRecipesRef.current.filter((r) => r.id !== recipe.id), promoted]);
   }, []);
-
-  const [scoreboard, setScoreboard] = useState(
-    /** @type {{ id: string, name: string, emoji: string, score: number, cooked: { done: number, total: number }, shopped: boolean }[]} */ ([]),
-  );
-  useEffect(() => {
-    let alive = true;
-    const load = () => {
-      void (async () => {
-        const prof = await readProfiles();
-        if (!alive) return;
-        const meNow = activeProfile() ?? "david";
-        const myHouse = prof.profiles.find((p) => p.id === meNow)?.household ?? "home";
-        const members = prof.profiles.filter((p) => (p.household ?? "home") === myHouse);
-        const weekNow = isoWeekId(new Date());
-        const todayNow = localIsoDate(new Date());
-        const raws = await Promise.all(
-          members.map(async (p) => {
-            const prefix = p.id === "david" ? "" : `profiles/${p.id}/`;
-            const planRaw = await read(`${prefix}plans/${weekNow}.json`, { raw: true }).catch(
-              () => null,
-            );
-            return { p, planRaw };
-          }),
-        );
-        const anyShopped = raws.some((r) => Boolean(/** @type {any} */ (r.planRaw)?.shoppedAt));
-        const rows = raws.map(({ p, planRaw }) => {
-          const credited =
-            anyShopped && planRaw && !(/** @type {any} */ (planRaw).shoppedAt)
-              ? { .../** @type {any} */ (planRaw), shoppedAt: todayNow }
-              : planRaw;
-          return {
-            id: /** @type {string} */ (p.id),
-            name: /** @type {string} */ (p.name ?? p.id),
-            emoji: /** @type {string} */ (p.emoji ?? ""),
-            ...weekAdherence({
-              plan: /** @type {any} */ (credited),
-              weekId: weekNow,
-              today: todayNow,
-            }),
-          };
-        });
-        if (alive) setScoreboard(rankScoreboard(rows));
-      })();
-    };
-    load();
-    const unsub = onSyncChange(load);
-    return () => {
-      alive = false;
-      unsub();
-    };
-  }, [hasToken]);
 
   // Money ledger (roadmap M1): my house's who-owes-who from finished
   // tables. The COOK's device records each finished table exactly once
@@ -4597,30 +4420,15 @@ function App() {
         houseEvents=${visibleHouseEvents}
         profiles=${visibleProfiles}
         me=${me}
-        showScoreboard=${hasCap("scoreboard")}
         todayIso=${localIsoDate(new Date())}
         hasToken=${hasToken}
         repo=${repo}
-        tableConflicts=${tableDerived.conflicts}
-        tableCollisions=${tableDerived.collisions}
         bankRecipes=${bankRecipes}
-        onCreateTable=${handleCreateTable}
-        onRemoveTable=${handleRemoveTable}
-        onSetBuyer=${handleSetBuyer}
-        onSetHead=${handleSetHead}
-        onSetGuests=${handleSetGuests}
-        liveSynthFor=${liveSynthFor}
-        missingPlanWarning=${missingPlanWarning}
-        onPatchSeat=${handlePatchSeat}
-        onSeatScreen=${handleSeatScreen}
         onTailorTable=${handleTailorTable}
-        onSameForEveryone=${handleSameForEveryone}
-        scoreboard=${scoreboard}
         weekId=${weekId}
         onCreateBrigade=${handleCreateBrigade}
         onUpdateBrigade=${handleUpdateBrigade}
         onRemoveBrigade=${handleRemoveBrigade}
-        onRunBrigade=${handleRunBrigade}
         onAddToDinner=${(/** @type {string} */ date, /** @type {string} */ id) =>
           handleAddGuestSeat(date, id, ["dinner"])}
         onRemoveFromDinner=${handleRemoveGuestSeat}

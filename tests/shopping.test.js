@@ -2819,15 +2819,6 @@ test("a raised product that matches no trip item is dropped, never printed as 'a
   assert.match(src, /STORE_NAMES\[homeStore\] \?\? "Kroger",\s*\)\s*: \[\];/, "the store name is passed");
 });
 
-test("SET TABLE can never pass without a finished allergy check, and offers TRY AGAIN when it fails", () => {
-  const src = readFileSync(new URL("../app/views/tables.js", import.meta.url), "utf8");
-  assert.match(src, /SCREEN_TIMEOUT_MS = 15000/);
-  assert.match(src, /\.catch\(\(\) => \{[\s\S]*?setScreenFailed\(true\)/, "a failed check shows the retry");
-  assert.match(src, /if \(screenedFor !== tableForm\.recipeId\) return;/, "submit still needs a passed check");
-  assert.match(src, /Could not check allergies\. Check the phone has signal, then TRY AGAIN\./);
-  assert.match(src, /Checking everyone's allergies, a few seconds\./);
-});
-
 test("a PLENTY perishable expires: undated eggs buy, eggs asserted 3 days ago do not, undated broth never expires (P6)", async () => {
   const { plentyHolds, kitchenHas } = await import("../app/lib/shopping.js");
   const { localIsoDate } = await import("../app/lib/dates.js");

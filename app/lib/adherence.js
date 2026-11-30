@@ -37,14 +37,3 @@ export function weekAdherence({ plan, weekId, today }) {
 
   return { score, cooked, shopped };
 }
-
-/**
- * Sort a household's entries into the scoreboard (highest first, name as
- * the tiebreaker so the order is stable and undramatic).
- * @template {{ score: number, name: string }} T
- * @param {T[]} rows
- * @returns {T[]}
- */
-export function rankScoreboard(rows) {
-  return [...rows].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-}

@@ -199,8 +199,9 @@ app: a data-token holder can read this file directly.
   `targets.tracks`): the EXTRA app surfaces this profile has. ABSENT =
   everything (David, legacy installs: zero migration). `[]` = the family
   minimum: Plan, List, Today's family dinners, Settings, and nothing else.
-  Values consumed today: `"scoreboard"` (household scoreboard) and
-  `"money"` (List's who-owes-who tile). `"checkin"` retired 2026-08-09 with
+  Values consumed today: `"money"` (List's who-owes-who tile).
+  `"scoreboard"` (household scoreboard) retired with the parked People-tab
+  week list; the value is ignored if present. `"checkin"` retired 2026-08-09 with
   the in-app daily check-in (personal tracking lives in Crystal now); the
   value is ignored if present. Train stays governed by
   `trainingEnabled`. Read in `app/main.js` (`hasCap`), rendered down as

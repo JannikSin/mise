@@ -1,17 +1,10 @@
 import { html } from "htm/preact";
 import { tokenBroken } from "../lib/github.js";
 import { useEffect, useState } from "preact/hooks";
-import { datesOfWeek, recipesById, shiftWeek, SLOT_KEYS, SLOT_META } from "../lib/plan.js";
-import { parseLocalIso, isoWeekId, planStartIso } from "../lib/dates.js";
+import { recipesById, shiftWeek, SLOT_KEYS, SLOT_META } from "../lib/plan.js";
+import { parseLocalIso } from "../lib/dates.js";
 import {
-  SERVINGS_MIN,
-  SERVINGS_MAX,
-  clampGuests,
-  effectiveBuyerOf,
-  resolveHead,
   brigadeCovers,
-  brigadeDaysLeft,
-  breakOn,
   namedSlotLine,
   ruleRecipeCheck,
   sundayBatchOn,
@@ -20,12 +13,9 @@ import {
   batchesOnSave,
 } from "../lib/tables.js";
 import { autoPlanEligible } from "../lib/plan.js";
-import { brigadeRunLines, cookDaysLabel } from "./brigade-lines.js";
-import { isParked } from "../lib/parked.js";
+import { cookDaysLabel } from "./brigade-lines.js";
 import { PeopleSection } from "./people.js";
 
-/** How long SET TABLE waits on the allergy check before offering TRY AGAIN. */
-const SCREEN_TIMEOUT_MS = 15000;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** [2, 3, 4] -> "Tue, Wed and Thu" */
 const dayList = (/** @type {number[] | undefined} */ ds) => {
@@ -53,27 +43,12 @@ const SLOTS = SLOT_KEYS.map((key) => ({ key, ...(SLOT_META[key] ?? { label: key,
  *   todayIso: string,
  *   hasToken: boolean,
  *   repo: Record<string, any> | null,
- *   tableConflicts: { table: import("../lib/tables.js").TableEvent, reasons: string[] }[],
- *   tableCollisions: import("../lib/tables.js").TableEvent[],
  *   bankRecipes: Record<string, any>[],
- *   onCreateTable: (t: { name: string, date: string, slot: string, recipeId: string, seats: import("../lib/tables.js").Seat[] }) => void,
- *   onRemoveTable: (house: string, id: string) => void,
- *   onSetBuyer?: (house: string, tableId: string, buyerId: string | null) => void,
- *   onSetHead?: (house: string, tableId: string, headId: string) => void,
- *   onSetGuests?: (house: string, tableId: string, guests: number) => void,
- *   liveSynthFor?: (t: import("../lib/tables.js").TableEvent) => { synthMode: string } | null,
- *   missingPlanWarning?: (t: import("../lib/tables.js").TableEvent) => string | null,
- *   onPatchSeat: (house: string, tableId: string, patch: Partial<import("../lib/tables.js").Seat>) => void,
- *   onSameForEveryone?: (house: string, tableId: string, same: boolean) => void,
- *   onSeatScreen: (recipeId: string) => Promise<Record<string, string[]>>,
  *   onTailorTable: (house: string, tableId: string) => Promise<void>,
- *   scoreboard: { id: string, name: string, emoji: string, score: number, cooked: { done: number, total: number }, shopped: boolean }[],
  *   weekId: string,
  *   onCreateBrigade: (b: { name: string, memberIds: string[], slots: string[], cookId?: string, from: string, until: string, cookDays?: number[], slotRecipes?: Record<string, string[]> }) => void,
  *   onUpdateBrigade?: (id: string, patch: Record<string, any>) => void,
  *   onRemoveBrigade: (id: string) => void,
- *   onRunBrigade: (id: string, week: string, regenerate?: boolean) => Promise<{ made: number, thin: { slot: string, available: number }[], report?: { date: string, seatId: string, kcal: number, protein: number, dayKcal: number, dayProtein: number, share?: number, status: string }[], swept?: { swaps: number, saved: number }, swiped?: { date: string, slot: string }[], assumed?: { id: string, slot: string }[] }>,
- *   showScoreboard?: boolean,
  *   onAddToDinner?: (date: string, profileId: string) => Promise<{ note: string, retry: boolean }>,
  *   onRemoveFromDinner?: (date: string, profileId: string) => void,
  *   onLinkRoommate?: (profileId: string) => Promise<string>,
@@ -92,27 +67,12 @@ export function TablesView({
   todayIso,
   hasToken,
   repo,
-  tableConflicts,
-  tableCollisions,
   bankRecipes,
-  onCreateTable,
-  onRemoveTable,
-  onSetBuyer = undefined,
-  onSetHead = undefined,
-  onSetGuests = undefined,
-  liveSynthFor = undefined,
-  missingPlanWarning = undefined,
-  onPatchSeat,
-  onSameForEveryone,
-  onSeatScreen,
   onTailorTable,
-  scoreboard,
   weekId,
   onCreateBrigade,
   onUpdateBrigade = undefined,
   onRemoveBrigade,
-  onRunBrigade,
-  showScoreboard = true,
   onAddToDinner = undefined,
   onRemoveFromDinner = undefined,
   onLinkRoommate = undefined,
@@ -144,23 +104,6 @@ export function TablesView({
         // not alphabetical; unknown slots sort last
         (SLOT_KEYS.indexOf(a.t.slot) + 1 || 99) - (SLOT_KEYS.indexOf(b.t.slot) + 1 || 99),
     );
-  const synthCounts = liveSynthFor
-    ? myTables.reduce(
-        (acc, { t }) => {
-          const solved = liveSynthFor(t)?.synthMode === "solved";
-          return {
-            tailored: acc.tailored + (solved ? 1 : 0),
-            uniform: acc.uniform + (solved ? 0 : 1),
-          };
-        },
-        { tailored: 0, uniform: 0 },
-      )
-    : null;
-  const conflictIds = new Set((tableConflicts ?? []).map((c) => c.table.id));
-  const collisionIds = new Set((tableCollisions ?? []).map((t) => t.id));
-  const nameOf = (/** @type {string} */ id) =>
-    (profiles ?? []).find((p) => p.id === id)?.name ?? id;
-  const profilesById = new Map((profiles ?? []).map((p) => [p.id, p]));
   const tokenBlocked = !hasToken || tokenBroken(repo?.auth);
 
   // AI plate-tailoring per table: busy flag + last error, keyed by table id
@@ -213,7 +156,6 @@ export function TablesView({
       null
     ),
   );
-  const [brigadeBusy, setBrigadeBusy] = useState(/** @type {string | null} */ (null));
   // the run's result, one line per fact — a 7-day 2-person report as a single
   // semicolon-joined sentence was an unreadable wall on a phone (Final Gate)
   const [brigadeNote, setBrigadeNote] = useState(/** @type {string[]} */ ([]));
@@ -403,33 +345,6 @@ export function TablesView({
     setBrigadeForm(null);
   };
 
-  const runBrigade = async (
-    /** @type {string} */ id,
-    /** @type {boolean} */ regenerate,
-    /** @type {string} */ runWeek = weekId,
-  ) => {
-    setBrigadeBusy(id);
-    setBrigadeNote([]);
-    try {
-      const result = /** @type {any} */ (await onRunBrigade(id, runWeek, regenerate));
-      // ONE wording for both screens (brigade-lines.js): the Plan tab's
-      // GENERATE reports the same run the same way
-      setBrigadeNote(
-        brigadeRunLines(result, {
-          runWeek,
-          todayIso,
-          nameOf: (/** @type {string} */ pid) =>
-            (profiles ?? []).find((p) => p.id === pid)?.name ?? pid,
-        }),
-      );
-    } catch {
-      setBrigadeNote([
-        "Could not set the week, something failed while composing it. Try again; if it keeps failing, check SYS for a sync problem.",
-      ]);
-    }
-    setBrigadeBusy(null);
-  };
-
   const activeBrigade =
     ((houseEvents ?? []).find((h) => h.house === myHouse)?.events?.brigades ?? [])
       .filter((b) => (b.until ?? "9999-12-31") >= todayIso)
@@ -448,324 +363,6 @@ export function TablesView({
       dinnerGuests[t.date] = [...new Set([...(dinnerGuests[t.date] ?? []), st.id])];
     }
   }
-  // CREATE TABLE form state
-  const [tableForm, setTableForm] = useState(
-    /** @type {null | { name: string, date: string, slot: string, recipeId: string, seats: Record<string, { in: boolean, servings: number }> }} */ (
-      null
-    ),
-  );
-  const [seatWarnings, setSeatWarnings] = useState(/** @type {Record<string, string[]>} */ ({}));
-  const openTableForm = () => {
-    /** @type {Record<string, { in: boolean, servings: number }>} */
-    const seats = {};
-    for (const p of profiles ?? []) seats[p.id] = { in: p.id === me, servings: 1 };
-    const bank = bankRecipes ?? [];
-    const firstDinner = bank.find((r) => r.mealType === "dinner");
-    setSeatWarnings({});
-    setTableForm({
-      name: "",
-      date: todayIso,
-      slot: "dinner",
-      recipeId: firstDinner?.id ?? bank[0]?.id ?? "",
-      seats,
-    });
-  };
-  const [screenedFor, setScreenedFor] = useState(/** @type {string | null} */ (null));
-  const [screenFailed, setScreenFailed] = useState(false);
-  const [screenTry, setScreenTry] = useState(0);
-  useEffect(() => {
-    if (!tableForm?.recipeId) return;
-    const id = tableForm.recipeId;
-    let alive = true;
-    setSeatWarnings({});
-    setScreenedFor(null);
-    setScreenFailed(false);
-    const timer = setTimeout(() => {
-      if (alive) setScreenFailed(true);
-    }, SCREEN_TIMEOUT_MS);
-    onSeatScreen(id)
-      .then((w) => {
-        if (!alive) return;
-        clearTimeout(timer);
-        setSeatWarnings(w);
-        setScreenedFor(id);
-        setScreenFailed(false);
-      })
-      .catch(() => {
-        if (!alive) return;
-        clearTimeout(timer);
-        setScreenFailed(true);
-      });
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [tableForm?.recipeId, screenTry]);
-  const submitTable = () => {
-    if (!tableForm || !tableForm.recipeId || !tableForm.date) return;
-    if (tableForm.date < todayIso) return; // past tables can't be set
-    if (screenedFor !== tableForm.recipeId) return; // the allergy check has not finished
-    const seats = Object.entries(tableForm.seats)
-      .filter(([id, v]) => v.in && (seatWarnings[id] ?? []).length === 0)
-      .map(([id, v]) => ({ id, servings: v.servings }));
-    if (seats.length === 0) return;
-    onCreateTable({
-      name: tableForm.name.trim() || "Table",
-      date: tableForm.date,
-      slot: tableForm.slot,
-      recipeId: tableForm.recipeId,
-      seats,
-    });
-    setTableForm(null);
-  };
-
-  // the family dinners, hoisted so they render at the TOP of the page
-  const dinnerBlock = html`
-    ${
-      tokenBlocked &&
-      myTables.length > 0 &&
-      html`<p class="hint">
-        ✨ plate tailoring needs the token,
-        ${tokenBroken(repo?.auth) ? "fix it in Settings" : "connect it in Settings"}
-      </p>`
-    }
-    ${
-      myTables.length === 0 &&
-      !tableForm &&
-      html`<p class="hint">
-        no upcoming tables. To plan the whole week: SET WHO COOKS creates the standing arrangement,
-        then SET THIS WEEK fills every shared meal to each person's calorie and protein numbers. For
-        one meal, set a table below or talk it out on
-        <a href="#/dinner">tonight's dinner</a>.
-      </p>`
-    }
-    ${
-      showScoreboard &&
-      synthCounts &&
-      myTables.length > 0 &&
-      html`<p class="hint" role="status">
-        plates engine, upcoming: ${synthCounts.tailored} tailored · ${synthCounts.uniform} uniform
-      </p>`
-    }
-    ${myTables.map(({ house, t }, idx) => {
-      const prev = myTables[idx - 1];
-      const dayHead =
-        !prev || prev.t.date !== t.date
-          ? html`<h3 class="block-title">
-              ${
-                t.date === todayIso
-                  ? "Today"
-                  : parseLocalIso(t.date).toLocaleDateString([], {
-                      weekday: "long",
-                      month: "short",
-                      day: "numeric",
-                    })
-              }
-            </h3>`
-          : "";
-      const mySeat = (t.seats ?? []).find((s) => s.id === me);
-      const skipped = mySeat?.status === "skipped";
-      const conflicted = conflictIds.has(t.id);
-      const namedOk = (t.seats ?? []).some((s) => s.id === t.cookId && s.status !== "skipped");
-      const cookShown = /** @type {string} */ (
-        namedOk
-          ? t.cookId
-          : ((t.seats ?? []).find((s) => s.status !== "skipped")?.id ?? t.cookId ?? "")
-      );
-      const headId = resolveHead(t, profiles ?? []);
-      const guestCount = clampGuests(t);
-      const planWarn = !t.buyerId && missingPlanWarning ? missingPlanWarning(t) : null;
-      return html`
-        ${dayHead}
-        <div class="tile tablecard ${skipped ? "skipped" : ""}" key=${t.id}>
-          <div class="k">
-            🍽 ${t.name} ·
-            ${`${parseLocalIso(t.date).toLocaleDateString([], {
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-            })} ${SLOT_META[t.slot]?.label ?? t.slot}`}
-            · ${byId.get(t.recipeId)?.name ?? t.recipeId}
-            ${house !== myHouse && html` · at ${house}`}
-          </div>
-          ${
-            t.cookId &&
-            html`<div class="d">
-              👨‍🍳 <strong>${nameOf(cookShown)}${cookShown === me ? " (you)" : ""}</strong> cooks${
-                cookShown !== t.cookId
-                  ? html`<span class="hint"> (${nameOf(t.cookId)} is out)</span>`
-                  : ""
-              }
-            </div>`
-          }
-          ${
-            headId &&
-            html`<div class="d">
-              🪑 <strong>${nameOf(headId)}${headId === me ? " (you)" : ""}</strong>'s table
-              ${
-                headId !== me &&
-                mySeat &&
-                !t.sameForEveryone &&
-                (t.tailor || tailorErr[t.id]) &&
-                html`<span class="hint"> · only ${nameOf(headId)} can redo these plates</span>`
-              }
-            </div>`
-          }
-          ${(() => {
-            const eb = effectiveBuyerOf(t, house, profilesById);
-            return eb
-              ? html`<div class="d">
-                  🛒 <strong>${nameOf(eb)}${eb === me ? " (you)" : ""}</strong>
-                  buys the
-                  groceries${!t.buyerId ? html`<span class="hint"> · the brigade's cook</span>` : ""}
-                </div>`
-              : html`<div class="d hint">🛒 nobody has claimed the groceries yet</div>`;
-          })()}
-          <div class="d num">
-            ${
-              (t.seats ?? [])
-                .map((s) => `${nameOf(s.id)}${s.status === "skipped" ? " (out)" : ""}`)
-                .join(" · ")
-            }
-          </div>
-          ${
-            conflicted &&
-            html`<div class="d num redflag">
-              ⚠ conflicts with your diet list, not added to your plan
-            </div>`
-          }
-          ${
-            collisionIds.has(t.id) &&
-            html`<div class="d num redflag">
-              your ${SLOT_META[t.slot]?.full ?? t.slot} that day is pinned or marked OUT, unpin or
-              clear it to sit at this table
-            </div>`
-          }
-          ${
-            // R6: only a CONFIGURED seat whose plan never synced to this
-            // device warns, anchored to the claim about to happen — an
-            // unconfigured seat is a normal plate and stays silent
-            planWarn && html`<div class="d num redflag" role="status">⚠ ${planWarn}</div>`
-          }
-          ${
-            t.tailor &&
-            !t.sameForEveryone &&
-            html`<div class="d hint" role="status">
-              ✨ plates are set: the cook sees them on the serve step, yours is on your plan
-            </div>`
-          }
-          ${
-            tailorErr[t.id] &&
-            html`<div class="d num redflag" role="status">${tailorErr[t.id]}</div>`
-          }
-          ${
-            t.sameForEveryone &&
-            html`<div class="d hint">🍲 everyone eats the same tonight, no per-person plates</div>`
-          }
-          <div class="actions wrap">
-            ${
-              mySeat &&
-              headId === me &&
-              !t.sameForEveryone &&
-              (t.tailor || tailorErr[t.id] || tailorBusy === t.id) &&
-              html`<button
-                class="secondary"
-                disabled=${
-                  tailorBusy === t.id ||
-                  tokenBlocked ||
-                  (t.seats ?? []).every((s) => s.status === "skipped")
-                }
-                onClick=${() => runTailor(house, t.id)}
-              >
-                ${tailorBusy === t.id ? "TAILORING…" : "✨ REDO PLATES"}
-              </button>`
-            }
-            ${
-              // any seated person can take the table (spec §9): one tap, the
-              // card's own line names who has it, no confirmation ceremony
-              mySeat &&
-              onSetHead &&
-              headId !== me &&
-              house === myHouse &&
-              html`<button class="secondary" onClick=${() => onSetHead(house, t.id, me)}>
-                🪑 I'LL SET THE PLATES
-              </button>`
-            }
-            ${
-              // A GUEST IS ONE MORE PLATE (7.4, canon P8): the same pot with
-              // extra plates on a sensible default — the tap adds one, long
-              // context lives in the card line the count renders on
-              mySeat &&
-              house === myHouse &&
-              onSetGuests &&
-              html`<button
-                class="secondary"
-                aria-label="Add a guest plate to ${t.name || "this table"} (currently ${guestCount})"
-                onClick=${() => onSetGuests(house, t.id, guestCount + 1)}
-              >
-                ➕ GUEST PLATE${guestCount ? ` (${guestCount})` : ""}
-              </button>`
-            }
-            ${
-              mySeat &&
-              house === myHouse &&
-              onSetGuests &&
-              guestCount > 0 &&
-              html`<button
-                class="secondary"
-                aria-label="Remove a guest plate from ${t.name || "this table"}"
-                onClick=${() => onSetGuests(house, t.id, guestCount - 1)}
-              >
-                ➖ GUEST
-              </button>`
-            }
-            ${
-              // the EXCEPTION now takes the tap, not the rule
-              mySeat &&
-              house === myHouse &&
-              onSameForEveryone &&
-              html`<button
-                class="secondary"
-                onClick=${() => onSameForEveryone(house, t.id, !t.sameForEveryone)}
-              >
-                ${t.sameForEveryone ? "✨ TAILOR IT AFTER ALL" : "🍲 SAME FOR EVERYONE"}
-              </button>`
-            }
-            ${
-              house === myHouse &&
-              !effectiveBuyerOf(t, house, profilesById) &&
-              onSetBuyer &&
-              html`<button class="primary" onClick=${() => onSetBuyer(house, t.id, me)}>
-                🛒 I'LL BUY THIS
-              </button>`
-            }
-            ${
-              t.buyerId === me &&
-              onSetBuyer &&
-              html`<button class="secondary" onClick=${() => onSetBuyer(house, t.id, null)}>
-                RELEASE, NOT BUYING
-              </button>`
-            }
-            ${
-              mySeat &&
-              html`<button
-                class="secondary"
-                onClick=${() => onPatchSeat(house, t.id, { status: skipped ? "in" : "skipped" })}
-              >
-                ${skipped ? "REJOIN" : "SKIP MINE"}
-              </button>`
-            }
-            ${
-              house === myHouse &&
-              html`<button class="secondary" onClick=${() => onRemoveTable(house, t.id)}>
-                CANCEL TABLE
-              </button>`
-            }
-          </div>
-        </div>
-      `;
-    })}
-  `;
 
   return html`
     <div class="view">
@@ -789,262 +386,6 @@ export function TablesView({
         onAddAllergy=${onAddAllergy}
       />
 
-      ${
-        !isParked("tableweek") &&
-        html`
-      <div class="hero">
-        <h1>${activeBrigade ? "Table" : "Today"}<span>.</span></h1>
-        <div class="sub">
-          ${
-            activeBrigade
-              ? "the week's shared meals, who cooks, what to prep"
-              : "what's for dinner, who's cooking"
-          }
-        </div>
-      </div>
-
-      <div class="actions">
-        <a class="secondary linkbtn" href="#/ask"
-          >💬 ask anything, cooking, the plan, the list →</a
-        >
-      </div>
-
-      <h2 class="block-title">
-        ${activeBrigade ? `${activeBrigade.name}: the week` : "Family dinners"}
-      </h2>
-      <p class="hint">
-        ${
-          activeBrigade
-            ? "every meal the brigade has set, breakfasts through dinners, grouped by day with the cook named. One pot, everyone's own portion; the cook buys, and money settles on the List tab."
-            : "every shared meal coming up, with the cook named. One pot, everyone's own portion; money from finished dinners settles on the List tab."
-        }
-      </p>
-      `
-      }
-      ${
-        !isParked("tableweek") &&
-        html`
-      ${
-        activeBrigade &&
-        activeBrigade.rotateCooks &&
-        html`<p class="hint" role="note">
-          👨‍🍳
-          ${(() => {
-            const out = [];
-            const start = new Date(`${todayIso}T12:00:00`);
-            for (let i = 0; i < 7; i++) {
-              const d = new Date(start);
-              d.setDate(d.getDate() + i);
-              const iso = d.toISOString().slice(0, 10);
-              if (!brigadeCovers(activeBrigade, iso)) continue;
-              const off = Math.round((Date.parse(iso) - Date.parse(activeBrigade.from)) / 86400000);
-              const ids = activeBrigade.memberIds;
-              const id = ids[((off % ids.length) + ids.length) % ids.length];
-              const p = (profiles ?? []).find((x) => x.id === id);
-              out.push(
-                `${d.toLocaleDateString([], { weekday: "short" })} ${p?.name ?? id}${id === me ? " (you)" : ""}`,
-              );
-            }
-            return out.join(" · ");
-          })()}
-        </p>`
-      }
-      ${
-        activeBrigade &&
-        (() => {
-          const end = new Date(`${todayIso}T12:00:00`);
-          end.setDate(end.getDate() + 7);
-          const endIso = end.toISOString().slice(0, 10);
-          const seen = new Set();
-          const make = [];
-          const fresh = [];
-          for (const { t } of myTables) {
-            if (t.date > endIso) continue;
-            const r = byId.get(t.recipeId);
-            if (!r || seen.has(r.id)) continue;
-            seen.add(r.id);
-            const comp = r.batchPrep?.sundayComponent;
-            if (comp) make.push({ id: r.id, name: r.name, text: comp });
-            else fresh.push(r.name);
-          }
-          if (make.length === 0 && fresh.length === 0) return "";
-          return html`<div class="tile" role="note">
-            <div class="k">🍳 Batch prep: make once, eat all week</div>
-            ${make.map(
-              (m) => html`<div class="d" key=${m.id}><strong>${m.name}</strong>: ${m.text}</div>`,
-            )}
-            ${
-              fresh.length > 0 &&
-              html`<p class="hint">Cooked fresh or grabbed, no make-ahead: ${fresh.join(", ")}.</p>`
-            }
-            <p class="hint">Day-by-day assembly notes live on PLAN, under the week's days.</p>
-          </div>`;
-        })()
-      }
-      ${dinnerBlock}
-      ${
-        showScoreboard &&
-        (scoreboard ?? []).length > 0 &&
-        html`<div class="tile">
-          <div class="k">🏆 THIS WEEK · household scoreboard</div>
-          ${scoreboard.map(
-            (r, i) => html`
-              <div class="d num" key=${r.id}>
-                ${i === 0 && r.score > 0 ? "👑" : `${i + 1}.`} ${r.emoji} ${r.name}
-                <b> ${r.score}</b> · cooked ${r.cooked.done}/${r.cooked.total} ·
-                ${r.shopped ? "🧾 shopped" : "no receipt yet"}
-              </div>
-            `,
-          )}
-          <div class="hint">
-            score = 70% meals confirmed cooked + 30% receipt scanned, over days already finished.
-            Tap COOKED after cooking and it climbs.
-          </div>
-        </div>`
-      }
-      ${
-        !tableForm
-          ? html`<div class="actions">
-              <button class="secondary" onClick=${openTableForm}>+ SET A TABLE</button>
-              <button
-                class="secondary"
-                aria-label="Create a guest profile"
-                onClick=${() => (location.hash = "#/guest")}
-              >
-                🛎 NEW GUEST PROFILE
-              </button>
-            </div>`
-          : html`<div class="tile tableform">
-              <div class="k">Set a table</div>
-              <input
-                aria-label="Table name"
-                placeholder="e.g. family dinner"
-                value=${tableForm.name}
-                onInput=${(/** @type {any} */ e) =>
-                  setTableForm({ ...tableForm, name: e.currentTarget.value })}
-              />
-              <div class="row">
-                <input
-                  type="date"
-                  aria-label="Day"
-                  min=${todayIso}
-                  max=${`${Number(todayIso.slice(0, 4)) + 1}${todayIso.slice(4)}`}
-                  value=${tableForm.date}
-                  onInput=${(/** @type {any} */ e) =>
-                    setTableForm({ ...tableForm, date: e.currentTarget.value })}
-                />
-                <select
-                  aria-label="Meal slot"
-                  value=${tableForm.slot}
-                  onInput=${(/** @type {any} */ e) =>
-                    setTableForm({ ...tableForm, slot: e.currentTarget.value })}
-                >
-                  ${SLOTS.map(({ key, full }) => html`<option value=${key}>${full}</option>`)}
-                </select>
-              </div>
-              <select
-                aria-label="Recipe everyone shares"
-                value=${tableForm.recipeId}
-                onInput=${(/** @type {any} */ e) =>
-                  setTableForm({ ...tableForm, recipeId: e.currentTarget.value })}
-              >
-                ${
-                  /* bank only: a table on someone's personal recipe variant
-                     has no honest macros for the other seats */
-                  (bankRecipes ?? []).map((r) => html`<option value=${r.id}>${r.name}</option>`)
-                }
-              </select>
-              ${
-                // housemates first, then guesthouse members labeled as
-                // guests (spec §6: seatable from any house; cook and buyer
-                // stay in-house, which cookOf already enforces)
-                [...(profiles ?? [])]
-                  .sort(
-                    (a, b) =>
-                      (a.household === "guesthouse" ? 1 : 0) -
-                      (b.household === "guesthouse" ? 1 : 0),
-                  )
-                  .map((p) => {
-                    const seat = tableForm.seats[p.id] ?? { in: false, servings: 1 };
-                    const warns = seatWarnings[p.id] ?? [];
-                    return html`
-                      <div class="row" key=${p.id}>
-                        <label class="tickarea">
-                          <input
-                            type="checkbox"
-                            checked=${seat.in}
-                            onInput=${(/** @type {any} */ e) =>
-                              setTableForm({
-                                ...tableForm,
-                                seats: {
-                                  ...tableForm.seats,
-                                  [p.id]: { ...seat, in: e.currentTarget.checked },
-                                },
-                              })}
-                          />
-                          ${p.emoji ?? ""}
-                          ${p.name ?? p.id}${
-                            p.household === "guesthouse"
-                              ? html` <span class="hint">(guest)</span>`
-                              : ""
-                          }
-                          ${
-                            seat.in &&
-                            warns.length > 0 &&
-                            html`<span class="usesoon">⚠ not seated: ${warns.join(", ")}</span>`
-                          }
-                        </label>
-                        ${
-                          seat.in &&
-                          html`<input
-                              class="num seatservings"
-                              type="number"
-                              min=${SERVINGS_MIN}
-                              max=${SERVINGS_MAX}
-                              step="0.5"
-                              aria-label="Servings for ${p.name ?? p.id}"
-                              value=${seat.servings}
-                              onInput=${(/** @type {any} */ e) =>
-                                setTableForm({
-                                  ...tableForm,
-                                  seats: {
-                                    ...tableForm.seats,
-                                    [p.id]: {
-                                      ...seat,
-                                      servings: Number(e.currentTarget.value) || 1,
-                                    },
-                                  },
-                                })}
-                            /><span class="hint num">servings</span>`
-                        }
-                      </div>
-                    `;
-                  })
-              }
-              <div class="actions">
-                <button class="secondary" onClick=${() => setTableForm(null)}>CANCEL</button>
-                <button
-                  class="primary"
-                  disabled=${screenedFor !== tableForm.recipeId && !screenFailed}
-                  onClick=${screenedFor === tableForm.recipeId ? submitTable : () => setScreenTry((n) => n + 1)}
-                >
-                  ${screenedFor === tableForm.recipeId ? "SET TABLE" : screenFailed ? "TRY AGAIN" : "CHECKING ALLERGIES…"}
-                </button>
-              </div>
-              ${
-                screenedFor !== tableForm.recipeId &&
-                html`<p class="hint" role="status">
-                  ${
-                    screenFailed
-                      ? "Could not check allergies. Check the phone has signal, then TRY AGAIN."
-                      : "Checking everyone's allergies, a few seconds."
-                  }
-                </p>`
-              }
-            </div>`
-      }
-      `
-      }
       ${
         (myBrigades.length > 0 || brigadeForm) &&
         html`<h2 class="block-title">Your kitchen's dinners</h2>
@@ -1101,26 +442,6 @@ export function TablesView({
             </div>
           `;
         }
-        const planFrom = planStartIso(new Date());
-        const upcomingIn = (/** @type {string} */ w) =>
-          brigadeDaysLeft(b, datesOfWeek(w), planFrom).length;
-        const dayAfter = parseLocalIso(/** @type {string} */ (datesOfWeek(weekId)[6] ?? todayIso));
-        dayAfter.setDate(dayAfter.getDate() + 1);
-        const nextWeekId = isoWeekId(dayAfter);
-        const thisLeft = upcomingIn(weekId);
-        const nextLeft = upcomingIn(nextWeekId);
-        const runWeek = thisLeft > 0 ? weekId : nextWeekId;
-        const offerNext = thisLeft > 0 && nextLeft > 0;
-        const weekDates = datesOfWeek(runWeek);
-        // the subtitle must never promise a range the tap cannot set: a
-        // brigade starting past next week shows its start date instead of a
-        // confident range that would dead-end in outOfRange
-        const overlaps = weekDates.some((d) => brigadeCovers(b, d));
-        const range = overlaps
-          ? `${parseLocalIso([weekDates[0] ?? planFrom, planFrom, b.from].sort()[2] ?? planFrom).toLocaleDateString([], { month: "short", day: "numeric" })} – ${parseLocalIso(weekDates[6] ?? todayIso).toLocaleDateString([], { month: "short", day: "numeric" })}`
-          : weekDates.some((d) => breakOn(b, d))
-            ? `off this week: ${breakOn(b, weekDates.find((d) => breakOn(b, d)) ?? "")?.why ?? "school break"}`
-            : `starts ${parseLocalIso(b.from).toLocaleDateString([], { month: "short", day: "numeric" })}, flip Plan to that week`;
         return html`
           <div class="tile" key=${b.id}>
             <div class="k">${b.name}</div>
@@ -1174,40 +495,6 @@ export function TablesView({
             }
             <div class="sub">${rotation.length > 0 && html`👨‍🍳 ${rotation.join(" · ")}`}</div>
             <div class="actions">
-              ${
-                !isParked("tableweek") &&
-                html`<button
-                class="primary"
-                disabled=${brigadeBusy === b.id}
-                onClick=${() => runBrigade(b.id, false, runWeek)}
-              >
-                ${
-                  brigadeBusy === b.id
-                    ? "SETTING…"
-                    : runWeek === weekId
-                      ? "SET THIS WEEK, FROM TODAY"
-                      : "SET NEXT WEEK"
-                }
-                <small>${range} · every plate sized to each person's numbers</small>
-              </button>
-              ${
-                offerNext &&
-                html`<button
-                  class="secondary"
-                  disabled=${brigadeBusy === b.id}
-                  onClick=${() => runBrigade(b.id, false, nextWeekId)}
-                >
-                  SET NEXT WEEK
-                </button>`
-              }
-              <button
-                class="secondary"
-                disabled=${brigadeBusy === b.id}
-                onClick=${() => runBrigade(b.id, true, runWeek)}
-              >
-                PICK DIFFERENT MEALS
-              </button>`
-              }
               ${
                 onUpdateBrigade &&
                 html`<button class="secondary" onClick=${() => openBrigadeForm(b, true)}>
