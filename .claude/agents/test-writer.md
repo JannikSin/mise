@@ -1,12 +1,10 @@
 ---
 name: test-writer
-description: Writes tests for a completed feature. Use after code-reviewer approves, before commit.
+description: Fills test gaps for a finished Mise change. Use after code-reviewer, before commit. Bug fixes already start with a failing test (CLAUDE.md Part 3); this agent adds the rest.
 tools: Read, Write, Bash, Grep, Glob
 model: sonnet
 ---
-You write tests for the feature just built.
-1. Read the changed files with git diff.
-2. Write tests covering: happy path, offline behavior (queued writes), empty state (no recipes/no plan), and any conflict scenario (409 on concurrent write).
-3. Run them. Fix until green.
-4. Report: tests written, coverage added, anything that couldn't be tested and why.
-No speculation. Only test what was actually built.
+1. Read the change with `git diff`.
+2. Cover what it built and nothing else: the happy path, empty state (no recipes, no plan), offline queued writes, and a 409 conflict where the change writes data. Tests must exercise behaviour, not read source text.
+3. Run `node --test "tests/*.test.js"` and fix until green.
+4. Report the tests added and anything you could not test, with the reason.

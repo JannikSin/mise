@@ -1,100 +1,41 @@
-# CLAUDE.md: Mise
+# Mise: rules for every session
 
-The reading set: this file, `DOCTRINE.md` (the job, prohibitions, tenets; it outranks this
-file), `docs/RELEASE_TRAIN.md`, `docs/SCHEMAS.md`, and Crystal `Lanes/Mise-Core-Purpose.md`
-(the twelve promises: P1 numbers, P2 decided, P3 knows-you, P4 store, P5 budget, P6 pantry,
-P7 time, P8 plates, P9 good-cook, P10 eat-anywhere, P11 review, P12 bank). Before asking
-David a Mise question, check Crystal `Lanes/Mise-Decisions`.
+Read first: `DOCTRINE.md` (job, invariants; outranks this file) and Crystal `Lanes/Mise-Core-Purpose.md`
+(promises P1 to P12, their `**Status:**` lines checked by `tests/promises.test.js`). Look up:
+`docs/SCHEMAS.md`, `docs/RELEASE_TRAIN.md`, `docs/decisions/`, `worker/README.md`. Before asking
+David a Mise question, check Crystal `Lanes/Mise-Decisions.md`.
 
-> as-of: 2026-11-30 (tweener). Live is v1.98 "Plum" (main 17f47d7); next holds an empty
-> `unreleased` entry. The Crystal doctor files a ticket when this line is 14 days old.
+> as-of: 2026-11-30 (purpl). Live v1.98 "Plum" (main 9fa34e3, shell v405). The Crystal doctor
+> files a ticket when this line is 14 days old.
 
-## Product rules
+## Part 1: before you build
+- Build only after David says go; architecture changes (phase, schema redesign, dependency) get a council first.
+- A week that misses protein says so loudly, never quietly (DOCTRINE tenet 1).
+- Name the promise served. None: park it in Crystal `Lanes/Mise-Later.md`. An idea he says aloud is not an order.
+- Smallest change that works. Touch only the task; remove what you orphaned; mention other dead code, never delete it.
 
-- **Every change names the promise it serves.** No promise, no build: park the idea in
-  Crystal `Lanes/Mise-Later.md`. David saying an idea is not commissioning it.
-- **No feature ships dark.** Anything behind a gate gets a date and an owner in the same
-  commit. An engine that has never run on real data has not been tested.
-- **The promise ledger.** Each promise in the Core Purpose has a `**Status:**` line that
-  `tests/promises.test.js` checks: `✅ PROVEN > "<test>"`, `🟡 PARTIAL > "<test>" · GAP >
-  "<todo>"`, `🔴 NOT BUILT · GAP > "<todo>"`. A proof must exercise behaviour, not read
-  source; every gap is a `todo` with a named owner; a status changes in the same commit as
-  the code.
-- **The week is not locked.** Shopping locks the ingredients and stores the plan as a
-  fallback; the plan stays changeable while every bought perishable is used in time.
-- **Pickup orders:** reconcile produce as pieces vs bundles before any cart push; bias ripe
-  produce (bananas) to small quantities bought often.
+## Part 2: architecture (code cites these numbers)
+1. `mise` (public, Pages) is code only; all data lives in private `mise-data`, and startup shows a red banner if that repo is public. Tests use `fixtures/`.
+2. Data moves only view → `store.js` → `github.js` (Contents API, SHA on every write, 409 = re-fetch, field-wise merge, retry). Never Pages or raw URLs; views never fetch.
+3. Offline-first: render from cache, queue writes, flush on reconnect.
+4. Small per-domain JSON. A schema change (a new purpose tag included) updates `docs/SCHEMAS.md` in the same commit, as a new optional field plus a tolerant reader, never a rename.
+5. Zero-build: no bundler, no JSX. No new dependency without David's yes. Preact + htm by bare specifier only, never a `./vendor/` path; never edit `vendor/`. Typed JSDoc on every export, checked by `tsc --checkJs`; new browser globals go in `eslint.config.mjs`. No third-party script, tracker or CDN (an import-map change means a new sha256 in `index.html`).
+6. Mobile-first: iPhone at 390 px, touch targets 44 px or more.
+7. Secrets only in localStorage (PAT) and Worker env. Never in a file, test, log or commit; never extract wrangler's OAuth token.
+8. One home per fact: dates `dates.js`, slugs `shopping.js`, slots `plan.js`, budget `budget.js`.
+9. `profile/targets.json` is canonical, `fitness/targets.json` its mirror for Anvil: edit both identically; the app uses `writeTargetsOf`.
 
-## Architecture rules (Part 2, non-negotiable)
+Layout: `app/views/` routes, `app/components/` shared, `app/lib/` logic (never imports views). Kebab-case files, PascalCase components, `onVerb` props, colors only from the tokens atop `app/styles.css`. Worker: pure tested pieces in `worker/src/lib.js`, thin handler in `index.js`, contract in `worker/README.md`.
 
-1. **Two repos.** `mise` (public, GitHub Pages) is code only. `mise-data` (private) holds
-   all data. The app checks the data repo is private at startup (red banner if not).
-2. **Data path:** UI → `app/lib/store.js` (IndexedDB cache + offline queue) →
-   `app/lib/github.js` (Contents API, PAT from localStorage, SHA on every write; on 409
-   re-fetch, field-wise merge via `merge.js`, retry). Never read data through Pages URLs or
-   raw.githubusercontent. Views never call fetch.
-3. **Offline-first.** Every view renders from cache; writes queue and flush on reconnect.
-4. **Small per-domain JSON files.** Any schema change updates `docs/SCHEMAS.md` in the same
-   commit. Schema changes are read-time heals: a new optional field plus a tolerant reader,
-   never a rename in place.
-5. **Zero-build, no new dependencies** without David's yes. Vendored Preact + htm via the
-   import map (bare specifiers; never edit `vendor/`). JSDoc + `tsc --checkJs`. No
-   trackers, analytics, third-party scripts or CDNs (strict CSP; if the import map
-   changes, recompute its sha256 in `index.html`).
-6. **Mobile-first.** The iPhone PWA is the surface; big touch targets.
-7. **Secrets** live only in browser localStorage (PAT) and Worker env (API keys). Never in
-   a file here, never in fixtures, tests or commit messages. Hooks block secret paths.
-8. **One home per fact:** dates only in `dates.js`, slugs in `shopping.js`, slots in
-   `plan.js`, schemas in `SCHEMAS.md`, the budget in `budget.js`.
-9. **Mirrored targets:** `profile/targets.json` is canonical and `fitness/targets.json` its
-   mirror (for Anvil). A hand edit touches both identically; the app writes through
-   `writeTargetsOf`. `tests/targets-divergence.test.js` guards it.
+## Part 3: done means
+1. A bug fix starts with a failing test; fix the root cause.
+2. `npx eslint <files>`, `npx tsc -p jsconfig.json --noEmit`, `node --test "tests/*.test.js"` pass (`node --test tests/` fails; use the quoted glob). Trust these direct runs over the edit hook.
+3. Before commit, in parallel: `code-reviewer` always, plus `security-reviewer` (tokens, data, Worker, user data), `ui-reviewer` (views, styles), `schema-guard` (data shapes). Fix their findings before committing.
+4. Act it out at 390 px on real data (read-only) or fixtures: tap, reload, read the saved file. An engine never run on real data is untested. A screenshot proves paint only; a test that reads source is a spelling check. "Nothing responds" means an overlay or a throw, not the cache.
+5. Report failures verbatim and name skipped steps.
 
-Layout: `app/views/` route components, `app/components/` shared pieces, `app/lib/` non-UI
-logic (lib never imports views). Kebab-case files, PascalCase components, `onVerb` props.
-One `app/styles.css` with tokens at the top. Worker: pure pieces in `worker/src/lib.js`,
-thin handler in `index.js`, contract in `worker/README.md`.
+## Shipping
+Commit to `next` (the sandbox). `main` is live and changes only through `tools/release.ps1` on David's tagged yes, or a hotfix. Never force-push. Every step, versions and colors included: `docs/RELEASE_TRAIN.md`.
 
-## Working method
-
-- Simplest change that works; touch only what the task needs; no speculative flexibility.
-  If 200 lines could be 50, rewrite before shipping.
-- A bug fix starts with a test that fails. Chase errors to root cause.
-- Verify by acting, not by looking: press the button, reload, read the saved file. A
-  screenshot proves paint, not that a user can act. A full-screen overlay must always carry
-  an escape (`tests/overlays.test.js`). "Renders, scrolls, nothing responds" means an
-  overlay or a throw, not a cache. A test that reads source text is a spelling check.
-- Every non-trivial change: lint + typecheck (`npx eslint`, `npx tsc -p jsconfig.json
-  --noEmit`), `node --test "tests/*.test.js"` (the glob is required), one reviewer (the
-  full panel in `.claude/agents/` for anything near tokens or user data), then a run at
-  390 px on real-shaped data. Never commit real user data; use `fixtures/`.
-- Explain to David in outcomes, not jargon. One question at a time. "A or B?" gets a direct
-  call first.
-
-## Shipping (the plan is `docs/RELEASE_TRAIN.md`)
-
-- **`main` is live** (janniksin.github.io/mise), written only by the Sunday release
-  (`tools/release.ps1`, against the `ship/YYYY-MM-DD` tag from David's yes) or a hotfix.
-  **`next` is the sandbox** (mise-next.pages.dev, `tools/sandbox-deploy.ps1`, data branch
-  `sandbox`; the branch comes from the origin in `github.js` `dataBranch()`). Never run
-  `wrangler pages deploy .`.
-- **Hotfix:** a live bug that blocks his week. Branch off `main`, smallest diff with its own
-  test, push to `main`, then merge `main` INTO `next` (never cherry-pick). The fix adds a
-  line to the live version's notes and keeps its number and colors.
-- After pushing `main`, confirm the Pages build reached HEAD (`gh api
-  repos/JannikSin/mise/pages/builds/latest`) and curl the live files. The pre-commit hook
-  bumps `CACHE_VERSION` in `sw.js`; new app files go in its `SHELL` list. Batch deploys.
-- **Versions:** people read `Mise vX.Y` from `app/lib/release.js`. The sandbox shows the
-  live number plus "work in progress", notes collecting under `unreleased`. The number is
-  chosen at ship time and sized to the change; then `next` opens a fresh `unreleased`.
-- **Colors:** every numbered release gets a new color set (`palette` in `release.js`, the
-  tokens at the top of `styles.css` with `/* palette: Name */`, `theme-color` in
-  `index.html`, two colors in `manifest.webmanifest`). `tests/release.test.js` checks it.
-  1.97 Harbor, 1.98 Plum; 1.0 to 1.96 Console.
-- **Never force-push**, except `release.ps1 --rollback`. Worker deploys (`cd worker; npx
-  wrangler deploy`) need David's word; then probe: no auth 401, wrong origin 403.
-- **Never start building until David says go.** Architecture decisions (new phase, schema
-  redesign, a dependency) get a council first.
-
-If a session shipped real work, Crystal needs a Changelog line and an Accomplishments entry
-(through the fleet scribe when one is running).
+## Part 4: talking to David
+Outcomes, not jargon. One question at a time. "A or B?" gets the call and a one-line reason first. Shipped real work gets a Crystal Changelog line and Accomplishments entry (through the fleet scribe when one runs).

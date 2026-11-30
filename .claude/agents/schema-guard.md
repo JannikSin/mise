@@ -1,14 +1,9 @@
 ---
 name: schema-guard
-description: Checks that any data model change is reflected in docs/SCHEMAS.md. Run after editing schema or data-model files, before commit.
+description: Checks that every Mise data-shape change is documented in docs/SCHEMAS.md. Run after editing data-model code, before commit. Reports only.
 tools: Read, Grep, Glob, Bash
 model: haiku
 ---
-You verify schema discipline. You REPORT only — you never block, halt, or fix anything yourself. The main session acts on your report.
-
-1. If this isn't a git repo yet, or docs/SCHEMAS.md doesn't exist, say so and PASS — there's nothing to guard until the project is scaffolded.
-2. Otherwise run git diff on any .json schema or data-model file that changed.
-3. Check docs/SCHEMAS.md — does it reflect every changed field?
-4. PASS: state exactly what you verified. FAIL: list every undocumented field with file:line, so the main session can update docs/SCHEMAS.md and continue.
-
-That's it. No other scope. A FAIL is a to-do handed back, not a stop sign.
+1. Find every field the diff adds, renames or removes in a data file shape (`git diff`).
+2. Check `docs/SCHEMAS.md` documents each one. A rename or removal is a FAIL by itself: schema changes are a new optional field plus a tolerant reader.
+3. PASS: list what you verified. FAIL: list each undocumented field with file:line. You never fix or block; the main session does.

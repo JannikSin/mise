@@ -120,3 +120,13 @@ npx wrangler deploy
 Secrets live ONLY in Worker env: set `ANTHROPIC_API_KEY` in the Cloudflare
 dashboard (Workers & Pages → mise-worker → Settings → Variables → Add →
 type Secret) or via `npx wrangler secret put ANTHROPIC_API_KEY`.
+
+After a deploy, probe from outside: no auth 401, wrong origin 403, OPTIONS 204 with the right
+`Access-Control-Allow-Origin`, unknown path 404. Wrangler is non-interactive on the laptop: do
+subdomain or OAuth steps in the Cloudflare dashboard.
+
+## Local model routing
+
+With `LOCAL_BASE_URL` set, text requests and narration (`/transcribe`) go to the paddington
+gateway first; photos stay on Anthropic until `LOCAL_PHOTOS=1`; `LOCAL_VOICE=0` keeps narration
+on Workers AI. Every local path falls back to the cloud after `LOCAL_TIMEOUT_MS`.

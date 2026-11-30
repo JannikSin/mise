@@ -11,8 +11,4 @@ conditions:
     pattern: "\"(dependencies|devDependencies)\""
 ---
 
-WARNING: package.json dependency change.
-
-Mise rule (CLAUDE.md Part 2, rule 5): no new dependencies without stated justification that David approves. Runtime dependencies are near-forbidden (zero-build, vendored-only); dev-tooling additions need a one-line justification.
-
-If David already approved this exact change, proceed. Otherwise stop and ask first.
+WARNING: package.json dependency change. CLAUDE.md Part 2, rule 5: no new dependency, runtime or dev, without David's yes. If he already approved this exact change, proceed; otherwise stop and ask.

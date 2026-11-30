@@ -11,8 +11,4 @@ conditions:
     pattern: innerHTML\s*=|\beval\s*\(
 ---
 
-WARNING: Unsafe DOM/code-execution pattern detected (innerHTML assignment or eval).
-
-Recipe and pantry data gets rendered into the page - string-built HTML is an injection surface, and eval violates the strict CSP.
-
-Use instead: htm tagged templates (auto-escaped) or textContent. If you believe this specific use is safe and necessary, say so explicitly in the session and get sign-off before proceeding.
+WARNING: innerHTML assignment or eval. Recipe and pantry text is untrusted, and eval breaks the strict CSP. Use htm templates (auto-escaped) or textContent. If this use is truly needed, say why in the session and get sign-off first.

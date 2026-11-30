@@ -46,6 +46,24 @@ design record is in git history (this file before 2026-11-30).
   gates against `sandbox` data, and asks David for his yes.
 - **Sunday morning:** the release, then David plans and buys the new week on live.
 
+## Mechanics every session needs
+
+- **Shell:** the pre-commit hook (install once per clone: `node tools/install-hooks.mjs`) bumps
+  `CACHE_VERSION` in `sw.js`; every new app file joins its `SHELL` list. Batch deploys: each
+  one churns the shell on every phone.
+- **After any push to `main`:** poll `gh api repos/JannikSin/mise/pages/builds/latest` until it
+  shows your commit, then curl the live `sw.js` for the new `CACHE_VERSION`.
+- **Versions:** people read `Mise vX.Y` from `app/lib/release.js`, never the shell number. `next`
+  shows the live number plus "work in progress", its notes under the top entry `unreleased`.
+  At ship time the session proposes a number sized to the change with a one-line reason, David
+  confirms, the entry is renamed and dated the ship day, and `next` opens a fresh `unreleased`.
+- **Colors:** every numbered release gets a new named palette: `palette` in `release.js`, the
+  tokens atop `app/styles.css` with `/* palette: Name */`, `theme-color` in `index.html`, two
+  colors in `manifest.webmanifest`. `tests/release.test.js` fails a reused set, a file left on
+  the old one, or lost contrast. Console 1.0 to 1.96, Harbor 1.97, Plum 1.98.
+- **Worker:** `cd worker && npx wrangler deploy` only on David's word, then probe per
+  `worker/README.md`.
+
 ## The release (`tools/release.ps1`, from the laptop; each step fails loud and stops)
 
 1. **Consent bound to a commit:** an annotated tag `ship/YYYY-MM-DD` on the exact `next`
@@ -65,6 +83,8 @@ design record is in git history (this file before 2026-11-30).
 **Hotfix:** only for a live bug that blocks the week he bought for. Branch off `main`,
 merge to `main`, then merge `main` into `next` (never cherry-pick, or `main` stops being
 an ancestor of `next`). The expected conflict is `CACHE_VERSION`: take the higher number.
+Smallest diff with its own test; it adds a line to the live version's notes and keeps its
+number and colors.
 
 **Rollback:** `tools/release.ps1 --rollback` names the tag it returns to, refuses if a
 hotfix would be lost, resets `main` with `--force-with-lease` (the one sanctioned
