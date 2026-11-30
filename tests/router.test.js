@@ -11,7 +11,6 @@ test("#/ and #/today are PERMANENT aliases for the merged Plan tab", () => {
 });
 
 test("top-level views", () => {
-  assert.deepEqual(parseRoute("#/cookbook"), { view: "cookbook" });
   assert.deepEqual(parseRoute("#/system"), { view: "system" });
   assert.deepEqual(parseRoute("#/plan"), { view: "plan" });
   assert.deepEqual(parseRoute("#/list"), { view: "list" });

@@ -42,7 +42,6 @@ import {
 import { EQUIPMENT, canMake, unlockCounts } from "../lib/equipment.js";
 import { SLOT_KEYS, SLOT_META } from "../lib/plan.js";
 import { notifyTest } from "../lib/worker.js";
-import { isParked } from "../lib/parked.js";
 
 const BUY_DAY_NAMES = [
   "Sunday",
@@ -599,14 +598,6 @@ export function SystemView({
     <div class="view">
       <div class="hero"><h1>Settings</h1></div>
 
-      ${
-        !isParked("cookbook") &&
-        html`<a class="tile" href="#/cookbook">
-          <div class="k">Recipe Library</div>
-          <div class="v">→</div>
-          <div class="d">purpose-tagged · macro'd</div>
-        </a>`
-      }
 
       <div class="tile">
         <h2 class="k">App</h2>

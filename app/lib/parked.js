@@ -4,7 +4,6 @@ export const PARKED = new Set([
   "money",
   "liveprices",
   "cart",
-  "cookbook",
   "tableweek",
 ]);
 

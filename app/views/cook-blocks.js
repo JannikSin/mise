@@ -2,7 +2,6 @@ import { html } from "htm/preact";
 import { localIsoDate, parseLocalIso } from "../lib/dates.js";
 import { datesOfWeek, prepSundayOf, recipesById } from "../lib/plan.js";
 import { isDatedItem, pantryItems, perishableStatus } from "../lib/shopping.js";
-import { isParked } from "../lib/parked.js";
 import { splitSteps } from "../lib/cadence.js";
 
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -255,14 +254,5 @@ export function CookBlocks({ recipes, plan, tableConflicts, daily, pantry, onPat
       </details>`
     }
 
-    ${
-      !isParked("cookbook") &&
-      html`<div class="actions wrap">
-        ${
-          !isParked("cookbook") &&
-          html`<a class="secondary linkbtn" href="#/cookbook">browse all recipes →</a>`
-        }
-      </div>`
-    }
   `;
 }

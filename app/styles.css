@@ -337,18 +337,6 @@ summary.block-title {
   min-height: 56px;
 }
 
-.slot .slotlink {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: inherit;
-  text-decoration: none;
-  cursor: pointer;
-  padding: 7px 0;
-}
-
 .slot:active {
   background: var(--panel-2);
 }
@@ -372,43 +360,6 @@ summary.block-title {
 .slot .plus:focus-visible {
   outline: 2px solid var(--recover);
   outline-offset: 2px;
-}
-
-.daypick {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 6px 2px 2px;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  /* right-edge fade: cue that more chips are off-screen */
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-}
-
-.daypick .wklabel {
-  font-family: var(--mono);
-  font-size: 9.5px;
-  color: var(--dim);
-  flex-shrink: 0;
-  padding: 0 2px;
-}
-
-.added-note {
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--signal);
-  padding: 4px 2px 0;
-}
-
-.daypick::-webkit-scrollbar {
-  display: none;
-}
-
-.rowwrap {
-  display: flex;
-  flex-direction: column;
 }
 
 .slot .name {
@@ -455,26 +406,6 @@ summary.block-title {
   vertical-align: 2px;
   background: var(--panel-2);
   color: var(--dim);
-}
-
-.tag.recovery {
-  background: rgba(76, 195, 255, 0.14);
-  color: var(--recover);
-}
-
-.tag.pre-activity {
-  background: rgba(255, 120, 73, 0.14);
-  color: var(--preact);
-}
-
-.tag.long-satiety {
-  background: rgba(210, 168, 255, 0.14);
-  color: var(--satiety);
-}
-
-.tag.sick-day {
-  background: rgba(255, 178, 36, 0.14);
-  color: var(--amber);
 }
 
 /* ---- filter chips ---- */

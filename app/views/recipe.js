@@ -12,14 +12,14 @@ import { keepAwake } from "../lib/awake.js";
 import { labelChecks, untrustedForAutoPlan } from "../lib/plan.js";
 
 // ?from=<key> in the recipe hash → where the backlink returns; unknown or
-// absent keys fall back to the cookbook (the historical behavior)
+// absent keys fall back to Plan (the cookbook they used to return to is gone)
 const ORIGINS = /** @type {Record<string, { hash: string, label: string }>} */ ({
   // #/today is a legacy alias kept for recipe URLs bookmarked before Plan
   // absorbed Cook; both land on the merged tab
   plan: { hash: "#/plan", label: "← PLAN" },
   today: { hash: "#/plan", label: "← PLAN" },
 });
-const DEFAULT_ORIGIN = { hash: "#/cookbook", label: "← COOKBOOK" };
+const DEFAULT_ORIGIN = { hash: "#/plan", label: "← PLAN" };
 
 /** @param {string | undefined} from */
 const originOf = (from) => (from && ORIGINS[from]) || DEFAULT_ORIGIN;

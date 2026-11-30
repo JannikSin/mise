@@ -33,7 +33,6 @@ import { initRouter, parseRoute } from "./lib/router.js";
 import { mealBLines } from "./lib/cadence.js";
 import {
   visibleProfilesFor,
-  withoutHiddenNames,
   visibleHouseEventsFor,
   DEVICE_HOUSE_KEY,
   ADMIN_DEVICE_KEY,
@@ -65,7 +64,6 @@ import {
 import { repriceList, reapplyOps } from "./lib/repricer.js";
 import { ProfileGateView } from "./views/profile-gate.js";
 import { JoinView, StatusView, WelcomeView, GuestHomeView } from "./views/join.js";
-import { CookbookView } from "./views/cookbook.js";
 import { RecipeView } from "./views/recipe.js";
 import { RecipePeek } from "./views/recipe-peek.js";
 import { SystemView } from "./views/system.js";
@@ -129,7 +127,6 @@ import { cookPlan, isPerBowl } from "./lib/portions.js";
 import { bowlTailor, dishContext, screenTailorToDish, seatSay } from "./lib/tailor.js";
 import {
   addEntry,
-  removeEntryById,
   normalizePlan,
   switchCandidate,
   setEntryRecipe,
@@ -646,15 +643,6 @@ function App() {
   );
   const visibleProfilesRef = useRef(visibleProfiles);
   visibleProfilesRef.current = visibleProfiles;
-  // names this phone does not show stay out of recipe titles (2.0, A-03)
-  const hiddenNames = useMemo(() => {
-    const shown = new Set(visibleProfiles.map((p) => p.id));
-    return allProfiles.filter((p) => !shown.has(p.id)).map((p) => String(p.name ?? ""));
-  }, [allProfiles, visibleProfiles]);
-  const cookbookRecipes = useMemo(
-    () => withoutHiddenNames(recipes, hiddenNames),
-    [recipes, hiddenNames],
-  );
   const visibleHouseEvents = useMemo(
     () => visibleHouseEventsFor(houseEvents, allProfiles, me),
     [houseEvents, allProfiles, me],
@@ -1965,8 +1953,6 @@ function App() {
     [updatePlan],
   );
 
-  /** Add straight from the cookbook: slot inferred from the recipe's
-   *  mealType; returns the slot so the row can confirm where it landed. */
   // week generator: one tap owns the whole week — every unpinned entry is
   // cleared and rebuilt; pinned entries are the only state that needs to
   // survive a RE-ROLL, and they're already in the plan data, not app state
@@ -2433,20 +2419,6 @@ function App() {
       alive = false;
     };
   }, [weekId, hasToken]);
-
-  const handlePlanAdd = useCallback(
-    async (/** @type {Record<string, any>} */ recipe, /** @type {string} */ date) => {
-      // fluid week (7.2): adding a meal to a shopped week is a normal edit
-      const p = /** @type {import("./lib/plan.js").Plan} */ (planRef.current);
-      const slot = SLOT_KEYS.includes(recipe.mealType) ? recipe.mealType : "dinner";
-      // planning real food into an eating-out slot: the placeholder yields
-      const out = outEntryAt(p.entries, date, slot);
-      const base = out ? removeEntryById(p, out.id) : p;
-      updatePlan(addEntry(base, date, slot, { recipeId: recipe.id, servings: 1 }));
-      return slot;
-    },
-    [updatePlan],
-  );
 
   // generation guard: a slow older check must never overwrite a newer result
   const runCheck = () => {
@@ -4306,15 +4278,6 @@ function App() {
       </span>
     </div>
 
-    ${
-      route.view === "cookbook" &&
-      html`<${CookbookView}
-        recipes=${cookbookRecipes}
-        hasToken=${hasToken}
-        weekId=${weekId}
-        onPlan=${handlePlanAdd}
-      />`
-    }
     ${
       route.view === "plan" &&
       html`<${PlannerView}

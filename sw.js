@@ -1,4 +1,4 @@
-const CACHE_VERSION = "mise-shell-v410";
+const CACHE_VERSION = "mise-shell-v411";
 
 const SHELL = [
   "./suggest.css",
@@ -68,14 +68,12 @@ const SHELL = [
   "./app/views/confirm-modal.js",
   "./app/views/cook-blocks.js",
   "./app/views/brigade-lines.js",
-  "./app/views/cookbook.js",
   "./app/views/ask.js",
   "./app/views/money.js",
   "./app/views/onboard.js",
   "./app/views/people.js",
   "./app/views/planner.js",
   "./app/views/profile-gate.js",
-  "./app/views/recipe-row.js",
   "./app/views/recipe-peek.js",
   "./app/views/recipe.js",
   "./app/views/shopping.js",
