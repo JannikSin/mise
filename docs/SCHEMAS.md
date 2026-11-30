@@ -199,13 +199,14 @@ app: a data-token holder can read this file directly.
   `targets.tracks`): the EXTRA app surfaces this profile has. ABSENT =
   everything (David, legacy installs: zero migration). `[]` = the family
   minimum: Plan, List, Today's family dinners, Settings, and nothing else.
-  Values consumed today: `"money"` (List's who-owes-who tile).
-  `"scoreboard"` (household scoreboard) retired with the parked People-tab
-  week list; the value is ignored if present. `"checkin"` retired 2026-08-09 with
+  Values consumed today: none. `"money"` (List's who-owes-who tile) and
+  `"scoreboard"` (household scoreboard) retired with the parked features
+  they gated; both are ignored if present. `"checkin"` retired 2026-08-09 with
   the in-app daily check-in (personal tracking lives in Crystal now); the
   value is ignored if present. Train stays governed by
-  `trainingEnabled`. Read in `app/main.js` (`hasCap`), rendered down as
-  props: a NEW surface must argue its way into a capability value, so the
+  `trainingEnabled`. No code reads the field today (`hasCap` in
+  `app/main.js` went with the money tile); the rule stands: a NEW surface
+  must argue its way into a capability value, so the
   family default stays minimal without anyone remembering to hide things.
   Hand-edited in profiles.json for now; no SYS UI until a second household
   needs one.
@@ -1290,6 +1291,11 @@ Rules (binding, from the Tribunal plan gate):
   the money ledger is entitled to meals that actually happened.
 
 ## Money ledger: `households/<h>/ledger.json`
+
+**Retired screen, live recorder.** The List tab's money tile (WE BOUGHT GROCERIES,
+I PAID SOMEONE BACK, SETTLED, the balances) was removed with the parked features.
+The app still records each finished table as a meal record below, and `kind`
+entries already in a file stay readable; nothing computes a balance any more.
 
 **ONLY CONFIRMED MONEY MOVES THE BALANCE (David, 2026-10-05, zermatt).** Entries
 WITHOUT a `kind` are meal records (who ate what, priced at shelf estimates and billed

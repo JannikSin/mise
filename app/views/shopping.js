@@ -1,5 +1,4 @@
 import { html } from "htm/preact";
-import { MoneyCard } from "./money.js";
 import { readPantryNote, frameTimes, mergeFridgeWalk, outMatches } from "../lib/scan.js";
 import { Fragment } from "preact";
 import { tokenBroken } from "../lib/github.js";
@@ -266,9 +265,7 @@ const FRESH_STEPS = [
  *   onRemovePantry?: (kind: "staple" | "perishable", key: string) => void,
  *   onEmptyPantry?: (keepStaples: boolean) => Promise<boolean | undefined> | void,
  *   pantryLocations?: string[],
- *   money?: Omit<Parameters<typeof MoneyCard>[0], "nameOf" | "onSettle"> | null,
  *   profiles?: Record<string, any>[],
- *   onSettle?: (other: string) => void,
  *   substitutions?: { entryId: string, date: string, slot: string, fromId: string, fromName: string, toId: string, toName: string, drops: string[] }[],
  *   onSubstitute?: (swaps: { entryId: string, toId: string }[]) => void,
  *   weekNeeds?: ReturnType<typeof import("../lib/shelfcheck.js").weekNeedsCheck> | null,
@@ -329,9 +326,7 @@ export function ShoppingView({
   onRemovePantry = undefined,
   onEmptyPantry = undefined,
   pantryLocations = ["fridge", "freezer", "pantry", "unsorted"],
-  money = null,
   profiles = undefined,
-  onSettle = undefined,
   substitutions = [],
   onSubstitute = undefined,
   weekNeeds = null,
@@ -1915,17 +1910,6 @@ export function ShoppingView({
             }
           </p>
         </div>`
-      }
-      ${
-        tab === "list" &&
-        money &&
-        !isParked("money") &&
-        html`<${MoneyCard}
-          ...${money}
-          nameOf=${(/** @type {string} */ id) =>
-            (profiles ?? []).find((p) => p.id === id)?.name ?? id}
-          onSettle=${onSettle}
-        />`
       }
       ${
         tab === "list" &&

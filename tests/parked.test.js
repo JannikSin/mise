@@ -8,7 +8,6 @@ test("the parked set is exactly what David parked on 2026-10-12 and 2026-10-16, 
     [
       "cart",
       "liveprices",
-      "money",
     ],
   );
   assert.equal(isParked("cart"), true);

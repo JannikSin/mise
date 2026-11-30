@@ -1,7 +1,6 @@
 
 /** @type {ReadonlySet<string>} */
 export const PARKED = new Set([
-  "money",
   "liveprices",
   "cart",
 ]);

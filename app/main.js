@@ -223,13 +223,6 @@ import {
   ledgerPathFor,
   ledgerEntryFor,
   recordEntries,
-  balancesFor,
-  settleBetween,
-  isConfirmedMoney,
-  eatenWeights,
-  purchaseEntry,
-  paymentEntry,
-  removeMoneyEntry,
   recipeTripCost,
   recipeTripItems,
 } from "./lib/money.js";
@@ -622,10 +615,6 @@ function App() {
   const houseEventsRef = useRef(houseEvents);
   houseEventsRef.current = houseEvents;
   const [allProfiles, setAllProfiles] = useState(/** @type {Record<string, any>[]} */ ([]));
-  const myCaps = /** @type {string[] | undefined} */ (
-    allProfiles.find((p) => p.id === me)?.capabilities
-  );
-  const hasCap = (/** @type {string} */ c) => !Array.isArray(myCaps) || myCaps.includes(c);
 
   const allProfilesRef = useRef(allProfiles);
   allProfilesRef.current = allProfiles;
@@ -3843,112 +3832,6 @@ function App() {
     }
   }, [houseEvents, allProfiles, bankRecipes, priceCatalogue, me, ledgerLoaded]);
 
-  const handleSettle = useCallback(
-    (/** @type {string} */ other) => {
-      const profilesById = new Map(allProfilesRef.current.map((p) => [p.id, p]));
-      const myHouse = /** @type {string} */ (profilesById.get(me)?.household ?? "home");
-      const next = settleBetween(ledgerRef.current, me, other, {
-        id: `m-${Date.now().toString(36)}-settle`,
-        date: localIsoDate(new Date()),
-      });
-      setLedger(next);
-      void write(ledgerPathFor(myHouse), /** @type {any} */ (next), { raw: true });
-    },
-    [me],
-  );
-
-  const moneyBalances = useMemo(() => balancesFor(ledger, me), [ledger, me]);
-
-  const myHouseNow = /** @type {string} */ (
-    allProfiles.find((p) => p.id === me)?.household ?? "home"
-  );
-  const houseMembers = useMemo(
-    () => allProfiles.filter((p) => (p.household ?? "home") === myHouseNow).map((p) => p.id),
-    [allProfiles, myHouseNow],
-  );
-  const moneyWeightsFor = useCallback(
-    (/** @type {string} */ from) => {
-      try {
-        const start = parseLocalIso(from);
-        const end = new Date(start);
-        end.setDate(end.getDate() + 6);
-        const to = localIsoDate(end);
-        const profilesById = new Map(allProfiles.map((p) => [p.id, p]));
-        const bankById = recipesById(bankRecipes);
-        /** @type {import("./lib/money.js").LedgerEntry[]} */
-        const meals = [];
-        const seen = new Set();
-        for (const { house, events } of houseEvents) {
-          if (house !== myHouseNow) continue;
-          for (const t of events.tables) {
-            if (typeof t.date !== "string" || t.date < from || t.date > to) continue;
-            const recipe = withSwaps(
-              withRatio(bankById.get(t.recipeId), /** @type {any} */ (t).ratio),
-              /** @type {any} */ (t).swaps,
-            );
-            if (!recipe) continue;
-            const e = ledgerEntryFor(t, me, recipe, priceCatalogue, myPriceStore(), profilesById);
-            if (e) {
-              meals.push(e);
-              seen.add(e.id);
-            }
-          }
-        }
-        for (const e of ledgerRef.current.entries) {
-          if (!isConfirmedMoney(e) && !seen.has(e.id) && e.date >= from && e.date <= to) {
-            meals.push(e);
-          }
-        }
-        return eatenWeights(meals);
-      } catch {
-        return {};
-      }
-    },
-    [allProfiles, bankRecipes, houseEvents, priceCatalogue, me, myHouseNow],
-  );
-  const writeMoney = useCallback(
-    (/** @type {(l: import("./lib/money.js").Ledger) => import("./lib/money.js").Ledger} */ f) => {
-      const next = f(ledgerRef.current);
-      setLedger(next);
-      void write(ledgerPathFor(myHouseNow), /** @type {any} */ (next), { raw: true });
-    },
-    [myHouseNow],
-  );
-  const moneyId = () => `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-  const handlePurchase = useCallback(
-    (
-      /** @type {{ payerId: string, total: number, date: string, split: "eaten" | "even" }} */ a,
-    ) => {
-      const e = purchaseEntry({
-        id: moneyId(),
-        ...a,
-        weights: moneyWeightsFor(a.date),
-        members: houseMembers,
-      });
-      if (e) writeMoney((l) => ({ ...l, entries: [...l.entries, e] }));
-    },
-    [moneyWeightsFor, houseMembers, writeMoney],
-  );
-  const handlePayment = useCallback(
-    (/** @type {{ fromId: string, toId: string, total: number, date: string }} */ a) => {
-      const e = paymentEntry({ id: moneyId(), ...a });
-      if (e) writeMoney((l) => ({ ...l, entries: [...l.entries, e] }));
-    },
-    [writeMoney],
-  );
-  const handleRemoveMoney = useCallback(
-    (/** @type {string} */ id) => writeMoney((l) => removeMoneyEntry(l, id)),
-    [writeMoney],
-  );
-  const moneyRecent = useMemo(
-    () =>
-      ledger.entries
-        .filter((e) => isConfirmedMoney(e) && !e.settled)
-        .sort((a, b) => (a.date < b.date ? 1 : -1))
-        .slice(0, 6),
-    [ledger],
-  );
-
   const publicAlarm = repo?.privacy === "PUBLIC";
   const syncDead = savingDead(repo?.auth, sync.pending);
   // throttling is not a broken token and must not send anyone to regenerate a
@@ -4257,22 +4140,7 @@ function App() {
         loading=${!listLoaded}
         onBuild=${handleBuildList}
         bankReady=${bankReady}
-        money=${
-          hasCap("money") && ledgerLoaded
-            ? {
-                me,
-                members: houseMembers,
-                balances: moneyBalances,
-                recent: moneyRecent,
-                weightsFor: moneyWeightsFor,
-                onPurchase: handlePurchase,
-                onPayment: handlePayment,
-                onRemove: handleRemoveMoney,
-              }
-            : null
-        }
         profiles=${visibleProfiles}
-        onSettle=${handleSettle}
         substitutions=${substitutions}
         onSubstitute=${handleSubstitute}
         onToggleItem=${handleToggleItem}
