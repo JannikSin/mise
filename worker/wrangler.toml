@@ -30,7 +30,7 @@ preview_urls = false
 # deliberate decision, never to make an error message go away.
 #   MISE_DATA_REPOS
 # Optional plain vars to override models:
-#   SCAN_MODEL / REMEDY_MODEL (default claude-sonnet-5 in code)
+#   SCAN_MODEL (default claude-sonnet-5 in code)
 
 # hourly notification cron (meal/store/batch/check-in pings via ntfy);
 # scheduled() no-ops silently until both notification secrets are set

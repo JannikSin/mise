@@ -513,16 +513,6 @@ export async function saveAnnotation(payload) {
 }
 
 /**
- * Free-text symptoms → protocol in the rules-engine shape.
- * @param {string} text
- * @returns {Promise<{ teas: string[], foods: string[], avoid: string[], notes: string[] }>}
- */
-export async function liveRemedy(text) {
-  const data = await post("/remedy", { text });
-  return data.protocol;
-}
-
-/**
  * Live Kroger product search at one store (the PICK half of the confirm-once
  * pin flow, fix list 3.2). Quota discipline: called once per unresolved
  * @param {string} term

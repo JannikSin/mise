@@ -2012,41 +2012,12 @@ a.todayrow {
   mask-image: none;
 }
 
-.protolist {
-  margin: 0;
-  padding: 0 4px;
-  list-style: none;
-}
-
-.protolist li {
-  padding: 8px 0;
-  font-size: 14px;
-  line-height: 1.5;
-  border-bottom: 1px solid var(--line);
-}
-
-.protolist li::before {
-  content: "· ";
-  color: var(--signal);
-}
-
 a.secondary.linkbtn {
   display: flex;
   align-items: center;
   justify-content: center;
   text-decoration: none;
   flex: 1;
-}
-
-a.linkbtn.remedy {
-  border-color: var(--recover);
-  color: var(--recover);
-  background: rgba(76, 195, 255, 0.08);
-  font-weight: 600;
-}
-
-a.linkbtn.remedy:active {
-  transform: scale(0.98);
 }
 
 button.primary:focus-visible,

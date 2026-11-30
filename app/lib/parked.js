@@ -2,7 +2,6 @@
 /** @type {ReadonlySet<string>} */
 export const PARKED = new Set([
   "menu",
-  "remedies",
   "money",
   "liveprices",
   "cart",

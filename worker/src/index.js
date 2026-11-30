@@ -4,7 +4,6 @@ import {
   buildScanRequest,
   buildReceiptRequest,
   buildOnboardRequest,
-  buildRemedyRequest,
   buildMenuRequest,
   buildHallPlateRequest,
   validateHallPlate,
@@ -42,7 +41,6 @@ import {
   parseDinnerResponse,
   validateScanItems,
   validateReceiptItems,
-  validateProtocol,
   validateMenuReport,
   validateTailor,
   sanitizePeople,
@@ -916,7 +914,7 @@ export default {
 
   /**
    * @param {Request} request
-   * @param {{ ANTHROPIC_API_KEY?: string, SCAN_MODEL?: string, REMEDY_MODEL?: string, MISE_DATA_TOKEN?: string, MISE_INVITE_TOKEN?: string, NTFY_TOPIC?: string, LOCAL_BASE_URL?: string, LOCAL_API_KEY?: string, LOCAL_TIMEOUT_MS?: string, LOCAL_PHOTOS?: string, LOCAL_VOICE?: string, AI?: { run: (model: string, input: any) => Promise<any> } }} env
+   * @param {{ ANTHROPIC_API_KEY?: string, SCAN_MODEL?: string, MISE_DATA_TOKEN?: string, MISE_INVITE_TOKEN?: string, NTFY_TOPIC?: string, LOCAL_BASE_URL?: string, LOCAL_API_KEY?: string, LOCAL_TIMEOUT_MS?: string, LOCAL_PHOTOS?: string, LOCAL_VOICE?: string, AI?: { run: (model: string, input: any) => Promise<any> } }} env
    */
   async fetch(request, env) {
     const cors = corsFor(request.headers.get("origin"));
@@ -944,7 +942,6 @@ export default {
         "/transcribe",
         "/receipt",
         "/onboard",
-        "/remedy",
         "/menu",
         "/hallplate",
         "/tailor",
@@ -2049,14 +2046,7 @@ export default {
         }
         return json(409, { error: "write conflict twice, try again" }, cors);
       }
-      // /remedy
-      const text = typeof body.text === "string" ? body.text.trim().slice(0, 2000) : "";
-      if (!text) return json(400, { error: "text required" }, cors);
-      const resp = await callModel(
-        buildRemedyRequest({ text, model: env.REMEDY_MODEL ?? DEFAULT_MODEL }),
-        env,
-      );
-      return json(200, { protocol: validateProtocol(parseToolUse(resp, "record_protocol")) }, cors);
+      return json(404, { error: "not found" }, cors);
     } catch (e) {
       return json(502, { error: e instanceof Error ? e.message : "upstream error" }, cors);
     }

@@ -18,7 +18,6 @@ const ORIGINS = /** @type {Record<string, { hash: string, label: string }>} */ (
   // absorbed Cook; both land on the merged tab
   plan: { hash: "#/plan", label: "← PLAN" },
   today: { hash: "#/plan", label: "← PLAN" },
-  remedies: { hash: "#/remedies", label: "← REMEDIES" },
 });
 const DEFAULT_ORIGIN = { hash: "#/cookbook", label: "← COOKBOOK" };
 

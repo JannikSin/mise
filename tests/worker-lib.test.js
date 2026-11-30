@@ -4,14 +4,12 @@ import {
   corsFor,
   buildScanRequest,
   buildReceiptRequest,
-  buildRemedyRequest,
   parseToolUse,
   validateScanItems,
   validateReceiptItems,
   buildOnboardRequest,
   parseOnboardResponse,
   validateOnboardProfile,
-  validateProtocol,
   allowRequest,
   sanitizePeople,
   buildMenuRequest,
@@ -60,13 +58,6 @@ test("buildScanRequest forces the record_items tool with the image attached", ()
   assert.ok(schema.properties.items, "items array in tool schema");
 });
 
-test("buildRemedyRequest forces the record_protocol tool and carries the text", () => {
-  const req = buildRemedyRequest({ text: "scratchy throat and tired", model: "m" });
-  assert.equal(req.tool_choice.name, "record_protocol");
-  assert.match(JSON.stringify(req.messages), /scratchy throat/);
-  assert.match(req.system, /not a doctor|not medical/i);
-});
-
 test("parseToolUse pulls the forced tool input out of an Anthropic response", () => {
   const resp = {
     content: [
@@ -113,19 +104,6 @@ test("allowRequest: caps requests per key per window, then resets", () => {
   assert.equal(allowRequest(state, "k", t0 + 31), false, "31st inside window blocked");
   assert.equal(allowRequest(state, "other", t0 + 32), true, "other key unaffected");
   assert.equal(allowRequest(state, "k", t0 + 10 * 60 * 1000 + 1), true, "new window resets");
-});
-
-test("validateProtocol keeps only string arrays under the caps", () => {
-  const p = validateProtocol({
-    teas: ["ginger tea", 42, "honey lemon"],
-    foods: "not-an-array",
-    avoid: [],
-    notes: Array.from({ length: 30 }, (_, i) => `note ${i}`),
-  });
-  assert.deepEqual(p.teas, ["ginger tea", "honey lemon"]);
-  assert.deepEqual(p.foods, []);
-  assert.deepEqual(p.avoid, []);
-  assert.equal(p.notes.length, 12, "notes capped");
 });
 
 test("buildReceiptRequest forces the record_receipt tool with the image", () => {

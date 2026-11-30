@@ -1,7 +1,7 @@
 # Mise Worker
 
 The app's only server-side piece: every AI feature (pantry/receipt/menu
-scans, plate tailoring, dinner discussion, chat onboarding, live remedies),
+scans, plate tailoring, dinner discussion, chat onboarding),
 proxied to the Anthropic API so the key never touches the browser.
 
 ## Contract
@@ -29,9 +29,6 @@ already stores; revoke it once, all die).
   bank pick or a fully validated special meal plus per-person plate notes.
 - `POST /onboard` `{ messages, survey }` → `{ reply, profile }` — the chat
   onboarder (profile math stays in the app).
-- `POST /remedy` `{ text: "how I feel" }` →
-  `{ protocol: { teas[], foods[], avoid[], notes[] } }` — same shape the
-  offline rules engine renders.
 - `POST /annotate` `{ url }` OR `{ image, mediaType }`, plus
   `{ objective, diners: [<diner shape>], context: { plan[], pantry[], macros } }` →
   `{ result, transcription, extracted, path, refusalTokens[], saveEligible }`

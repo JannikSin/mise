@@ -362,45 +362,6 @@ export function buildOnboardRequest({ messages, survey, model }) {
   };
 }
 
-const REMEDY_TOOL = {
-  name: "record_protocol",
-  description: "Record the kitchen remedy protocol.",
-  input_schema: {
-    type: "object",
-    properties: {
-      teas: { type: "array", items: { type: "string" }, description: "what to drink" },
-      foods: { type: "array", items: { type: "string" }, description: "what to eat" },
-      avoid: { type: "array", items: { type: "string" }, description: "what to skip" },
-      notes: { type: "array", items: { type: "string" }, description: "behavior: rest, timing" },
-    },
-    required: ["teas", "foods", "avoid", "notes"],
-  },
-};
-
-const REMEDY_SYSTEM =
-  "You are the live remedy engine of Mise, a personal kitchen app for a " +
-  "college athlete. Given how he feels, produce a practical KITCHEN protocol: " +
-  "what to drink, eat, avoid, and do (rest, hydration, timing). Cheap, " +
-  "real-food, high-protein bias; no supplements he would have to buy specially. " +
-  "You are not a doctor and this is not medical advice: for anything beyond " +
-  "everyday self-care (high fever, chest pain, injuries, symptoms lasting " +
-  "over a week) the FIRST note must say to see a doctor or campus health.";
-
-/**
- * Anthropic Messages request body for a live remedy.
- * @param {{ text: string, model: string }} args
- */
-export function buildRemedyRequest({ text, model }) {
-  return {
-    model,
-    max_tokens: 1024,
-    system: REMEDY_SYSTEM,
-    tools: [REMEDY_TOOL],
-    tool_choice: { type: "tool", name: "record_protocol" },
-    messages: [{ role: "user", content: [{ type: "text", text }] }],
-  };
-}
-
 // ---- shared person context (menu / tailor / dinner) ----------------------
 
 /**
@@ -1632,25 +1593,6 @@ export function validateReceiptItems(input) {
     out.push({ name, price, size });
   }
   return { store, items: out };
-}
-
-/**
- * Sanitize model output into the protocol shape the remedies view renders.
- * @param {Record<string, any> | null} input
- * @returns {{ teas: string[], foods: string[], avoid: string[], notes: string[] }}
- */
-export function validateProtocol(input) {
-  const arr = (/** @type {any} */ v) =>
-    (Array.isArray(v) ? v : [])
-      .filter((s) => typeof s === "string" && s.trim())
-      .map((s) => s.trim().slice(0, 200))
-      .slice(0, 12);
-  return {
-    teas: arr(input?.teas),
-    foods: arr(input?.foods),
-    avoid: arr(input?.avoid),
-    notes: arr(input?.notes),
-  };
 }
 
 const ASK_SYSTEM =

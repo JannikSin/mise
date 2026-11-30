@@ -72,7 +72,6 @@ import { SystemView } from "./views/system.js";
 import { HallView } from "./views/hall.js";
 import { PlannerView } from "./views/planner.js";
 import { ShoppingView } from "./views/shopping.js";
-import { RemediesView } from "./views/remedies.js";
 import { MenuView } from "./views/menu.js";
 import { AnnotateView } from "./views/annotate.js";
 import { DinnerView } from "./views/dinner.js";
@@ -4736,10 +4735,6 @@ function App() {
         forDate=${/** @type {any} */ (route).date ?? ""}
         forMeal=${/** @type {any} */ (route).meal ?? ""}
       />`
-    }
-    ${
-      route.view === "remedies" &&
-      html`<${RemediesView} recipes=${recipes} hasToken=${hasToken} repo=${repo} />`
     }
     ${
       route.view === "menu" &&

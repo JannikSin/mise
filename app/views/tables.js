@@ -1632,12 +1632,6 @@ export function TablesView({
           <a class="secondary linkbtn" href="#/dinner">💬 what should dinner be? →</a>
         </div>`
       }
-      ${
-        !isParked("remedies") &&
-        html`<div class="actions wrap">
-          <a class="secondary linkbtn remedy" href="#/remedies">feeling off? → remedies</a>
-        </div>`
-      }
     </div>
   `;
 }
