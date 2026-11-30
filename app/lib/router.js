@@ -24,7 +24,6 @@ export function parseRoute(hash) {
     case "menu":
     case "dinner":
     case "ask":
-    case "occasions":
     case "tables":
     case "guest":
       return { view: head };

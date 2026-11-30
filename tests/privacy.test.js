@@ -81,7 +81,7 @@ test("picking the admin row needs its passkey once one is set", async () => {
 });
 
 test("Red Team 2026-10-18: Elliot's phone cannot type its way into Mom, nor add a profile to the family", async () => {
-  const { allowedNewHouse, visibleOccasionsFor } = await import("../app/lib/privacy.js");
+  const { allowedNewHouse } = await import("../app/lib/privacy.js");
   const key = await makeAdminKey("2468", new Uint8Array(16).fill(3));
   const withKey = PROFILES.map((p) => (p.id === "david" ? { ...p, adminKey: key } : p));
   const mom = withKey.find((p) => p.id === "mom");
@@ -94,9 +94,6 @@ test("Red Team 2026-10-18: Elliot's phone cannot type its way into Mom, nor add 
   assert.equal(allowedNewHouse(withKey, "wayne", false, "thornton"), "wayne", "a new profile joins the device's house");
   assert.equal(allowedNewHouse(withKey, null, false, "thornton"), "home");
   assert.equal(allowedNewHouse(withKey, "wayne", true, "thornton"), "thornton", "the admin's device chooses");
-  const occ = [{ profileId: "mom" }, { profileId: "elliot" }, { profileId: "priya" }];
-  const vis = visibleProfilesFor(withKey, "elliot", EVENTS, TODAY);
-  assert.deepEqual(visibleOccasionsFor(occ, vis).map((o) => o.profileId), ["elliot", "priya"]);
 });
 
 test("Realist 2026-10-18: someone seated at your own table is visible, the admin included", () => {

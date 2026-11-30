@@ -3,7 +3,6 @@
 export const PARKED = new Set([
   "menu",
   "remedies",
-  "occasions",
   "money",
   "liveprices",
   "cart",

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { screenSeats, screenOccasion } from "../app/lib/screen-seats.js";
+import { screenSeats } from "../app/lib/screen-seats.js";
 
 const noodles = {
   id: "peanut-noodles",
@@ -28,16 +28,4 @@ test("seat screen still names the allergy and passes the clean diner", async () 
 test("an unread profile is refused, not waved on", async () => {
   const out = await screenSeats(rice, [{ id: "guest-a" }], async () => null);
   assert.deepEqual(out["guest-a"], ["their profile could not be read"]);
-});
-
-test("occasion screen: a missing dish is never clean", () => {
-  const byId = new Map([["plain-rice", rice]]);
-  const out = screenOccasion(["plain-rice", "house-0123456789ab"], byId, clean);
-  assert.deepEqual(out, { "house-0123456789ab": ["the dish could not be found"] });
-});
-
-test("occasion screen: allergen still flagged, duplicates folded", () => {
-  const byId = new Map([["peanut-noodles", noodles], ["plain-rice", rice]]);
-  const out = screenOccasion(["peanut-noodles", "peanut-noodles", "plain-rice"], byId, allergic);
-  assert.deepEqual(Object.keys(out), ["peanut-noodles"]);
 });

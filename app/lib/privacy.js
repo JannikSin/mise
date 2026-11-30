@@ -159,17 +159,6 @@ export function allowedNewHouse(profiles, deviceHouse, adminDevice, typed) {
 }
 
 /**
- * The occasions a person's screens may show: only those of profiles they may
- * see (Tribunal Red Team: every household's occasions reached the view).
- * @param {{ profileId: string }[]} occasions
- * @param {Record<string, any>[]} visible
- */
-export function visibleOccasionsFor(occasions, visible) {
-  const ids = new Set((visible ?? []).map((p) => p.id));
-  return (occasions ?? []).filter((o) => ids.has(o.profileId));
-}
-
-/**
  * What a passkey box keeps of what was typed: digits only, at most 8. Phones
  * paste spaces and full-width digits; NFKC turns those into plain digits.
  * @param {unknown} raw

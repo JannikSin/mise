@@ -851,21 +851,6 @@ export function SystemView({
         ${profileErr && html`<p class="hint">⚠ ${profileErr}</p>`}
       </div>
 
-      ${
-        !isParked("occasions") &&
-        html`<div class="tile">
-          <h2 class="k">Occasions</h2>
-          <div class="row">
-            <span class="k">Days off the plan</span>
-            <a class="secondary" href="#/occasions">OCCASIONS</a>
-          </div>
-          <p class="hint">
-            A medical prep, a holiday, travel, a race. Set the date and the app stops planning those
-            days, follows a fixed script instead, and takes that person off shared tables while it
-            runs.
-          </p>
-        </div>`
-      }
 
       <div class="tile">
         <h2 class="k">Sync</h2>

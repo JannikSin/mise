@@ -2480,20 +2480,6 @@ details.dayrow summary:focus-visible {
   text-decoration: line-through;
 }
 
-/* Occasions: a dated override the generator hands off to. The disclaimer box
-   is deliberately loud — a colonoscopy prep that gets half-read is a wasted
-   procedure, and the clinic's own letter always outranks this app. */
-.warnbox {
-  margin: 10px 0;
-  padding: 10px 12px;
-  border-left: 3px solid var(--warn, #e0a34a);
-  border-radius: 10px;
-  background: rgba(224, 163, 74, 0.09);
-  line-height: 1.4;
-}
-.warnbox p {
-  margin: 0 0 8px;
-}
 .slot.muted {
   opacity: 0.55;
 }
