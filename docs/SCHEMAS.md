@@ -2192,6 +2192,12 @@ holiday, travel, a race. Written by the Occasions screen (Settings ->
 Occasions), which is the whole point of the file: a new _kind_ of situation
 used to require new code, and now it is data anyone can create in the app.
 
+**Screen retired, reader live.** The Occasions screen was removed with the
+parked features, so nothing writes this file now. The app still reads every
+profile's file for the Plan tab banner and to take a person off shared tables
+while an occasion runs, and plans keep honouring `occasion` entries already
+written.
+
 Cross-profile like `plans/` and `shopping.json`: one person can set a
 medical prep up for another on their own phone, so the writer uses
 `{ raw: true }` and the path of the occasion's OWNER, not the signed-in
@@ -2260,10 +2266,11 @@ exists to prevent.
 `ai-special` there is no `promoted` escape: apple juice does not become a good
 Tuesday snack once somebody audits it. Those recipes also declare ZERO across
 every Daily Dozen food group, honestly, so no floor pass can reach for them.
-The `remedy` tag (sick-day food, `remedies.js`) is fenced the same way since
+The `remedy` tag (sick-day food) is fenced the same way since
 2026-08-25: a BRAT plate had auto-planned itself into a well week. Remedy
-recipes stay reachable by hand and through a symptom protocol, never by the
-generator, with the same no-promotion rule.
+recipes stay reachable by hand, never by the generator, with the same
+no-promotion rule. (The remedies screen and its symptom protocols were
+removed with the parked features.)
 
 **Safety.** Presets are hand-written in `app/lib/occasions.js`, versioned and
 reviewed. They are never model-generated and never model-edited (council

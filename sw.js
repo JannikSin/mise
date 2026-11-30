@@ -1,4 +1,4 @@
-const CACHE_VERSION = "mise-shell-v415";
+const CACHE_VERSION = "mise-shell-v416";
 
 const SHELL = [
   "./suggest.css",
@@ -29,7 +29,6 @@ const SHELL = [
   "./app/lib/merge.js",
   "./app/lib/money.js",
   "./app/lib/release.js",
-  "./app/lib/parked.js",
   "./app/lib/occasions.js",
   "./app/lib/plan.js",
   "./app/lib/portions.js",

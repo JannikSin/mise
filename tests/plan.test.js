@@ -1059,3 +1059,9 @@ test("a row shows the numbers its day adds: a shared dinner at 2 servings is his
   assert.equal(day.protein, t.protein + s.protein);
   assert.equal(entryNutrition({ id: "x", date, slot: "lunch", servings: 1 }, undefined), null);
 });
+
+test("fridge components are never auto-planned", async () => {
+  const { autoPlanEligible } = await import("../app/lib/plan.js");
+  assert.equal(autoPlanEligible({ id: "raita", mealType: "snack", tags: ["fridge-component"] }), false);
+  assert.equal(autoPlanEligible({ id: "muffin", mealType: "snack", tags: ["batch-friendly"] }), true);
+});

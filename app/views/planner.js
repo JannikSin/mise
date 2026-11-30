@@ -26,7 +26,6 @@ import { manifestDrifted, manifestLines } from "../lib/manifest.js";
 import { CookBlocks } from "./cook-blocks.js";
 import { brigadeRunLines } from "./brigade-lines.js";
 import { rotateComponents, rotates } from "../lib/rotate.js";
-import { isParked } from "../lib/parked.js";
 
 /** days answered NOT ALL on the "Did you eat everything" banner, this app session only */
 const ateBannerSkipped = /** @type {Set<string>} */ (new Set());
@@ -345,7 +344,6 @@ export function PlannerView({
           </small>
         </button>
         ${
-          !isParked("reroll") &&
           !(/** @type {any} */ (plan)?.fallback) &&
           html`<button
             class="secondary"
