@@ -235,6 +235,8 @@ async function ghReadJsonRef(path, token, branch) {
 const INVITE_MAX_BODY_BYTES = 64 * 1024;
 /** how long a claimed code keeps opening the status page (M1) */
 const INVITE_STATUS_TTL_MS = 60 * 24 * 60 * 60 * 1000;
+/** the answer when four tries in a row lost the file to other writers: nothing is spent, save again works */
+const INVITE_BUSY = "Lots of people are joining right now. Nothing was lost: tap save again.";
 
 /** @type {Map<string, { value: any, until: number }>} */
 const memCache = new Map();
@@ -734,31 +736,21 @@ async function claimSignIn(invite, inv, body, writeToken, nowMs, cors, fail) {
 
     // spend the code first, against the sha it was read at: the one write
     // that decides the race (a 409 means someone else spent or wrote first)
-    const stamped = {
-      ...(inv.data ?? {}),
-      invites: (inv.data?.invites ?? []).map((/** @type {any} */ i) =>
-        i?.code === code
-          ? {
-              ...i,
-              usedAt: nowIso,
-              profileId: id,
-              // no status page: they have a login now, and a link lying in a
-              // chat must not keep showing their meals (review 11/9)
-              statusUntil: nowIso,
-            }
-          : i,
-      ),
-    };
-    const stampRes = await ghWriteJson(
-      "invites.json",
-      stamped,
-      inv.sha,
+    // no status page (statusUntil = now): they have a login now, and a link
+    // lying in a chat must not keep showing their meals (review 11/9)
+    const stamp = await stampInvite(
+      inv,
+      code,
+      async () => ({
+        patch: { usedAt: nowIso, profileId: id, statusUntil: nowIso },
+        message: `sign-in link claimed for ${id}`,
+      }),
       writeToken,
-      `sign-in link claimed for ${id}`,
       branch,
     );
-    if (stampRes.status === 409) return json(410, { error: "this invite was already used" }, cors);
-    if (!stampRes.ok) return fail(new Error(`stamp ${stampRes.status}`));
+    if (stamp.state === "used") return json(410, { error: "this invite was already used" }, cors);
+    if (stamp.state === "busy") return json(503, { error: INVITE_BUSY }, cors);
+    if (stamp.state !== "ok") return fail(new Error(`stamp ${stamp.status}`));
 
     const row = {
       nameKey,
@@ -800,6 +792,54 @@ async function claimSignIn(invite, inv, body, writeToken, nowMs, cors, fail) {
   } catch (e) {
     return fail(e);
   }
+}
+
+/**
+ * Spend one code in invites.json, against the sha it was read at. GitHub
+ * answers 409 whenever the FILE changed, and another person claiming a
+ * different code in the same second changes it too (found live 2026-11-30:
+ * the slower of two friends was told a good link was dead). So a 409 re-reads:
+ * the code is lost only when its own row is spent or gone.
+ * `make` builds the stamp from the VERSION OF THE FILE BEING WRITTEN AGAINST,
+ * every attempt: a new profile's id is only unique if no other row of that
+ * same version already carries it (review 2026-11-30: two friends with one
+ * name would otherwise both stamp the same id, and the loser's link would
+ * show the winner's meals). null from `make` = no stamp is possible.
+ * @param {{ data: any, sha?: string }} inv invites.json as first read
+ * @param {string} code
+ * @param {(invites: any) => Promise<{ patch: Record<string, any>, message: string } | null>} make
+ * @param {string} writeToken
+ * @param {string} branch
+ * @returns {Promise<{ state: "ok" | "used" | "busy" | "fail" | "noid", status: number }>}
+ */
+async function stampInvite(inv, code, make, writeToken, branch) {
+  let cur = inv;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt > 0) {
+      cur = await ghReadWithSha("invites.json", writeToken, branch);
+      const row = findInvite(cur.data, code);
+      if (!row || row.usedAt) return { state: "used", status: 409 };
+    }
+    const made = await make(cur.data);
+    if (!made) return { state: "noid", status: 409 };
+    const { patch, message } = made;
+    const res = await ghWriteJson(
+      "invites.json",
+      {
+        ...(cur.data ?? {}),
+        invites: (cur.data?.invites ?? []).map((/** @type {any} */ i) =>
+          i?.code === code ? { ...i, ...patch } : i,
+        ),
+      },
+      cur.sha,
+      writeToken,
+      message,
+      branch,
+    );
+    if (res.ok) return { state: "ok", status: res.status };
+    if (res.status !== 409) return { state: "fail", status: res.status };
+  }
+  return { state: "busy", status: 409 };
 }
 
 /** how far back an "Ate everything" link still works, in days */
@@ -1065,7 +1105,11 @@ export default {
 
     if (url.pathname === "/invite/claim" || url.pathname === "/invite/status") {
       const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-      const weight = url.pathname === "/invite/status" ? 6 : 3;
+      // 30 per address per 10 minutes. A claim costs 3. Opening a link costs 1,
+      // and a claimed link's status page costs 5 more below, where its extra
+      // reads happen. (Status used to cost 6 up front, so one join was 15 and
+      // the third friend on one wifi in ten minutes was refused, 2026-11-30.)
+      const weight = url.pathname === "/invite/status" ? 1 : 3;
       if (!allowRequest(rateState, `open:${ip}`, Date.now(), weight)) {
         return json(429, { error: "slow down, try again in a few minutes" }, cors);
       }
@@ -1130,6 +1174,9 @@ export default {
           const until = /** @type {any} */ (invite).statusUntil;
           if (typeof until === "string" && until < nowIso) {
             return json(410, { error: "this link has expired, ask for a new one" }, cors);
+          }
+          if (!allowRequest(rateState, `open:${ip}`, Date.now(), 5)) {
+            return json(429, { error: "slow down, try again in a few minutes" }, cors);
           }
           const profs = await ghReadJsonRef("profiles.json", writeToken, branch);
           const people = new Map(
@@ -1231,58 +1278,65 @@ export default {
           };
         }
 
-        // 1. a free id: absent from profiles.json AND with no files under
-        //    profiles/<id>/ (H5: a recycled id would inherit a stranger's targets)
+        // 1. a free id: absent from profiles.json, carried by no other invite
+        //    row (a claim that has stamped but not yet written its profile),
+        //    AND with no files under profiles/<id>/ (H5: a recycled id would
+        //    inherit a stranger's targets)
         const profs = await ghReadWithSha("profiles.json", writeToken, branch);
         const list = Array.isArray(profs.data?.profiles) ? profs.data.profiles : [];
-        const taken = new Set(list.map((/** @type {any} */ p) => String(p.id)));
         let id = "";
-        for (let tries = 0; tries < 5; tries++) {
-          const cand = slugForName(entry.name, taken);
-          // both files of the mirrored pair must be absent: a recycled id
-          // with one file left behind would leave the pair divergent
-          const pair = await Promise.all(
-            [`profiles/${cand}/profile/targets.json`, `profiles/${cand}/fitness/targets.json`].map(
-              (path) => ghReadWithSha(path, writeToken, branch),
-            ),
-          );
-          if (pair.every((f) => f.sha === undefined)) {
-            id = cand;
-            break;
+        const pickId = async (/** @type {any} */ invites) => {
+          const taken = new Set([
+            ...list.map((/** @type {any} */ p) => String(p.id)),
+            ...(Array.isArray(invites?.invites) ? invites.invites : [])
+              .map((/** @type {any} */ i) => String(i?.profileId ?? ""))
+              .filter(Boolean),
+          ]);
+          if (id && !taken.has(id)) return id;
+          for (let tries = 0; tries < 5; tries++) {
+            const cand = slugForName(entry.name, taken);
+            // both files of the mirrored pair must be absent: a recycled id
+            // with one file left behind would leave the pair divergent
+            const pair = await Promise.all(
+              [`profiles/${cand}/profile/targets.json`, `profiles/${cand}/fitness/targets.json`].map(
+                (path) => ghReadWithSha(path, writeToken, branch),
+              ),
+            );
+            if (pair.every((f) => f.sha === undefined)) return cand;
+            taken.add(cand);
           }
-          taken.add(cand);
-        }
-        if (!id)
-          return json(409, { error: "could not find a free name, try a different one" }, cors);
-
-        // 2. SPEND THE CODE FIRST, with the sha: the one write that decides the race
-        const stamped = {
-          ...(inv.data ?? {}),
-          invites: (inv.data?.invites ?? []).map((/** @type {any} */ i) =>
-            i?.code === code
-              ? {
-                  ...i,
-                  usedAt: nowIso,
-                  profileId: id,
-                  statusUntil: new Date(nowMs + INVITE_STATUS_TTL_MS).toISOString(),
-                }
-              : i,
-          ),
+          return "";
         };
-        const stampRes = await ghWriteJson(
-          "invites.json",
-          stamped,
-          inv.sha,
+
+        // 2. SPEND THE CODE FIRST, with the sha: the one write that decides
+        //    the race, and the one that makes the id this person's alone
+        const stamp = await stampInvite(
+          inv,
+          code,
+          async (invites) => {
+            id = await pickId(invites);
+            if (!id) return null;
+            return {
+              patch: {
+                usedAt: nowIso,
+                profileId: id,
+                statusUntil: new Date(nowMs + INVITE_STATUS_TTL_MS).toISOString(),
+              },
+              message: `invite claimed: ${id} joins ${house}`,
+            };
+          },
           writeToken,
-          `invite claimed: ${id} joins ${house}`,
           branch,
         );
-        if (stampRes.status === 409)
+        if (stamp.state === "noid")
+          return json(409, { error: "could not find a free name, try a different one" }, cors);
+        if (stamp.state === "used")
           return json(410, { error: "this invite was already used" }, cors);
-        if (stampRes.status === 401 || stampRes.status === 403) {
+        if (stamp.state === "busy") return json(503, { error: INVITE_BUSY }, cors);
+        if (stamp.status === 401 || stamp.status === 403) {
           return json(503, { error: "invites are not switched on yet" }, cors);
         }
-        if (!stampRes.ok) return fail(new Error(`stamp ${stampRes.status}`));
+        if (stamp.state !== "ok") return fail(new Error(`stamp ${stamp.status}`));
         // from here the code is SPENT: a later failure must not invite a retry
         // that can only answer 410. Diagnosable server side, honest client side.
         const spentFail = (/** @type {unknown} */ e) => {
@@ -1313,7 +1367,8 @@ export default {
           if (!res.ok) return spentFail(new Error(`targets ${res.status}`));
         }
 
-        // 4. the profile row, against the REAL list (409 = someone else wrote; one retry)
+        // 4. the profile row, against the REAL list (409 = someone else wrote:
+        //    several friends joining in the same minute; re-read and retry)
         const row = {
           id,
           name: entry.name,
@@ -1325,7 +1380,7 @@ export default {
           // the dinners they said they can make; the host seats them with one tap
           ...(dinners.length > 0 ? { wantsDinners: dinners } : {}),
         };
-        for (let attempt = 0; attempt < 2; attempt++) {
+        for (let attempt = 0; attempt < 4; attempt++) {
           const cur =
             attempt === 0 ? profs : await ghReadWithSha("profiles.json", writeToken, branch);
           const curList = Array.isArray(cur.data?.profiles) ? cur.data.profiles : [];
@@ -1339,7 +1394,7 @@ export default {
             branch,
           );
           if (res.ok) break;
-          if (res.status !== 409 || attempt === 1)
+          if (res.status !== 409 || attempt === 3)
             return spentFail(new Error(`profiles ${res.status}`));
         }
 
@@ -1356,7 +1411,7 @@ export default {
             createdAt: nowIso,
           };
           let saved = null;
-          for (let attempt = 0; attempt < 2; attempt++) {
+          for (let attempt = 0; attempt < 4; attempt++) {
             const cur =
               attempt === 0 && guestsFile
                 ? guestsFile
@@ -1377,7 +1432,7 @@ export default {
               saved = next;
               break;
             }
-            if (res.status !== 409 || attempt === 1)
+            if (res.status !== 409 || attempt === 3)
               return spentFail(new Error(`guests ${res.status}`));
           }
           // the fresh file goes in the cache now, so /guest/me finds them at once

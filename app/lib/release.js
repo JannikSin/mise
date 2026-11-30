@@ -7,6 +7,18 @@ export const UNRELEASED = "unreleased";
 /** @type {Release[]} newest first */
 export const RELEASES = [
   {
+    version: UNRELEASED,
+    date: "",
+    notes: [
+      "Join by link, tested to the ground on 11/30 before you sent links to friends. Four fixes came out of it.",
+      'Two friends who press save in the same second no longer knock each other out. The slower one used to read "This link can\'t be used any more" although their link was fine.',
+      "Friends on the same wifi can all join. The third person in ten minutes used to be told to slow down; now six can open their links and save in the same ten minutes.",
+      "A link that was already used, has expired, or was cancelled says so on its first screen, with LOG IN for the person it belongs to. It used to show the whole form and refuse only at save.",
+      "A name with no English letters (小明, Зоя) saves. The save button used to do nothing.",
+      "A guest who opens Mise without their link (the home screen icon, a typed address) has a log in button. A link that was cut short in a message says so.",
+    ],
+  },
+  {
     version: "1.99",
     date: "2026-11-30",
     palette: "Rust",

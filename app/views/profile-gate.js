@@ -452,7 +452,9 @@ export function ProfileGateView({
       .replace(/^-+|-+$/g, "");
     // JOIN BY LINK: the Worker picks a free id and writes the files; this
     // device has no token and no profile list to collide against
-    if (!id || (!invite && profiles.some((p) => p.id === id))) return;
+    // (so a name with no Latin letters, 小明 or Зоя, still saves: the Worker
+    // names the id itself; found 2026-11-30, the button did nothing)
+    if (!invite && (!id || profiles.some((p) => p.id === id))) return;
     setSaving(true);
     setSaveErr("");
     const targets = freshTargets();
@@ -1131,6 +1133,16 @@ export function ProfileGateView({
             >
               Continue as guest
               <small>try it on this phone, nothing is saved anywhere else</small>
+            </button>
+            <button
+              class="ask"
+              onClick=${() => {
+                location.hash = "#/me";
+                location.reload();
+              }}
+            >
+              Invited to someone's dinner? Log in
+              <small>the login name and 4 digits you picked from their link</small>
             </button>
           </div>
           ${

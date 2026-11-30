@@ -5,6 +5,23 @@ import { claimInvite, guestLogin, guestMe, inviteStatus } from "../lib/worker.js
 import { localIsoDate, parseLocalIso } from "../lib/dates.js";
 
 /**
+ * What the link's first answer says about it, so a spent or dead link says so
+ * BEFORE anyone fills in the form (found 2026-11-30: a second person on a used
+ * link filled in everything, then read "this link can't be used any more").
+ * "unknown" (no signal, a busy server) keeps the ordinary page: the save
+ * itself reports the problem.
+ * @param {{ state?: string } | null} result the /invite/status answer, null when it threw
+ * @param {string} [error] the thrown message
+ * @returns {"open" | "used" | "dead" | "unknown"}
+ */
+export function linkStateOf(result, error = "") {
+  if (result?.state === "unclaimed") return "open";
+  if (result?.state === "claimed") return "used";
+  if (/expired|does not exist/.test(error)) return "dead";
+  return "unknown";
+}
+
+/**
  * This phone forgets the kitchen: the data key, the chosen profile, every
  * other Mise setting, and the cached copy of the records. Only Mise's own
  */
@@ -22,7 +39,9 @@ function forgetKitchenOnThisPhone() {
 }
 
 /**
- * @param {{ code: string, house?: string, member?: boolean, onSignedIn?: (session: string) => void, knownName?: string }} props
+ * @param {{ code: string, house?: string, member?: boolean, onSignedIn?: (session: string) => void, knownName?: string, statusKnown?: boolean }} props
+ *   statusKnown: the caller already asked /invite/status, so this view does
+ *   not ask again (each ask counts against the address's ten-minute limit)
  */
 export function JoinView({
   code,
@@ -30,6 +49,7 @@ export function JoinView({
   member = false,
   onSignedIn = undefined,
   knownName = undefined,
+  statusKnown = false,
 }) {
   const [state, setState] = useState(
     /** @type {{ kind: "form" } | { kind: "busy" } | { kind: "done", id: string, name: string, house: string } | { kind: "error", message: string }} */ ({
@@ -60,7 +80,7 @@ export function JoinView({
       setForName(knownName);
       return;
     }
-    if (!code) return;
+    if (!code || statusKnown) return;
     inviteStatus(code)
       .then((r) => {
         if (alive && r?.state === "unclaimed" && typeof r.forName === "string")
@@ -72,7 +92,7 @@ export function JoinView({
     return () => {
       alive = false;
     };
-  }, [code, knownName]);
+  }, [code, knownName, statusKnown]);
   const nextDinners = Array.from({ length: 14 }, (_, n) => {
     const d = new Date();
     d.setDate(d.getDate() + n);
@@ -398,27 +418,35 @@ export function WelcomeView({ code, member = false, notice = "", onSignedIn }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [forName, setForName] = useState(/** @type {string | null} */ (null));
+  const [link, setLink] = useState(
+    /** @type {"checking" | "open" | "used" | "dead" | "unknown"} */ ("checking"),
+  );
   useEffect(() => {
     let alive = true;
     if (!code) return;
     inviteStatus(code)
       .then((r) => {
-        if (alive && r?.state === "unclaimed" && typeof r.forName === "string")
-          setForName(r.forName);
+        if (!alive) return;
+        if (r?.state === "unclaimed" && typeof r.forName === "string") setForName(r.forName);
+        setLink(linkStateOf(r));
       })
-      .catch(() => {
+      .catch((e) => {
         // no answer: the ordinary choice shows
+        if (alive) setLink(linkStateOf(null, e instanceof Error ? e.message : ""));
       });
     return () => {
       alive = false;
     };
   }, [code]);
-  if ((mode === "signup" || forName !== null) && code) {
+  // a spent or dead link offers LOG IN only: nobody fills in a form it cannot save
+  const spent = link === "used" || link === "dead";
+  if ((mode === "signup" || forName !== null) && code && !spent) {
     return html`<${JoinView}
       code=${code}
       member=${member}
       onSignedIn=${onSignedIn}
       knownName=${forName ?? undefined}
+      statusKnown=${link !== "checking"}
     />`;
   }
   const logIn = async () => {
@@ -444,21 +472,31 @@ export function WelcomeView({ code, member = false, notice = "", onSignedIn }) {
       mode === "choose" &&
       html`<div class="tile">
         <p class="hint">
-          ${code
-            ? "This is a guest link. New here? Sign up once. Been here before? Log in."
-            : "Log in with the name and passkey you set when you signed up."}
+          ${link === "used"
+            ? "This link was already used, and each link works for one person. If that was you, log in. If not, ask your host for a link of your own."
+            : link === "dead"
+              ? "This link has expired or was cancelled. Ask your host to send a new one. Been here before? Log in."
+              : code
+                ? "This is a guest link. New here? Sign up once. Been here before? Log in."
+                : "Log in with the name and passkey you set when you signed up."}
         </p>
         ${notice && html`<p class="hint" role="status">${notice}</p>`}
         <div class="actions">
           ${
             // a link with a code is mostly a new guest: SIGN UP leads
-            code
+            code && !spent
               ? html`<button class="ask" onClick=${() => setMode("signup")}>SIGN UP</button>
                   <button class="secondary" onClick=${() => setMode("login")}>LOG IN</button>`
               : html`<button class="ask" onClick=${() => setMode("login")}>LOG IN</button>`
           }
         </div>
-        ${!code && html`<p class="hint">To sign up, open the link your host sent you.</p>`}
+        ${
+          !code &&
+          html`<p class="hint">
+            To sign up, open the link your host sent you. It has to be the whole link: one that was
+            cut short lands here.
+          </p>`
+        }
       </div>`
     }
     ${

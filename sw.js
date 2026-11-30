@@ -1,4 +1,4 @@
-const CACHE_VERSION = "mise-shell-v417";
+const CACHE_VERSION = "mise-shell-v418";
 
 const SHELL = [
   "./suggest.css",

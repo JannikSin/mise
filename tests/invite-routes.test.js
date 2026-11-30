@@ -139,7 +139,7 @@ test("a claim spends the code FIRST, then writes both targets files and one prof
   );
 });
 
-test("the same code a second time is 410, and a racing claim that loses the stamp is 410 too", async () => {
+test("the same code a second time is 410; a claim whose stamp keeps losing the file is told to save again, never that the link is dead", async () => {
   await withRepo(
     {
       sandbox: {
@@ -163,7 +163,9 @@ test("the same code a second time is 410, and a racing claim that loses the stam
         1,
         "one profile, not two",
       );
-      // a stale sha on the stamp (someone else got there first) reads as used
+      // every stamp write loses the file to someone else while this code is
+      // still unspent: nothing is created, and the answer says save again,
+      // never "already used" (the link is still good)
       repo.files.sandbox["invites.json"] = {
         obj: { invites: [invite({ code: "aaaaaaaaaaaaaaaaaaaa" })] },
         sha: "fresh",
@@ -171,23 +173,246 @@ test("the same code a second time is 410, and a racing claim that loses the stam
       const realStub = globalThis.fetch;
       globalThis.fetch = /** @type {any} */ (
         async (input, init) => {
-          const r = await realStub(input, init);
           if ((init?.method ?? "GET") === "PUT" && String(input).includes("invites.json")) {
             return Response.json({ message: "sha mismatch" }, { status: 409 });
           }
-          return r;
+          return realStub(input, init);
         }
       );
       const raced = await worker.fetch(
         req("/invite/claim", { code: "aaaaaaaaaaaaaaaaaaaa", ...PRIYA }, SANDBOX, "2.2.2.4"),
         ENV,
       );
-      assert.equal(raced.status, 410);
+      assert.equal(raced.status, 503);
+      assert.match((await raced.json()).error, /tap save again/);
       assert.equal(
         repo.files.sandbox["profiles.json"].obj.profiles.length,
         1,
         "nothing created when the stamp lost",
       );
+    },
+  );
+});
+
+test("two friends with DIFFERENT links saving in the same second both get in (found live 2026-11-30)", async () => {
+  const OTHER = "bbbbbbbbbbbbbbbbbbbb";
+  await withRepo(
+    {
+      sandbox: {
+        "invites.json": { invites: [invite(), invite({ code: OTHER })] },
+        "profiles.json": { profiles: [] },
+      },
+    },
+    async (repo) => {
+      // the other friend's claim lands between this claim's read and its
+      // stamp: the first stamp PUT finds the file changed under it
+      const realStub = globalThis.fetch;
+      let interfered = false;
+      globalThis.fetch = /** @type {any} */ (
+        async (input, init) => {
+          if (
+            !interfered &&
+            (init?.method ?? "GET") === "PUT" &&
+            String(input).includes("invites.json")
+          ) {
+            interfered = true;
+            const f = repo.files.sandbox["invites.json"];
+            repo.files.sandbox["invites.json"] = {
+              obj: {
+                invites: f.obj.invites.map((i) =>
+                  i.code === OTHER ? { ...i, usedAt: "2026-11-30T23:00:00.000Z", profileId: "sam" } : i,
+                ),
+              },
+              sha: "moved",
+            };
+          }
+          return realStub(input, init);
+        }
+      );
+      const res = await worker.fetch(
+        req("/invite/claim", { code: CODE, ...PRIYA }, SANDBOX, "2.2.3.1"),
+        ENV,
+      );
+      assert.equal(res.status, 200, "the slower friend is not told a good link is dead");
+      const rows = repo.files.sandbox["invites.json"].obj.invites;
+      assert.equal(rows.find((i) => i.code === CODE).profileId, "priya");
+      assert.equal(rows.find((i) => i.code === OTHER).profileId, "sam", "the other claim's stamp survives");
+      assert.equal(repo.files.sandbox["profiles.json"].obj.profiles.length, 1);
+    },
+  );
+});
+
+test("the SAME link raced by two people: the stamp that lost re-reads, sees it spent, and answers 410 with nothing created", async () => {
+  await withRepo(
+    {
+      sandbox: { "invites.json": { invites: [invite()] }, "profiles.json": { profiles: [] } },
+    },
+    async (repo) => {
+      const realStub = globalThis.fetch;
+      let interfered = false;
+      globalThis.fetch = /** @type {any} */ (
+        async (input, init) => {
+          if (
+            !interfered &&
+            (init?.method ?? "GET") === "PUT" &&
+            String(input).includes("invites.json")
+          ) {
+            interfered = true;
+            repo.files.sandbox["invites.json"] = {
+              obj: { invites: [invite({ usedAt: "2026-11-30T23:00:00.000Z", profileId: "sam" })] },
+              sha: "moved",
+            };
+          }
+          return realStub(input, init);
+        }
+      );
+      const res = await worker.fetch(
+        req("/invite/claim", { code: CODE, ...PRIYA }, SANDBOX, "2.2.3.2"),
+        ENV,
+      );
+      assert.equal(res.status, 410);
+      assert.equal(repo.files.sandbox["profiles.json"].obj.profiles.length, 0);
+      assert.equal(repo.files.sandbox["invites.json"].obj.invites[0].profileId, "sam");
+    },
+  );
+});
+
+test("two friends with the SAME NAME and different links, saving in the same second, get two profiles; neither link ever shows the other's meals (review 2026-11-30)", async () => {
+  const OTHER = "bbbbbbbbbbbbbbbbbbbb";
+  await withRepo(
+    {
+      sandbox: {
+        "invites.json": { invites: [invite(), invite({ code: OTHER })] },
+        "profiles.json": { profiles: [] },
+      },
+    },
+    async (repo) => {
+      // the other Priya stamps her code (id "priya") between this claim's
+      // read and its stamp; her profile row is not written yet
+      const realStub = globalThis.fetch;
+      let interfered = false;
+      globalThis.fetch = /** @type {any} */ (
+        async (input, init) => {
+          if (
+            !interfered &&
+            (init?.method ?? "GET") === "PUT" &&
+            String(input).includes("invites.json")
+          ) {
+            interfered = true;
+            const f = repo.files.sandbox["invites.json"];
+            repo.files.sandbox["invites.json"] = {
+              obj: {
+                invites: f.obj.invites.map((i) =>
+                  i.code === OTHER
+                    ? { ...i, usedAt: "2026-11-30T23:00:00.000Z", profileId: "priya" }
+                    : i,
+                ),
+              },
+              sha: "moved",
+            };
+          }
+          return realStub(input, init);
+        }
+      );
+      const res = await worker.fetch(
+        req("/invite/claim", { code: CODE, ...PRIYA }, SANDBOX, "2.2.3.3"),
+        ENV,
+      );
+      const text = await res.text();
+      assert.equal(res.status, 200, text);
+      assert.equal(JSON.parse(text).id, "priya-2", "the slower one takes the next free id");
+      const rows = repo.files.sandbox["invites.json"].obj.invites;
+      assert.equal(rows.find((i) => i.code === CODE).profileId, "priya-2");
+      assert.equal(rows.find((i) => i.code === OTHER).profileId, "priya");
+      assert.ok(repo.files.sandbox["profiles/priya-2/profile/targets.json"]);
+      assert.equal(repo.files.sandbox["profiles/priya/profile/targets.json"], undefined, "the other person's files are hers to write");
+    },
+  );
+});
+
+test("an id another invite row already carries is never handed out, even before that person's profile row exists", async () => {
+  await withRepo(
+    {
+      sandbox: {
+        "invites.json": {
+          invites: [
+            invite(),
+            invite({ code: "bbbbbbbbbbbbbbbbbbbb", usedAt: "2026-11-30T23:00:00.000Z", profileId: "priya" }),
+          ],
+        },
+        "profiles.json": { profiles: [] },
+      },
+    },
+    async (repo) => {
+      const res = await worker.fetch(req("/invite/claim", { code: CODE, ...PRIYA }, SANDBOX, "2.2.3.4"), ENV);
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).id, "priya-2");
+      assert.equal(repo.files.sandbox["invites.json"].obj.invites[0].profileId, "priya-2");
+    },
+  );
+});
+
+test("names with no Latin letters save through a claim, each with its own id (小明 then Зоя)", async () => {
+  const OTHER = "bbbbbbbbbbbbbbbbbbbb";
+  await withRepo(
+    {
+      sandbox: {
+        "invites.json": { invites: [invite(), invite({ code: OTHER })] },
+        "profiles.json": { profiles: [] },
+      },
+    },
+    async (repo) => {
+      const a = await worker.fetch(
+        req("/invite/claim", { code: CODE, entry: { name: "小明", emoji: "🙂" }, targets: PRIYA.targets }, SANDBOX, "2.2.3.5"),
+        ENV,
+      );
+      const b = await worker.fetch(
+        req("/invite/claim", { code: OTHER, entry: { name: "Зоя", emoji: "🙂" }, targets: PRIYA.targets }, SANDBOX, "2.2.3.5"),
+        ENV,
+      );
+      assert.equal(a.status, 200);
+      assert.equal(b.status, 200);
+      assert.deepEqual([(await a.json()).id, (await b.json()).id], ["guest", "guest-2"]);
+      const rows = repo.files.sandbox["profiles.json"].obj.profiles;
+      assert.deepEqual(rows.map((p) => p.name), ["小明", "Зоя"]);
+    },
+  );
+});
+
+test("six friends on one wifi can each open their link twice and save inside ten minutes (found live 2026-11-30: the third was refused)", async () => {
+  const codes = ["c", "d", "e", "f", "g", "h"].map((ch) => ch.repeat(20));
+  await withRepo(
+    {
+      sandbox: {
+        "invites.json": { invites: codes.map((code) => invite({ code })) },
+        "profiles.json": { profiles: [] },
+      },
+    },
+    async (repo) => {
+      const ip = "9.9.9.9";
+      for (const [n, code] of codes.entries()) {
+        for (let k = 0; k < 2; k++) {
+          const st = await worker.fetch(req("/invite/status", { code }, SANDBOX, ip), ENV);
+          assert.equal(st.status, 200, `friend ${n + 1} opens the link`);
+        }
+        const res = await worker.fetch(
+          req(
+            "/invite/claim",
+            { code, entry: { name: `Friend ${n + 1}`, emoji: "🙂" }, targets: PRIYA.targets },
+            SANDBOX,
+            ip,
+          ),
+          ENV,
+        );
+        assert.equal(res.status, 200, `friend ${n + 1} saves`);
+      }
+      assert.equal(repo.files.sandbox["profiles.json"].obj.profiles.length, 6);
+      // the limit still exists: the same address is stopped soon after
+      const more = [];
+      for (let k = 0; k < 4; k++) {
+        more.push((await worker.fetch(req("/invite/status", { code: codes[0] }, SANDBOX, ip), ENV)).status);
+      }
+      assert.ok(more.includes(429), `a claimed link's page still costs more: ${more}`);
     },
   );
 });
