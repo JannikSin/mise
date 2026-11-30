@@ -5,10 +5,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { MACRO, PLATE_GRAMS, PLATE_ADDABLE, partOf, solveSeat, synthesize } from "../app/lib/synth.js";
 
-// The keyword list is module-private on purpose (it is not an API). Rather
-// than duplicate it here, where it would rot, probe partOf with the food
-// names the list is built from — read straight out of the source file, so a
-// keyword added tomorrow is under test tomorrow.
 const SRC = readFileSync(new URL("../app/lib/synth.js", import.meta.url), "utf8");
 const PARTS_UNDER_TEST = [
   ...SRC.matchAll(/^\s*\["([^"]+)",\s*"(protein|carbfat|veg|flavor)"\],\s*$/gm),
@@ -50,16 +46,6 @@ test("rung 0f: A SHOPPED WEEK IS FROZEN (David's rule), tags or no tags", () => 
 });
 
 test("solve identity: exact targets return alpha = beta = 1", () => {
-  // C* = sigma x per-serving calories, P* likewise -> (1,1) exactly.
-  //
-  // CORRECTED 2026-08-19. This test used to divide by RECIPE.servings, and
-  // that extra divide was the bug rather than the rule: it made the test
-  // agree with a solver that normalized a whole-recipe raw sum against a
-  // per-serving nutrition blob. Spec 4.4 states the invariant plainly —
-  // "at uniform mode, a seat's macros are exactly recipe.nutrition x s_p" —
-  // so a seat asking for exactly sigma servings' worth must solve to (1,1)
-  // with no reference to how many servings the pot happens to make. Written
-  // to the spec now, not to the code.
   const sigma = 1.5;
   const t = {
     phase: "recomp",
@@ -73,17 +59,6 @@ test("solve identity: exact targets return alpha = beta = 1", () => {
 });
 
 test("EVERY NON-FLAVOR KEYWORD CAN BE WEIGHED: the tables must agree", () => {
-  // Moving a food OUT of the flavor bucket is not a free edit. Flavor rows
-  // are skipped outright — they never move, so they need neither a macro nor
-  // a gram bridge. The moment a keyword says protein, carbfat or veg, the
-  // row has to be weighable and its macros known, or `missing` trips and the
-  // WHOLE RECIPE degrades to "this dish is one thing nutritionally".
-  //
-  // Written 2026-08-19 after doing exactly that: reclassifying edamame as a
-  // protein, with no MACRO row behind it, silently broke a recipe that had
-  // been solving a minute earlier. One food, one recipe, no complaint.
-  // plurals count: the keyword "lentil" is priced by the MACRO row
-  // "lentils", because a real ingredient name contains both.
   const macroFor = (/** @type {string} */ food) =>
     Object.keys(MACRO).find(
       (k) => food.includes(k) || `${food}s`.includes(k) || food.includes(k.replace(/s$/, "")),
@@ -152,12 +127,6 @@ test("manual override: a hand-edited seat makes the human's number the target", 
   // so sigma := s_p and the solve targets the HUMAN's amount (§4.3)
   const r = solveSeat({ recipe: RECIPE, assembly: "plated", seat: { id: "p", servings: 3, rawServings: 1.2 }, targets: TARGETS, slotShare: SLOT_SHARE });
   assert.equal(r.synthMode, "solved");
-  // sigma := s_p means the target side divides by the HUMAN's 3, so plate
-  // and target are consistent: either the solve lands clean (no hit line
-  // needed, it worked) or a clamp/cap binds and hit reports honestly.
-  // What must NEVER happen is the v1 bug: composition solved for 1.2
-  // servings riding a 3-serving plate. That composite is what the caps
-  // bound, checked in the kilogram-of-chicken test below.
   assert.ok(r.rung === "solved" || r.hit, "bound solves must report achieved-vs-target");
 });
 
@@ -320,8 +289,6 @@ test("setTablePot writes and clears atomically-mergeable strings", () => {
 
 // ---- reviewer-required coverage: shopping potRows + brigade carry ----
 import { deriveShoppingList } from "../app/lib/shopping.js";
-// the table factory is planBrigadeWeek since 2026-08-30 (session monolith);
-// the pot/rawServings carry rules it pins here are unchanged
 import { planBrigadeWeek } from "../app/lib/compose.js";
 
 test("deriveShoppingList: frozen potRows are ABSOLUTE and ident-canonicalized (N13)", () => {
@@ -451,7 +418,6 @@ test("parsePot drops a corrupt topUps array but keeps the pot (honest floor for 
   assert.equal(parsed.topUps, undefined, "bad top-ups die alone");
 });
 
-// ---- THE DRY BASIS AND THE PLANNER'S PLATING (2026-11-02) ----
 import { plateBuckets, withRatio, RATIO_STEPS, isBatter } from "../app/lib/synth.js";
 
 test("THE DRY BASIS: rolled oats and raw rice are priced as the dry grain the bank writes, a cooked row as cooked", () => {

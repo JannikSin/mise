@@ -2,22 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-// A full-screen fixed layer with ordinary pointer events swallows every tap in
-// the app. That is fine while something on it can be pressed, and catastrophic
-// when nothing can: the page still paints and still scrolls, because the
-// compositor owns scrolling, so it reads as "the app is dead" with no error
-// anywhere (David, 2026-07-26: "none of the buttons work. i can scroll on the
-// plan page but that is it").
-//
-// The tour did exactly that: its card, and with it the END button, rendered
-// only after a step's target element had been measured, so a step whose
-// selector resolved to nothing left an invisible blocker with no way out.
-//
-// This test is the guard. Every blocking full-screen layer must be listed here
-// with the control that always gets you off it. Adding a new one fails until
-// its escape is named, which is the point: the failure mode is invisible in
-// review and obvious here.
-
 // comments stripped first: a rule preceded by one would otherwise carry the
 // comment into its "selector" and never match the registry
 const css = readFileSync(new URL("../app/styles.css", import.meta.url), "utf8").replace(
@@ -26,8 +10,6 @@ const css = readFileSync(new URL("../app/styles.css", import.meta.url), "utf8").
 );
 
 /** Selector → the escape that must always render on that layer. */
-// .cook left the registry 2026-08-19: Cook Mode is gone (David: "get rid of
-// that entirely"), the serve step lives on the recipe page as a normal tile
 const KNOWN_BLOCKERS = {
   ".modal-overlay": {
     escape: "CANCEL button, plus an overlay tap and Escape",

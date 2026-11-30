@@ -1,11 +1,3 @@
-// NO TOKEN, NO NAMES (David, 2026-11-02: "before i typed in the token it
-// showed up as just my name again ... dont want it to automatically have it go
-// and work to be in my profile"). P3: nobody lands in someone else's profile.
-//
-// A phone with no data token used to be offered the built-in default list,
-// which is one row: the admin, by name. Now the chooser lists nobody and the
-// screen offers CONNECT YOUR KITCHEN or CONTINUE AS GUEST; a guest's writes
-// never leave the phone.
 import test from "node:test";
 import assert from "node:assert/strict";
 

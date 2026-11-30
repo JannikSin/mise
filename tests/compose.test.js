@@ -1,8 +1,3 @@
-// The day composer: the one arithmetic authority (P1 numbers, P2 decided,
-// P8 plates). These are the per-day BAND tests the suite never had — the
-// 2026-08-30 tribunal's finding was that no test anywhere asserted a
-// generated brigade day's calories or protein, which is how six patch
-// layers shipped in one evening with every live day 300-900 kcal short.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -14,10 +9,6 @@ import {
 } from "../app/lib/compose.js";
 import { brigadeTableId, validBrigade } from "../app/lib/tables.js";
 import { recipeProteinClass } from "../app/lib/foodclass.js";
-
-// ---------------------------------------------------------------------------
-// fixtures: synthetic, David/Rowan/thornton-SHAPED, never real data files
-// ---------------------------------------------------------------------------
 
 /** @param {string} id @param {string} meal @param {number} kcal @param {number} p */
 const recipe = (id, meal, kcal, p, extra = {}) => ({
@@ -579,14 +570,6 @@ test("a seat with no usable targets gets a NAMED report row, never silence", () 
   );
 });
 
-// ---------------------------------------------------------------------------
-// THE WEEK-LEVEL COST SWEEP (David's yes, 2026-08-30: "let the composer see
-// cost... the composer needs to work to reduce it"). A per-day cheapest-first
-// preference was built first and measured $23 WORSE on the live wayne week,
-// so cost lives at the week level: swaps accepted only when the day gets
-// strictly cheaper, no seat's status degrades, and the dish stays fresh.
-// ---------------------------------------------------------------------------
-
 const SWEEP_PRICE = {
   "bf-oats": 1.2,
   "bf-yogurt": 2.6,
@@ -633,10 +616,6 @@ test("cost sweep: never dearer than blind, every day still lands, deterministic,
       `${row.seatId} ${row.date} still lands (${row.dayKcal} kcal / ${row.dayProtein} g)`,
     );
   }
-  // the sweep must not be dead code: a dinner priced far above the rest
-  // must be traded away wherever a cheaper one keeps every seat's status.
-  // (Snacks are fixed per 3-day batch since 2026-09-24, which on this
-  // fixture leaves the mild price gaps above too small to beat the gate.)
   const dear = (/** @type {string} */ id) => (id === "din-stew" ? 40 : sweepCostOf(id));
   const live = planBrigadeWeek({ tables: [] }, BRIGADE, wayneCtx({ costOf: dear }));
   assert.ok(live.swept.swaps > 0, "a dinner priced far above the rest must attract a swap");
@@ -697,11 +676,6 @@ test("cost sweep: a cooked table is never re-planned for money", () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// COOK NIGHTS, LEFTOVER NIGHTS, PROTEIN ROTATION, NAMED SLOTS, GUEST SEATS
-// (David, 2026-09-05). A Sunday-opening week: Sun Sep 6 … Sat Sep 12 2026.
-// ---------------------------------------------------------------------------
-
 const SUN_WEEK = [
   "2026-09-06",
   "2026-09-07",
@@ -730,9 +704,6 @@ const dinnerOn = (events, date) =>
   events.tables.find((t) => t.fromBrigade === "wk" && t.date === date && t.slot === "dinner");
 
 test("COOK NIGHTS: no-cook nights eat the MOST RECENT pot on consecutive days (Mon feeds Tue, Wed, Thu), every plate still solved", () => {
-  // David, 2026-09-13: "if I make Tuesday, the same meal will be leftover on
-  // Wednesday". The round-robin this replaced put Monday's dinner between
-  // Sunday's pot and Sunday's own leftovers.
   const { events, nights, report } = planBrigadeWeek({ tables: [] }, COOK_BRIGADE, sunCtx());
   assert.deepEqual(nights.cook, ["2026-09-06", "2026-09-07", "2026-09-11", "2026-09-12"]);
   assert.deepEqual(nights.leftover, [
@@ -800,9 +771,6 @@ test("re-running the same week keeps the schedule (idempotent), and a regenerate
 });
 
 test("a mid-week SET never keeps a no-cook night on a PAST pot that was never cooked or bought; a cooked one it keeps", () => {
-  // Found live 2026-09-24 (gopher): Tue's pot was never shopped for, and a
-  // plain GENERATE on Thursday kept Thursday as "leftovers of Tue", a dinner
-  // that does not exist, with its buy on a date the list no longer covers.
   const first = planBrigadeWeek({ tables: [] }, COOK_BRIGADE, sunCtx());
   const wed = "2026-09-09";
   const midweek = (/** @type {any} */ events) =>
@@ -828,8 +796,6 @@ test("a mid-week SET never keeps a no-cook night on a PAST pot that was never co
 });
 
 test("THE SUNDAY BATCH: Mon eats Sunday's dinner, Tue + Wed eat a second Sunday pot that keeps from Sunday", () => {
-  // David, 2026-09-24: cook Thu Fri Sat Sun fresh; Mon = Sunday's leftovers;
-  // Tue + Wed = one separate dish batch-cooked on Sunday
   const b = { ...COOK_BRIGADE, cookDays: [0, 4, 5, 6], batches: [{ cookDay: 0, feeds: [2, 3] }] };
   const { events, nights } = planBrigadeWeek({ tables: [] }, b, sunCtx());
   const sun = dinnerOn(events, "2026-09-06");
@@ -889,8 +855,6 @@ test("a bought dish is kept only while it passes everyone at the table: a roomma
   );
 });
 
-// THE PLATE SCREEN (Tribunal Red Team, 2026-10-16, round 1): every seat is
-// checked against the dish actually written, whichever path chose it.
 const peanutBank = (/** @type {(r: any) => boolean} */ which) => {
   const bank = new Map(bankById);
   for (const r of bankById.values())
@@ -1072,7 +1036,6 @@ test("plate screen fails closed: a member whose profile cannot be read is not se
   }
 });
 
-// David's rhythm (2026-10-17): leftover-first dinners lead, and a pot must fit its pan.
 test("on a kitchen that does not cook every night, dinners come from the leftover-first dishes", () => {
   const lf = new Set(["din-bulgogi", "din-gyros", "din-soup"]);
   const bank = new Map(
@@ -1454,8 +1417,6 @@ test("a PINNED table is kept through a plain SET whatever the pantry says (David
   const kept = second.events.tables.find((x) => x.id === pin.id);
   assert.equal(kept.recipeId, pin.recipeId, "the pinned dish stays");
   assert.equal(kept.pinned, true, "and stays pinned");
-  // a pinned dish the committee would NOT pick still stays, and its plates
-  // are solved for THAT dish (Friday's kofta became a minestrone, 2026-09-07)
   const other = BANK.find((r) => r.mealType === "dinner" && r.id !== pin.recipeId);
   const swapped = {
     ...first.events,
@@ -1474,8 +1435,6 @@ test("a PINNED table is kept through a plain SET whatever the pantry says (David
 });
 
 test("a brigade slot a member turned OFF (targets.skipSlots) is SKIPPED auto for that member only; slots merely unlisted are still eaten", () => {
-  // explicit opt-out only: David's profile never listed "snack" and he eats
-  // the brigade's bake; the first cut keyed on mealSlots and dropped him
   const noSmoothie = {
     ...davidTargets,
     mealSlots: ["breakfast", "lunch", "dinner"],
@@ -1520,8 +1479,6 @@ test("a brigade slot a member turned OFF (targets.skipSlots) is SKIPPED auto for
 });
 
 test("SNACKS ARE BATCHES: one bake feeds three days in a row, so a week has at most three bakes", () => {
-  // David, 2026-09-24: "a batch of muffins lasts about 3 to 4 days"; a bake a
-  // day bought syrup, two bags of chips and cranberries for three days
   const { events } = planBrigadeWeek({ tables: [] }, BRIGADE, wayneCtx());
   const snacks = events.tables
     .filter((t) => t.slot === "snack")
@@ -1540,8 +1497,6 @@ test("SNACKS ARE BATCHES: one bake feeds three days in a row, so a week has at m
 });
 
 test("THE TRIP: a food the week already buys is counted once (overlap), the trip never gets dearer, and the budget cap speaks only when over", () => {
-  // David, 2026-09-24: "the planner NEEDS to have pantry, ingredient overlap
-  // and budget". Every dinner needs the same $30 package: the week buys it once.
   const shared = (id) => (String(id).startsWith("din-") ? [{ key: "shared-pack", cost: 30 }] : []);
   const one = planBrigadeWeek(
     { tables: [] },
@@ -1585,11 +1540,6 @@ test("THE TRIP: a food the week already buys is counted once (overlap), the trip
 });
 
 test("THE POT, NOT THE RECIPE: with priceNeed the trip sums every food at the size each pot is cooked, leftover nights included", () => {
-  // 2026-09-25: the live week's cap read $59 for a ~$165 list, because each
-  // recipe was priced at its written size and seven mornings of one dish
-  // counted as one. Every dinner needs 1 cup of rice per written recipe, $3 a
-  // cup, bought exactly (linear), so the trip must equal 3 x the cups the
-  // week's pots actually eat.
   const need = (id) =>
     String(id).startsWith("din-")
       ? [{ key: "rice", cost: 3, need: [{ food: "rice", qty: 1, unit: "cup" }] }]
@@ -1718,12 +1668,6 @@ test("EVERY DINNER HAS MEAT: with dinnerMeat on, every dinner is anchored on chi
   assert.equal(validBrigade({ ...BRIGADE, dinnerMeat: true }), true);
 });
 
-// ---------------------------------------------------------------------------
-// THE CALORIE-FLOOR BUG (doctrine proposal fix #1, found live 2026-09-25,
-// fixed 2026-10-12 tweener). Two causes, one test each, plus the four-food
-// week's no-swipe day.
-// ---------------------------------------------------------------------------
-
 /** a bank where the cheapest bake cannot carry the day and the dense one can */
 const FLOOR_BANK = new Map(
   [
@@ -1742,8 +1686,6 @@ const bakeCost = (/** @type {string} */ id) =>
       : [];
 
 test("CALORIE FLOOR: the snack bake is the cheapest one that LANDS the day, never the cheapest one that starves it", () => {
-  // 2026-09-25: cost alone picked the 210-kcal protein muffin for the batch,
-  // and Fri, Sun, Mon sat under the floor until David unticked it by hand
   const { events, report } = planBrigadeWeek(
     { tables: [] },
     FLOOR_BRIGADE,
@@ -1772,10 +1714,6 @@ test("CALORIE FLOOR: the snack bake is the cheapest one that LANDS the day, neve
 });
 
 test("CALORIE FLOOR: the floor outranks the protein ceiling; a day reaches its calories and names the protein overshoot", () => {
-  // 2026-09-25: a Sunday-plus-batch day sat about 650 kcal under the floor at
-  // 214 g, because every lever was protein-dense and the solver preferred an
-  // under-floor miss to crossing 215 g. P1/P5: the floor is health, the
-  // ceiling is money.
   const dense = [
     // the floor IS reachable (1.25 x 600 + 2.5 x 900 = 3,000 kcal), but only
     // above the ceiling: these dishes run about 80 g per 1,000 kcal
@@ -1800,10 +1738,6 @@ test("CALORIE FLOOR: the floor outranks the protein ceiling; a day reaches its c
 });
 
 test("THE FOUR-FOOD WEEK: a day with no dining swipe sizes the plates up to the floor, or names the miss", () => {
-  // wallfacer review 2 (2026-10-12): oats jar, banana bread, chili; the swipe
-  // day clears the floor, the no-swipe day is about 1,000 kcal short at
-  // standard portions. The solver must size up, and where the grids stop it,
-  // say "miss", never "band".
   const four = [
     { slot: "breakfast", recipe: recipe("oats-jar", "breakfast", 1060, 70) },
     { slot: "snack", recipe: recipe("banana-bread", "snack", 330, 6) },
@@ -1819,14 +1753,6 @@ test("THE FOUR-FOOD WEEK: a day with no dining swipe sizes the plates up to the 
   assert.ok(noSwipe.kcal >= 3500, `no-swipe day reaches the floor at ${noSwipe.kcal} kcal`);
   assert.notEqual(noSwipe.status, "miss");
 });
-
-// ---------------------------------------------------------------------------
-// THE TRANSFORM IN THE PLANNER (2026-11-02, David: "when i generated a week it
-// is significantly overshooting my protein goal ... it should not be an issue
-// to tailor to a certain ratio of protein and calories"). Whole servings move
-// calories and protein together; the synth transform moves them apart. These
-// dishes carry real rows, so the transform can split them into buckets.
-// ---------------------------------------------------------------------------
 
 /** a dish with a real protein row and a real starch row, ~75 g per 1,000 kcal */
 const splitDish = (/** @type {string} */ id, /** @type {string} */ meal) =>

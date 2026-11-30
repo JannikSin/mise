@@ -86,8 +86,6 @@ test("curry roux is refused for gluten, soy, dairy and peanut allergies", () => 
   assert.ok(recipeConflicts(recipe, undefined, avoidTermsFromAllergens(["peanuts"])).length > 0);
 });
 
-// F4 (Tribunal Red Team, 10/24): the blocks are sold as cubes, blocks, sauce
-// mix and by brand, and none of those says "roux"
 test("curry blocks under every name they are sold by are refused for gluten, soy, dairy and peanut", () => {
   const names = [
     "japanese curry cubes",
@@ -126,8 +124,6 @@ test("a butter roux is refused for a dairy allergy", () => {
   assert.ok(recipeConflicts(recipe, undefined, avoidTermsFromAllergens(["dairy"])).length > 0);
 });
 
-// 1.96 Final Gate (Red Team BLOCK): a phrase with a wrapper word the list
-// never named ("reaction to", "epipen for", "hives from") still names a family
 test("a family word anywhere in a typed phrase brings the family", () => {
   const satay = dish("satay", ["chicken thigh", "peanut butter", "lime"]);
   for (const typed of ["reaction to peanuts", "Epipen for peanut", "bad reaction to peanuts!"]) {

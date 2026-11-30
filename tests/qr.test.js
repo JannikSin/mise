@@ -1,7 +1,3 @@
-// The invite QR encoder (P3, 2026-11-09). Byte mode, ECC level M, versions
-// 1 to 10. Decoded end to end with an independent decoder (jsQR 1.4.0, outside
-// the repo, rule 5) on 34 strings from 1 to 212 bytes on 11/9; these tests
-// pin the parts a decoder needs first: size, finders, timing, format bits.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { qrEncode, qrSvgPath } from "../app/lib/qr.js";

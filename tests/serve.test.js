@@ -107,7 +107,6 @@ test("a hard-conflicted seat STAYS IN the denominator and renders SET ASIDE", ()
   assert.ok(ben);
   assert.equal(ben.kind, "aside", "never a plate instruction for a conflicted seat");
   assert.equal(ben.fraction, "about half the pan", "still half the pot — it was bought for them");
-  // 1.96 Final Gate, Red Team F3: the aside says not to plate it, in words
   assert.match(String(ben.note), /^not for .+: contains beef\. Do not plate it\.$/);
   const ann = m.rows.find((r) => r.id === "a");
   assert.equal(ann?.fraction, "about half the pan", "denominator unchanged by the conflict");
@@ -144,10 +143,6 @@ test("family synonyms reach the soft tier only", () => {
   assert.deepEqual(softAvoidMatches(leeky, ["peanut"]), []);
 });
 
-// Tribunal Realist, 2026-10-16 round 2: this used to degrade to a plain plate
-// line, which is fail-OPEN for an allergy. An unread profile now gets no
-// plating instruction. Since 10/23 (schelkin) rules still loading
-// (undefined) get none either: a guest outside the sync scope never loads.
 test("unreadable rules fail closed: no plating instruction for an unread profile", () => {
   const t = table({ seats: [{ id: "a", servings: 1 }] });
   const m = buildServe(t, RECIPE, PROFILES, { a: null });

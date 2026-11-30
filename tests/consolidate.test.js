@@ -1,9 +1,3 @@
-// CONSOLIDATE (P5; David, 2026-11-06: "not need to cut just consolidate.
-// things are cheaper in bulk so repeast ingredients more"). The same food
-// written in two units, or under two names, is ONE row on the List and one
-// package at the store. Found on the 11/15 week of his real kitchen: kale
-// as 80 g and 2.25 cup (two bags), "cinnamon" and "ground cinnamon" (two
-// jars), vanilla by tsp and by gram.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { deriveShoppingList } from "../app/lib/shopping.js";

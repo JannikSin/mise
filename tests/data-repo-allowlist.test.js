@@ -2,12 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allowedRepos, repoForRequest } from "../worker/src/index.js";
 
-// B4 (friend groups): the client has been able to point an install at its own
-// private data repo since B4 landed, but the Worker hard-coded one repo, so
-// such an install synced fine and got 401 on every AI endpoint. That was the
-// roommate's blocker. Opening it up is only safe because of the allowlist,
-// so the allowlist is what these tests are about.
-
 const req = (repo) =>
   new Request("https://w/scan", {
     method: "POST",
@@ -20,9 +14,6 @@ test("with no config, only the family repo is allowed", () => {
 });
 
 test("an unlisted repo silently falls back — it never buys access", () => {
-  // THE WHOLE DEFENCE. isAuthorized only proves the caller can see a private
-  // repo; without this, presenting a token for any private repo you happen to
-  // own would spend David's Anthropic key.
   assert.equal(repoForRequest(req("someone/their-private-repo"), {}), "JannikSin/mise-data");
   assert.equal(repoForRequest(req("JannikSin/mise"), {}), "JannikSin/mise-data");
 });

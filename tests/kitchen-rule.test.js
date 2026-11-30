@@ -1,14 +1,3 @@
-// THE KITCHEN RULE, 2.0 (I-08 and I-14). Made-up people and numbers in a
-// Wayne-SHAPED house, never read from real data files.
-//
-// I-08 (post-mortem 5, 10/18): the rule named Overnight Oats Three Ways,
-// which uses peanut butter, and Rowan has a peanut allergy. The planner
-// correctly refused it, so breakfast was the other dish all week, and the
-// only word of it was "1 is in rotation".
-//
-// I-14 (talbot P3a, P3d): the live rule cooked Sunday's dinner AND a batch
-// for Mon to Thu, so Sunday was two dinners; and the batch's cook read
-// differently on David's phone and Rowan's.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { planBrigadeWeek } from "../app/lib/compose.js";
@@ -94,9 +83,6 @@ const WEEK = [
   "2026-10-31",
 ];
 const [SUN, MON, TUE, WED, THU] = WEEK;
-// THE LIVE RULE'S SHAPE (20974b9d): cook Sun Fri Sat, take turns, and the
-// old "Sunday also cooks a batch for Mon to Thu". `from` one day before the
-// Sunday, so Sunday is Rowan's turn and Monday is David's, as on 10/18.
 const LIVE = {
   id: "wk",
   name: "Wayne kitchen",
@@ -362,8 +348,6 @@ test("I-14: David's phone and Rowan's compute the same cook for Sunday's dinner 
 });
 
 test("I-14: tables written before the fix (each night credited to its own turn) read the same cook on both phones, and SET MY WEEK repairs them", () => {
-  // the 10/18 shape: the Monday batch credited to Monday's turn (David), the
-  // leftover nights to their own turns, so David's phone said "you cooked it"
   const { events } = planBrigadeWeek({ tables: [] }, { ...LIVE, sundayBatch: false }, ctx());
   const turn = (/** @type {string} */ d) =>
     Math.round((Date.parse(d) - Date.parse(LIVE.from)) / 86400000) % 2 === 0 ? "david" : "rowan";
@@ -374,7 +358,6 @@ test("I-14: tables written before the fix (each night credited to its own turn) 
   assert.equal(dinner(stale, MON).cookId, "david", "the stale batch names Monday's turn");
   const dl = linesOn(stale, "david");
   const el = linesOn(stale, "rowan");
-  // Sunday's card no longer credits the batch to Rowan while the batch says David
   assert.match(el[SUN], /^🍳 you cook · David cooks the batch for Mon/, el[SUN]);
   assert.match(dl[SUN], /^🍳 Rowan cooks · you cook the batch for Mon/, dl[SUN]);
   // every night eating the batch names the batch's cook, on both phones
@@ -396,10 +379,6 @@ test("I-14: tables written before the fix (each night credited to its own turn) 
     "rowan",
   );
 });
-
-// ---------------------------------------------------------------------------
-// I-14, Tribunal Final Gate (1.95): Sunday night, and saving an older rule
-// ---------------------------------------------------------------------------
 
 test("I-14: SET MY WEEK on Sunday night (after the cutoff, Sunday's dinner never set) still gives Mon to Thu a pot", () => {
   // after 7:30 pm the run plans from Monday; the calendar day is still Sunday
@@ -456,11 +435,6 @@ test("I-14: saving an older rule without touching the Sunday setting keeps its s
   ]);
   assert.equal(batchesOnSave({ sundayBatch: false, ...asSaved }, []), undefined);
 });
-
-// ---------------------------------------------------------------------------
-// I-14, Tribunal Final Gate (1.95), loop 2: Sunday's set pot on Sunday night,
-// a rule with no saved batches, and an edit that removes the Sunday pot
-// ---------------------------------------------------------------------------
 
 /** Sunday night after the cutoff: the run plans from Monday, the calendar day is Sunday */
 const sundayNight = (/** @type {any} */ over = {}) =>

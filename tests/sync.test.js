@@ -2,11 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { pushFile, afterPushRecord, ConflictError } from "../app/lib/sync.js";
 
-// pushFile(io, job): flush one queued write to the data repo.
-// io.read(path)  -> Promise<{ data, sha } | null>
-// io.write(path, data, sha?) -> Promise<{ sha }>, throws ConflictError on 409.
-// job: { path, data (local state), base (last known remote), sha }
-
 /** Fake repo that behaves like the Contents API's sha check. */
 function fakeRepo(initial) {
   const files = new Map(Object.entries(initial));

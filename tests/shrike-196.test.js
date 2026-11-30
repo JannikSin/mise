@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import { labelLineFor } from "../app/lib/shopping.js";
 import { leftOffFor } from "../app/lib/tailor.js";
 
-// shrike's 1.96 audit (10/25), the rest of items 8 and 3
-
 test("item 8: a List row says check the label for peanut, naming who in the house avoids it", () => {
   const seats = [
     { name: "Elliot", avoid: ["peanut"] },

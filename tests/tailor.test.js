@@ -1,5 +1,3 @@
-// Plate tailoring, the deterministic half (David 2026-09-13: "ai tailoring
-// needs to be fixed and better"; the 09-07 bowl told him to add protein powder).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

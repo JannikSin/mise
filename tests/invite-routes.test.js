@@ -1,7 +1,3 @@
-// Join by link, the ROUTES (security review 2026-09-14, C1: "the handler has
-// never executed once"). This drives worker.fetch() against an in-memory
-// GitHub Contents API, so the claim ordering, the single-use race, the branch
-// binding, the body cap and the status scoping are all exercised, not read.
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker/src/index.js";

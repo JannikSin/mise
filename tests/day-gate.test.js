@@ -1,9 +1,3 @@
-// A DAY AT HOME ON BREAK (P1, P5, P10). Found 2026-11-25 by pressing SET MY
-// WEEK on the live app as of Fri 11/27, Thanksgiving break at his parents'
-// house: the day carried a dining-hall swipe that did not exist, and a day the
-// generator had landed at 191 g protein reached the phone at 285 g against a
-// 215 g ceiling, because the house ingredient swap trades recipes after the
-// day is sized and keeps the servings. These tests exercise the three fixes.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { planSwipes, weekRunSwipes, keepDaysInBand, dayTotals } from "../app/lib/plan.js";

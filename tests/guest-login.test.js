@@ -1,6 +1,3 @@
-// Guest log in (Mise v1.6, P8 + P3; David 2026-10-18: "not too much security,
-// just a little bit of a boundary"). The pure half: names, passkeys, the
-// passkey hash, the signed session, and the lockout arithmetic.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

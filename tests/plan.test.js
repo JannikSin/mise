@@ -289,12 +289,6 @@ test("mergeRecipePool: avoidIngredients screens EVERY recipe, own ones included"
     { id: "soup", ingredients: [{ food: "Onion" }, { food: "carrot" }] }, // case-insensitive
     { id: "clean-bowl", ingredients: [{ food: "chicken breast" }, { food: "rice" }] },
   ];
-  // A profile's OWN recipes used to skip this screen entirely, on the reasoning
-  // that a human authored them for that profile. The exemption followed the
-  // DIRECTORY rather than any actual verification, so anything that ever
-  // generated a file into profiles/<id>/recipes/ inherited a bypass around the
-  // one screen the app calls trust-ending (Tribunal, 2026-08-10). Now a recipe
-  // naming an avoided food is dropped whoever wrote it and wherever it lives.
   const own = [{ id: "moms-tagine", ingredients: [{ food: "pearl onion" }] }];
   const pool = mergeRecipePool(bank, own, "loss", ["onion", "shallot"]);
   assert.deepEqual(pool.map((r) => r.id).sort(), ["clean-bowl"]);
@@ -375,9 +369,6 @@ test("mergeRecipePool: diet filter removes recipes the profile's diet won't admi
   );
   // omnivore (or absent) admits everything
   assert.equal(mergeRecipePool(bank, [], undefined, [], "omnivore").length, 4);
-  // and an OWN recipe no longer escapes the diet filter either: a beef bowl in
-  // a vegan profile's own folder is exactly the "trust-ending bug" this screen
-  // exists to prevent, whoever put the file there (Tribunal, 2026-08-10)
   const own = [{ id: "beef-bowl", ingredients: [{ food: "beef" }] }];
   assert.ok(!mergeRecipePool(bank, own, undefined, [], "vegan").some((r) => r.id === "beef-bowl"));
 });
@@ -576,8 +567,6 @@ test("mergeRecipePool: avoidRecipes bans by id, own recipes included", () => {
   assert.ok(open.some((r) => r.id === "office-lunch-box"));
 });
 
-// ---- the spend leg (PF.3, 2026-08-19) ---------------------------------------
-
 test("setPlanShopped records the receipt trip total, appending across receipts", () => {
   const p1 = setPlanShopped({ week: "2026-W34", entries: [] }, "2026-08-19", {
     store: "pay-less",
@@ -595,8 +584,6 @@ test("setPlanShopped records the receipt trip total, appending across receipts",
   const p3 = setPlanShopped(p1, "2026-08-21", null);
   assert.deepEqual(p3.spend, p1.spend, "no spend arg leaves the record alone");
 });
-
-// ---- the cook timer (7.10, 2026-08-19) --------------------------------------
 
 test("recordCook marks cooked once, stores the span, never un-cooks", () => {
   const plan = {
@@ -627,8 +614,6 @@ test("setCookComment sets, trims, caps, and clears", () => {
   const p3 = setCookComment(p1, "e1", "   ");
   assert.equal(p3.entries[0].cookComment, undefined, "empty clears");
 });
-
-// ---- the fluid week (7.2, 2026-08-19) ---------------------------------------
 
 test("saveFallback snapshots the entries; restoreFallback puts them back, cooked stays cooked", () => {
   const plan = {
@@ -667,9 +652,6 @@ test("saveFallback snapshots the entries; restoreFallback puts them back, cooked
 });
 
 test("restoreFallback excludes by ID: a cooked snack's stacked siblings still come back", () => {
-  // the top-up stacks up to three DISTINCT snacks in one date+slot; a
-  // slot-keyed exclusion dropped the cooked one's uncooked siblings (diff
-  // review 2026-08-19)
   const plan = {
     week: "2026-W34",
     entries: [
@@ -700,8 +682,6 @@ test("normalizePlan passes fallback AND spend through instead of stripping them"
   assert.deepEqual(n.fallback, raw.fallback);
   assert.deepEqual(n.spend, raw.spend, "recorded receipt totals must survive a load");
 });
-
-// ---- currencies: the swipe cycle (7.11, 2026-08-19) -------------------------
 
 test("cycleSlotAway: planned -> OUT -> SWIPE (buffet estimates) -> empty", () => {
   let plan = { week: "2026-W34", entries: [] };
@@ -766,12 +746,6 @@ test("buffetMacroEstimate overshoots protein against the pool average; currencyU
   };
   assert.equal(currencyUsed(plan, "swipes"), 2, "plain eating-out is not a swipe");
 });
-
-// ---- budgeting the week's swipes (P5, P10, David 2026-08-24) --------------
-// The swipe machinery was complete and MANUAL: the generator does the
-// arbitrage beautifully for swipes already in the plan, and nothing ever put
-// one there. A seven-swipe meal plan only paid off if he remembered to tap
-// seven slots before pressing GENERATE.
 
 const WEEK_DATES = [
   "2026-08-24",
@@ -880,11 +854,6 @@ test("no currency, or a zero allowance, changes nothing at all", () => {
   assert.equal(planSwipes(plan, WEEK_DATES, { ...SWIPE_OPTS, currencyId: "" }), plan);
 });
 
-// THE WEEK RUN EATS ITS SWIPES (P5, P10, 2026-08-28 plenum). The brigade's
-// week-of-meals run used to set a cooked table on every covered lunch and
-// seat David at it; the pinned derived entry then blocked the swipe forever,
-// so the arbitrage lost to the pot every single week.
-
 const WEEK_MEALS = WEEK_DATES.flatMap((date) => [
   { date, slot: "lunch" },
   { date, slot: "dinner" },
@@ -985,9 +954,6 @@ test("a budgeted swipe is PINNED, or the generator deletes the thing it exists t
   const [s] = planSwipes({ week: "2026-W35", entries: [] }, WEEK_DATES, SWIPE_OPTS).entries;
   assert.equal(s.pinned, true);
 });
-
-// THE SWIPE'S COOKED BUTTON (P1, P11, 2026-08-29 plenum): eatenAt confirms
-// the swipe was spent and its allocated macros actually eaten.
 
 test("toggleSwipeEaten stamps only the swipe entry, and toggles back off", () => {
   const plan = {

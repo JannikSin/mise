@@ -1,7 +1,3 @@
-// Mise 1.96, the shrike audit (10/25), section 4 items 3, 4, 5 and 8: the
-// allergy screen FAILS CLOSED. When the code is unsure, the dish is not safe
-// for that seat; "unknown" is never "safe". Made-up people only: Avery avoids
-// peanuts, Blake avoids nothing.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

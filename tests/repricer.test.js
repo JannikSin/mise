@@ -160,10 +160,6 @@ test("search budget: at most SEARCH_BUDGET searches, most expensive unpriced row
 });
 
 test("DARK rows beat estimated ones for the search budget (the blueberries rule)", async () => {
-  // 12 rows the store already estimates + 3 it knows NOTHING about: the
-  // dark three must all make the cut even though their est is unknowable
-  // (David, 2026-08-30: "I know Payless sells blueberries... why would
-  // that not get priced?")
   const estimated = Array.from({ length: 12 }, (_, i) => `est-food-${i}`);
   const dark = ["blueberries", "celery", "basil pesto"];
   const items = [...estimated, ...dark].map((food) => ({ food, qty: 1, unit: "x" }));
@@ -438,11 +434,6 @@ test("THIS WEEK'S SALES (2026-10-18): a pinned row checked days ago is re-checke
   assert.equal(res.checkedToday, 2, "both rows now carry today's price");
   assert.equal(res.onSale, 1, "this week's promo lands as a sale");
 });
-
-// ---- a pack that does not fit this week (P5; 2026-11-27) --------------------
-// David: "ok why is there budget issues with mise still". The week of 12/6
-// bought 2.6 kg of oats as six 16 oz canisters and 425 g of blueberries as a
-// 4 lb bag, because a product the app picked by itself stayed picked for good.
 
 /** a book and catalogue with one food priced by one product */
 function pinned(

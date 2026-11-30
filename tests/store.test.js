@@ -88,8 +88,6 @@ test("readProfiles returns the file's profiles when present", async () => {
 });
 
 test("patchProfiles patches the REAL list, never the caller's snapshot", async () => {
-  // remote knows lena; the caller's device might not — the patch must
-  // land on the full list (the 2026-07-20 clobber regression)
   const real = { profiles: [{ id: "david" }, { id: "lena" }] };
   /** @type {any[]} */
   const writes = [];
@@ -142,15 +140,6 @@ test("patchProfiles seeds a confirmed-fresh repo only with allowSeed", async () 
   );
 });
 
-// ---- the write path stops lying about why a write failed (2026-08-22) -----
-// A fine-grained PAT left on GitHub's default "Public repositories" radio
-// authenticates perfectly and 404s on the private data repo. On the READ path
-// that got its own `norepo` state on 2026-08-16, after it cost David five
-// tokens. The WRITE path kept mapping it to "can't reach GitHub right now
-// (auto-retrying)" and retrying forever, while the cache-first read made the
-// app look like it had saved. That is the bug that swallowed the roommate's
-// profile: it exists only in his phone's IndexedDB, and nothing said so.
-
 test("a 404 write says the token cannot SEE the repo, and says not to make another", () => {
   const m = writeErrorMessage("write profiles.json: HTTP 404 Not Found");
   assert.match(m, /can't see the data repo/);
@@ -185,12 +174,6 @@ test("the three states are genuinely distinct, so no two failures read alike", (
   ];
   assert.equal(new Set(msgs).size, 4);
 });
-
-// ---- pathFor: the scoping rule now has exactly one home ------------------
-// The comment above scoped() called itself "the one scoping chokepoint" while
-// seventeen open-coded copies of the same ternary lived in main.js. This is
-// the table proof that collapsing them changed nothing: for every profile and
-// every document type, pathFor reproduces the rule that was open-coded.
 
 const PROFILES = ["david", "mom", "lena", "dad"];
 const DOCS = [
@@ -227,8 +210,6 @@ test("hasOwnRecipes is false ONLY for david, and that is not an optimization", (
   assert.equal(pathFor("david", "recipes"), "recipes", "which IS the shared bank root");
   for (const id of ["mom", "lena", "dad", "roommate"]) assert.equal(hasOwnRecipes(id), true);
 });
-
-// ---- the food profile leaves fitness/ (David, 2026-08-22) ----------------
 
 test("readTargetsOf prefers the new path and never reads the legacy one once migrated", async () => {
   const asked = [];
@@ -288,10 +269,6 @@ test("the mirror is scoped too, so Mom's write never lands on David's spine", as
     "profiles/mom/fitness/targets.json",
   ]);
 });
-
-// ---- a dead token must be loud, and the two failure modes need OPPOSITE
-// instructions (2026-08-22, after GENERATE "did not work" and the real cause
-// was that every write was being rejected while the screen looked fine) ----
 
 test("tokenBroken covers BOTH failure modes, because either means nothing saves", () => {
   assert.equal(tokenBroken("invalid"), true, "GitHub rejected it: renew");

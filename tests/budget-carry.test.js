@@ -1,7 +1,3 @@
-// P5: the week's number with last week's overage carried, and the eaten aim.
-// David, 2026-11-06: "100 total. and i mean it is not a hard hard cap but
-// still.... it is best ot keep the actual eaten bit at 50 or less. and if
-// necessary can go above but that means next weeks should be less."
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -21,8 +17,6 @@ test("budget carry: no shopped week before means the full $100, and the eaten ai
   );
 });
 
-// David, 2026-11-27: "obviously the $50 is just for me. and so if there are
-// more people in the house they pay their own 50."
 test("the budget is each person's own: the house's week is the people's numbers added up", () => {
   const mine = { weeklyBudgetUsd: 50, budgetPer: "person" };
   assert.equal(personBudget(mine, 2), 50);

@@ -81,9 +81,6 @@ test("a seated profile derives one est-based pinned virtual entry", () => {
   assert.equal(e.recipeId, undefined); // never a recipeId: filtered pools lie
   assert.equal(e.estCalories, 1050); // 700 × 1.5
   assert.equal(e.estProtein, 60);
-  // david CLAIMED the buy (buyerId), so his list carries the summed batch
-  // potFromBank: the shared pot always resolves to the BANK recipe, never the
-  // buyer's personal variant of the same id (2026-08-10)
   assert.deepEqual(cookExtras, [
     { recipeId: "kebab", date: "2026-07-24", slot: "dinner", servings: 2.5, potFromBank: true },
   ]);
@@ -362,10 +359,6 @@ test("patchSeat whitelists fields: id and junk keys never land", () => {
 });
 
 test("normalizeEvents now VALIDATES brigades instead of passing them through", () => {
-  // brigades used to be an unbuilt placeholder, carried through untouched so a
-  // hand-prototyped array was not lost. They now drive a write loop, which
-  // makes the key a real trust boundary: a malformed one is dropped on its
-  // own, and a good one beside it survives.
   const good = {
     id: "b1",
     name: "Family dinners",
@@ -433,9 +426,6 @@ test("a tailored seat's estimate replaces recipe x servings in the derived entry
 });
 
 test("cook shopping dedupe is HOUSE-scoped: another house's same-night dinner never starves mine", () => {
-  // code review 2026-08-02 HIGH #2: unscoped, the first table across ALL
-  // houses at a date+slot ate the slot key and my own house's cook bought
-  // nothing for their night
   const mine = table({ buyerId: "david" });
   const theirs = { ...table(), id: "other-house", seats: [{ id: "away", servings: 2 }] };
   const profiles = new Map([
@@ -460,10 +450,6 @@ test("setTableBuyer claims and releases; clearing writes the field OUT (absent, 
   const released = setTableBuyer(claimed, "t1", null, "2026-07-24");
   assert.ok(!("buyerId" in released.tables[0]), "absent, per SCHEMAS conventions");
 });
-
-// --- tailoring is the default; sameForEveryone is the exception -----------
-// David, 2026-08-10: "the norm should be tailoring, the norm should be
-// following exactly what you should be doing. A button to UN-tailor."
 
 test("sameForEveryone opts one meal out and drops its plates", () => {
   const base = {
@@ -599,8 +585,6 @@ test("setTableHead writes only by tap; resolveHead falls through head -> cook ->
   assert.equal(ev.tables[0].headId, undefined);
 });
 
-// ---- guest plates (7.4, canon P8, 2026-08-19) -------------------------------
-
 test("setTableGuests sets, clamps 0..10, and 0 clears the field", () => {
   const events = { tables: [{ id: "t1", date: "2099-01-01", slot: "dinner", recipeId: "r", seats: [] }], brigades: [] };
   let next = setTableGuests(events, "t1", 2, "2098-12-31");
@@ -629,8 +613,6 @@ test("deriveTables: guest plates join the cook's pot and the buy", () => {
   assert.equal(d.allCookExtras.length, 1);
   assert.equal(d.allCookExtras[0].servings, 4, "2 seats + 2 guest plates");
 });
-
-// ---- leftover nights, settled history, guest seats (2026-09-05) -------------
 
 test("a leftoverOf table joins the cook table's pot and buy, and buys nothing itself", () => {
   const cookT = table({ id: "cook", date: "2026-07-24", cookId: "david", buyerId: "david" });
@@ -679,8 +661,6 @@ test("addSeat seats a person once, clamped; removeSeat takes them off", () => {
   assert.deepEqual(ev.tables[0].seats.map((s) => s.id), ["david", "mom"]);
 });
 
-// Tribunal Red Team, 2026-10-16: People > add to a dinner seated a guest with
-// no allergy screen. The seat screen refuses a conflict and fails closed.
 test("seatScreen refuses a dish a guest's profile refuses, and refuses when the profile cannot be read", () => {
   const satay = { id: "satay", ingredients: [{ food: "peanut butter" }, { food: "chicken" }] };
   const plain = { id: "plain", ingredients: [{ food: "chicken" }, { food: "rice" }] };
@@ -733,7 +713,6 @@ test("A PLANNED PLATING follows the table everywhere: the day meter counts it an
   assert.equal(plain.entries[0].estCalories, 1350);
 });
 
-// David, 11/6: "i would prefer less emphasis on oat jar and more on muffin"
 test("SNACK FIRST sizes the snack like a meal and breakfast smaller; absent keeps the usual weights (P3, P1)", async () => {
   const T = await import("../app/lib/tables.js");
   const targets = { macros: { calories: 3700 }, mealSlots: ["breakfast", "lunch", "snack", "dinner"] };
@@ -755,9 +734,6 @@ test("SNACK FIRST sizes the snack like a meal and breakfast smaller; absent keep
   assert.equal(T.validBrigade({ ...rule, snackFirst: "yes" }), false);
 });
 
-// Audit 2026-10-16, finding 1: on a week's last day after the 7:30 pm cutoff
-// the planner starts tomorrow, so the button must count from that day too,
-// or it offers SET THIS WEEK, plans nothing and reports "already set".
 test("brigadeDaysLeft: Saturday 8 pm leaves nothing of this week, so the run moves to next week", () => {
   const rule = { from: "2026-10-01", until: "2026-12-31" };
   const sat6pm = new Date(2026, 9, 24, 18, 0);
@@ -769,9 +745,6 @@ test("brigadeDaysLeft: Saturday 8 pm leaves nothing of this week, so the run mov
   assert.equal(brigadeDaysLeft(rule, nextWeek, planStartIso(sat8pm)).length, 7);
 });
 
-// AN OPTIONAL GARNISH SOMEBODY AT THE TABLE CANNOT EAT IS NOT BOUGHT (P8, P5;
-// found 2026-11-27 on the week of 12/6: $7.99 of slivered almonds on the List
-// for a kofta dinner shared with a seat allergic to tree nuts).
 test("the table buy leaves off an optional ingredient a seat cannot eat, and keeps it when nobody minds", () => {
   const KOFTA = {
     id: "kofta",

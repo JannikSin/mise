@@ -155,9 +155,6 @@ test("fromDate skips entries already eaten; buffer still shops", () => {
 });
 
 test("weekly-snack mode: the buffer batch nets out planned entries of the same recipe", () => {
-  // snackStyle "weekly": every planned snack IS the buffer recipe and the
-  // batch `portions` already count them, so shopping both bought the week's
-  // snack nearly twice (reviewer catch 2026-08-25)
   const recipes = new Map([
     ["mix", { id: "mix", servings: 1, ingredients: [{ qty: 70, unit: "g", food: "trail mix" }] }],
   ]);
@@ -265,10 +262,6 @@ test("ownItemToPantry: list item becomes a permanent staple and leaves the list"
   assert.equal(s.name, "dried porcini");
   assert.equal(s.onHand, true);
   assert.equal(s.runningLow, false);
-  // the aisle is DERIVED from the food, never carried from the list row
-  // (2026-08-27). "dry-goods" is a retired bucket name: a row that kept it
-  // would match no section group and silently vanish from the pantry, which
-  // is the same failure normalizeShoppingList already re-derives to avoid.
   assert.equal(s.section, "other");
 });
 
@@ -361,9 +354,6 @@ test("per-serving scaling divides by the recipe's own servings", () => {
 });
 
 test("staple-flagged ingredients are BOUGHT unless the pantry registry owns them", () => {
-  // David, 2026-08-09: "staples run out — assume I don't have it if it was
-  // not in the pantry scan." The recipe author's `staple: true` guess no
-  // longer suppresses buying; only pantry onHand does.
   const empty = deriveShoppingList(PLAN, RECIPES, { staples: [], perishables: [] });
   assert.ok(
     empty.items.find((i) => i.food === "white rice"),
@@ -446,8 +436,6 @@ test("regeneration preserves check-state and manual items", () => {
 });
 
 test("a KNOWN food in two units becomes ONE row (the broccoli complaint)", () => {
-  // David, 2026-07-25: the list showed the same food several times. A food in
-  // the canonical table now merges across units and reads in its own unit.
   const recipes = new Map([
     [
       "soup",
@@ -542,8 +530,6 @@ test("running-low staple is suppressed when a recipe already shops that food", (
 });
 
 test("sectionOf classifies common foods across the wider aisle taxonomy", () => {
-  // David, 2026-07-25: "the items are not sorted in any helpful way". Seven
-  // buckets became fourteen real aisles, shared with the pantry groups.
   assert.equal(sectionOf("chicken breast"), "meat");
   assert.equal(sectionOf("salmon fillet"), "seafood");
   assert.equal(sectionOf("greek yogurt"), "dairy");
@@ -561,8 +547,6 @@ test("sectionOf classifies common foods across the wider aisle taxonomy", () => 
 });
 
 test("the aisle taxonomy: the specific food beats the general keyword", () => {
-  // Every case here is a real row from David's first Wayne camera scan
-  // (2026-08-26), where a general keyword in an earlier rule stole the food.
   assert.equal(sectionOf("cayenne pepper"), "spices"); // produce claimed `pepper`
   assert.equal(sectionOf("black pepper"), "spices");
   assert.equal(sectionOf("red pepper flakes"), "spices");
@@ -582,9 +566,6 @@ test("the aisle taxonomy: the specific food beats the general keyword", () => {
 });
 
 test("the aisle taxonomy reads PLURALS, because that is what a label says", () => {
-  // David, 2026-08-27: most of the fresh half of his first Wayne pantry landed
-  // in OTHER. Every keyword was singular inside a word boundary, so a camera
-  // that faithfully wrote "bananas" and "pumpkin seeds" classified nothing.
   for (const [singular, plural] of [
     ["banana", "bananas"],
     ["lemon", "lemons"],
@@ -604,9 +585,6 @@ test("the aisle taxonomy reads PLURALS, because that is what a label says", () =
 });
 
 test("a stored pantry aisle self-heals when the taxonomy is fixed", () => {
-  // Before 2026-08-27 the aisle was written once at scan time and kept behind
-  // `?? aisleOf(...)`, so fixing the taxonomy could not reach a row that was
-  // already wrong and rescanning the shelf was the only cure.
   const pantry = packPantry([
     { id: "cayenne-pepper", food: "cayenne pepper", section: "produce", state: "plenty" },
     { id: "abc12345", food: "bananas", qty: "1 bunch", added: "2026-08-26", group: "other" },
@@ -1145,11 +1123,6 @@ test("householdOf and pantryPathFor: household keys the shared pantry (B2)", () 
 });
 
 test("a declared household starts with an EMPTY pantry, never the legacy one", () => {
-  // 2026-08-26: moving into the Wayne house created households/wayne/pantry.json
-  // by copying the old house's legacy root pantry, so a kitchen with bare
-  // shelves reported 52 staples at "plenty" and the shopping list then refused
-  // to buy them. Only the undeclared pre-B2 default describes the kitchen that
-  // legacy file came from; every declared household is a NEW kitchen.
   assert.equal(inheritsLegacyPantry("home"), true);
   assert.equal(inheritsLegacyPantry(""), true); // absent household field
   assert.equal(inheritsLegacyPantry("wayne"), false);
@@ -1161,10 +1134,6 @@ test("a declared household starts with an EMPTY pantry, never the legacy one", (
 });
 
 test("shelf life now knows WHERE the food is, and never lengthens an unknown", () => {
-  // David asked how the expiry matching works. It keyed on the food name
-  // alone, so spinach was six days whether it sat in the fridge or the
-  // freezer. Location is optional and its absence must behave exactly as
-  // before, because expirePerishables DELETES rows on every load.
   assert.equal(shelfLifeDays("baby spinach"), 6, "no location = unchanged");
   assert.equal(shelfLifeDays("baby spinach", "fridge"), 6);
   assert.ok(shelfLifeDays("baby spinach", "freezer") > 100, "frozen greens keep for months");
@@ -1265,11 +1234,6 @@ test("emptyPantry can keep the permanent shelf or wipe everything", () => {
 });
 
 test("SUBSTITUTE proposes swaps to MY week only, toward what the house already buys", () => {
-  // Red Team vetoed the version that edits other people's plans: their
-  // avoid-list may have changed since my copy synced, and a recipe arriving as
-  // a plain plan entry passes no screen on their device. So this converges my
-  // own week instead, which is what the ask means from the seat of the person
-  // pressing the button.
   const mine = {
     id: "blue-salad",
     name: "Blue cheese salad",
@@ -1375,9 +1339,6 @@ test("SUBSTITUTE leaves alone what it must not touch", () => {
 });
 
 test("a PARTIAL shop buys only the days you picked, and leaves the plan alone", () => {
-  // David, 2026-07-26: guests over, fridge full, still eating to plan. Opting
-  // the meals OUT was wrong because the meals are still happening; only the
-  // shopping is partial.
   const recipes = new Map([
     ["a", { id: "a", servings: 1, ingredients: [{ qty: 100, unit: "g", food: "tofu" }] }],
     ["b", { id: "b", servings: 1, ingredients: [{ qty: 200, unit: "g", food: "cod" }] }],
@@ -1455,10 +1416,6 @@ test("a partial shop can narrow to particular meals too", () => {
 });
 
 test("FAMILY day picks: one member's partial-week derive keeps ticks + manual rows and merges with a full list", () => {
-  // David, 2026-08-09: buy the first three days for mom, the whole week for
-  // everyone else. Mom's contribution is re-derived from HER plan for just
-  // those dates, with her stored list as `previous` so aisle ticks and manual
-  // rows survive; the merge then sums as usual.
   const recipes = new Map([
     ["a", { id: "a", servings: 1, ingredients: [{ qty: 100, unit: "g", food: "tofu" }] }],
     ["b", { id: "b", servings: 1, ingredients: [{ qty: 200, unit: "g", food: "cod" }] }],
@@ -1654,8 +1611,6 @@ test("consumeForCook: food that is not on any shelf changes nothing", () => {
   assert.deepEqual(out.used, []);
 });
 
-// ---- fridge-first trips (David 2026-08-01: "only buy stuff that we need") ----
-
 const tripItem = (id, food, qty, unit, extra = {}) => ({
   id,
   food,
@@ -1736,10 +1691,6 @@ test("subtractPantryFromTrip: stored lists are untouched (render-time contract)"
 });
 
 test("applyJustBought banks the pantry-REDUCED qty, never phantom stock", () => {
-  // kitchen already held 200 g; the rendered trip said BUY 300 g; ticking and
-  // banking must record 300, not the stored row's 500 — or next week's
-  // fridge-first pass sees 700 g on record for 500 g of real chicken and
-  // under-buys (code-review 2026-08-01, HIGH #1)
   const shopping = {
     generatedFrom: "2026-W32",
     items: [tripItem("chicken-thigh", "chicken thigh", 500, "g", { checked: true })],
@@ -1886,9 +1837,6 @@ test("BANKED FOOD ROUND-TRIPS (Tribunal B1): next week's need subtracts from a k
 });
 
 test("PER-SOURCE BOUGHT (Tribunal B2): a solo-tab tick banks one portion, not four", () => {
-  // David ticks his own 500 g row on his personal tab; the receipt reads only
-  // eggs. Only HIS portion banks; the other three rows are neither banked nor
-  // cleared. (mirrors main.js handleReceiptApprove's boughtOf + merge shape)
   const lists = ["david", "lena", "mom", "dad"].map((profileId) => ({
     profileId,
     list: {
@@ -1927,9 +1875,6 @@ test("count units display as ×N — never 'each' (David 2026-08-02)", () => {
 });
 
 test("normalize preserves -famdinners rows: no merge, no qty corruption, rebuild-proof", () => {
-  // code review 2026-08-02 HIGH #1: re-keying stripped the suffix, merged the
-  // batch into the plain derived row as "2 g" of chicken, and the next
-  // rebuild deleted the dinners silently
   const list = {
     generatedFrom: "2026-W32",
     items: [
@@ -1977,14 +1922,6 @@ test("normalize merge keeps the promoted unit (2000 g is 2 kg, never '2 g')", ()
   assert.ok(row, "rows merged");
   assert.equal(`${row.qty} ${row.unit}`, "2 kg");
 });
-
-// --- the shared pot is shopped from the BANK, never a personal variant -----
-// David, 2026-08-10 (found by the Tribunal). deriveShoppingList resolves an
-// entry's recipeId through the MERGED pool, where a profile's own variant wins
-// by id. The shared-table pot line carries the bank recipe's id, so when the
-// buyer owned a same-id variant the HOUSE was shopped from that one person's
-// smaller plate, scaled by a seat total computed from the bank's calories.
-// 17 of mom's 27 seated meals were this case.
 
 test("a pot line resolves to the bank recipe even when the shopper owns a variant", () => {
   const bankRecipe = {
@@ -2067,8 +2004,6 @@ test("a person's OWN plan entry still resolves to their variant", () => {
   assert.equal(list.items.find((i) => /beef/.test(i.food))?.qty, 300);
 });
 
-// ---- ONE PANTRY (fix list 1.1, council 2026-08-18): the garlic scenario ----
-
 test("THE GARLIC FIX: an OUT item goes on the list the moment a recipe needs it", () => {
   const recipes = new Map([
     [
@@ -2149,11 +2084,6 @@ test("state items are never deleted by cooking, tracked rows are consumed", () =
 });
 
 test("mirror reconcile: an old device's mirror-only edits are absorbed into items", () => {
-  // a packed pantry after a 409 merge where an OLD device (a) toggled soy
-  // sauce runningLow via the staples mirror, (b) scanned a new perishable
-  // that exists only in the perishables mirror, (c) edited chicken's qty in
-  // the mirror. New code must absorb all three, or the merge silently loses
-  // the old device's work (diff reviewer, 2026-08-18).
   const merged = {
     items: [
       { id: "soy-sauce", food: "soy sauce", state: "plenty" },
@@ -2196,8 +2126,6 @@ test("mirror reconcile: an old device's mirror-only edits are absorbed into item
   // and a CONSISTENT packed pantry still passes through by reference
   assert.equal(normalizePantry(out), out, "settled fast-path survives the reconcile");
 });
-
-// ---- stamped expiry (PF.3: make `expires` real, 2026-08-19) -----------------
 
 test("applyJustBought stamps `expires` at buy time from shelf life and location", () => {
   const list = {
@@ -2262,8 +2190,6 @@ test("perishableStatus reads the stamped expiry when present", () => {
   );
 });
 
-// THE SEVEN BROCCOLIS (David, 2026-08-24: "last time I ended up with like
-// seven things of frozen broccoli"). Both halves of that bug get a test.
 test("rows sharing ONE product become ONE cart line, not seven", () => {
   const items = [
     { food: "broccoli", qty: 340, unit: "g" },
@@ -2738,7 +2664,6 @@ test("an unanswered basic stays in the total but out of the cart, and the cart s
 });
 
 test("the List assumes staples are on hand: out of the total, folded above the aisles, one tap to say he is out", () => {
-  // David, 2026-11-27: "why are we still asking abt the basicas that are present"
   const src = readFileSync(new URL("../app/views/shopping.js", import.meta.url), "utf8");
   assert.match(
     src,
@@ -2903,9 +2828,6 @@ test("SET TABLE can never pass without a finished allergy check, and offers TRY 
   assert.match(src, /Checking everyone's allergies, a few seconds\./);
 });
 
-// David, 11/6: "have no eggs... did at one point but that was months ago and
-// probably past the expiry date for those eggs so the system should have
-// noticed that." and "i have enough chicken and vegetable broth rn".
 test("a PLENTY perishable expires: undated eggs buy, eggs asserted 3 days ago do not, undated broth never expires (P6)", async () => {
   const { plentyHolds, kitchenHas } = await import("../app/lib/shopping.js");
   const { localIsoDate } = await import("../app/lib/dates.js");
@@ -2967,8 +2889,6 @@ test("asserting PLENTY stamps the day, so the clock has something to run on (P6)
   assert.equal(row.state, "plenty");
   assert.match(row.since, /^\d{4}-\d{2}-\d{2}$/);
 });
-
-// ---- un-ticking a meal puts its food back (David, 2026-11-12) ---------------
 
 test("restoreFromCook: an undo puts back exactly what the cook took, row for row", () => {
   const pantry = {
@@ -3034,10 +2954,6 @@ test("restoreFromCook never makes two rows with one id: an undated row of that i
   assert.ok(back.items.some((r) => r.id === "p-oats" && r.state === "plenty"), "the plenty row is untouched");
 });
 
-// audit 2026-10-23 finding 6: the three-item test push promised the cheapest
-// rows but sorted by pack count, so one $15 fillet beat a $2 bag of rice. A
-// source scan (testRows lives in the view), so it guards the sort key's
-// spelling, not the render.
 test("the test push sorts by one pack's price, not by pack count", () => {
   const src = readFileSync(new URL("../app/views/shopping.js", import.meta.url), "utf8");
   assert.match(src, /\.sort\(\(a, b\) => onePackPrice\(a\.upc\) - onePackPrice\(b\.upc\)\)/);

@@ -1,9 +1,3 @@
-// THE COSTCO PANTRY (P6; David, 2026-11-06: "i have huge bags of walnuts and
-// almonds and pecans and flaxseen and chia seeds and oats and honey and
-// baking poweder ... and dates and so we bought all of this in costco a while
-// ago... that is suposed to be used and offset the cost also granola").
-// Said in his words, it lands as his foods with nothing else to sort, and a
-// counted bag stays on the shelf for months, not two weeks.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyScanItems, readPantryNote } from "../app/lib/scan.js";

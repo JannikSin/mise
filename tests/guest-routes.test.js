@@ -1,8 +1,3 @@
-// Guest LOG IN / SIGN UP, the ROUTES (Mise v1.6, P8 + P3; David 2026-10-18:
-// "not too much security, just a little bit of a boundary"; guests never see
-// other people's accounts or who else he has over). Drives worker.fetch()
-// against the same in-memory GitHub as tests/invite-routes.test.js, so the
-// plan gate's binding changes are exercised, not read.
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker, { resetGuestCachesForTests } from "../worker/src/index.js";

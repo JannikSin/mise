@@ -1,7 +1,3 @@
-// What the kitchen can do (P6/P7), and the distinction the whole feature
-// rests on: an UNDECLARED kitchen is offered everything, an EMPTY one is
-// offered nothing it cannot cook. Collapsing those two silently empties
-// somebody's week.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -36,7 +32,6 @@ test("an EMPTY declared kitchen is a different thing and means what it says", ()
 });
 
 test("A DUTCH OVEN UNLOCKS DUTCH OVEN THINGS, and also counts as a pot", () => {
-  // David's exact ask, both directions in one assertion
   assert.equal(canMake(["stovetop", "dutch-oven"], ["stovetop", "dutch-oven"]), true);
   assert.equal(canMake(["stovetop", "dutch-oven"], ["stovetop", "pot"]), true, "it IS a pot");
   assert.equal(canMake(["stovetop", "pot"], ["stovetop", "dutch-oven"]), false, "but a pot is not one");
@@ -81,9 +76,6 @@ test("EVERY recipe in the live bank declares only equipment the app knows", () =
 });
 
 test("THE FILTER IS NO LONGER INERT: a real dorm kitchen loses real recipes", () => {
-  // Until 2026-08-22 not one bank recipe declared equipment, so the filter in
-  // weekbuilder ran and excluded nothing, forever. This is the fence around
-  // that: if the bank stops declaring, this goes red.
   const b = bank();
   const all = b.filter((r) => canMake(null, r.equipment)).length;
   assert.equal(all, b.length, "undeclared still gets everything");
@@ -93,9 +85,6 @@ test("THE FILTER IS NO LONGER INERT: a real dorm kitchen loses real recipes", ()
     microwaveOnly < b.length / 2,
     `a microwave-only kitchen should lose most of the bank, got ${microwaveOnly}/${b.length}`,
   );
-  // bank members only: a scanned guest (hbp-annotated, not promoted) declares
-  // no equipment and is never auto-planned, so it is not what this fence is
-  // about (nine arrived 2026-11-24 and three were dinners)
   const dinners = b.filter((r) => r.mealType === "dinner" && !untrustedForAutoPlan(r));
   assert.equal(
     dinners.filter((r) => canMake(["microwave"], r.equipment)).length,

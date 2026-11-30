@@ -91,9 +91,6 @@ test("manifest says the honest thing when the data is missing", () => {
   );
   // no cooked confirmations: adherence says so (Gardner's gate)
   assert.equal(manifest.subsystems.adherence.cookedOverPlanned, "0/0");
-  // plating: unparked 2026-08-19, and the manifest keeps counting how far
-  // the tag rollout has got. At zero tags it must say plainly that every
-  // plate is still a pan fraction, which is the state this fixture is in.
   assert.match(manifest.subsystems.plating.status, /no recipe is tagged yet/);
   assert.equal(manifest.subsystems.plating.platedRecipes, 0);
 });
@@ -133,8 +130,6 @@ test("adherence line counts cooked-over-planned across recent weeks", () => {
 });
 
 test("manifest recomputes delivered numbers from the plan AS IT STANDS, not the engine's copy", () => {
-  // the auto-swap incident: generateWeek reports, THEN main.js swaps a
-  // recipe. The manifest must describe the post-swap plan.
   const { plan, report } = generateWeek({
     recipes: RECIPES,
     targets: TARGETS,
@@ -188,9 +183,6 @@ test("manifest fingerprint detects drift; a pre-fingerprint manifest never claim
   assert.equal(manifestDrifted(manifest, cooked), false);
   // legacy manifest with no fingerprint: null, never a false claim
   assert.equal(manifestDrifted({ subsystems: {} }, edited), null);
-  // derived table entries are NOT drift: the view plan re-derives them at
-  // render, the stored plan strips them — comparing across that boundary
-  // must agree (reviewer finding 3)
   const withTable = {
     ...plan,
     entries: [

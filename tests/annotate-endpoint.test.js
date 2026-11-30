@@ -2,12 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker/src/index.js";
 
-// The /annotate + /annotate-save HTTP handlers driven end to end through
-// worker.fetch with a stubbed global fetch (same idea as vitals-ingest's
-// harness): GitHub auth, the URL fetch, and the Anthropic calls are all
-// canned, so CORS ordering, the informed retry, and the write path get real
-// coverage without a network or a model.
-
 const ORIGIN = "https://janniksin.github.io";
 const ENV = { ANTHROPIC_API_KEY: "test-key" };
 

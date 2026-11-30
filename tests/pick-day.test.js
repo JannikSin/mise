@@ -1,8 +1,3 @@
-// A DAY HE PICKS HIMSELF (P1, P2, P10). David, 2026-11-25: "i haven't been
-// following a plan at all now that ... I'm back home. I've just been making
-// egg recipes and eating random things for dinner ... maybe we'll just fix it
-// for a day". His go for "he taps what he is making, Mise sizes the portions"
-// was relayed by the head on 2026-11-26. These exercise the two pure steps.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pickMeal, sizeDay, dayTotals } from "../app/lib/plan.js";

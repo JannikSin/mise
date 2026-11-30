@@ -88,11 +88,6 @@ test("providerConfigured gates on the ACTIVE provider", () => {
   assert.equal(providerConfigured({ AI_PROVIDER: "openai" }), false);
 });
 
-// --- local-first with cloud fallback -----------------------------------------
-// The 2026-07-20 council approved a local engine "as a second engine, never a
-// replacement", with the explicit warning that "the fallback is the load-bearing
-// wall: a basement has no SLA". These tests are that wall.
-
 test("local endpoint is tried FIRST and its answer is used", async () => {
   /** @type {any[]} */ const urls = [];
   globalThis.fetch = async (url) => {
@@ -158,8 +153,6 @@ test("a local endpoint alone counts as configured, with no cloud key", () => {
   assert.equal(providerConfigured({ LOCAL_BASE_URL: "https://mac.example/v1" }), true);
   assert.equal(providerConfigured({}), false);
 });
-
-// --- text and voice on paddington, photos on the cloud (David, 2026-11-11) ---
 
 const TEXT_BODY = { ...BODY, messages: [{ role: "user", content: [{ type: "text", text: "reheat the chili?" }] }] };
 

@@ -1,6 +1,3 @@
-// USE WHAT YOU HAVE, OR ARE ALREADY BUYING (swaps.js). David, 2026-11-07:
-// "the whole point of the mise app is to make changes to recipies to uswe
-// ingridients you already have or already are buying."
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assignSwaps, namedFor, swapNote, withSwaps } from "../app/lib/swaps.js";

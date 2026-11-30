@@ -3,9 +3,6 @@ import assert from "node:assert/strict";
 import { parseRoute } from "../app/lib/router.js";
 
 test("#/ and #/today are PERMANENT aliases for the merged Plan tab", () => {
-  // Plan absorbed Cook and Home retired (2026-07-25), but the Worker pushes
-  // ntfy notifications deep-linking to #/today and the family have bookmarks.
-  // These aliases are load-bearing forever, not a migration step.
   assert.deepEqual(parseRoute(""), { view: "plan" });
   assert.deepEqual(parseRoute("#/"), { view: "plan" });
   assert.deepEqual(parseRoute("#"), { view: "plan" });
@@ -30,16 +27,11 @@ test("removed routes fall back to the Plan tab", () => {
 });
 
 test("the retired fitness routes land on Plan, not on nothing", () => {
-  // Train and Vitals left for anvil on 2026-08-18. A year of bookmarks, home
-  // screen shortcuts and old deep links still say #/train, and a dead route
-  // renders a blank tab that looks exactly like a broken app.
   assert.deepEqual(parseRoute("#/train"), { view: "plan" });
   assert.deepEqual(parseRoute("#/vitals"), { view: "plan" });
 });
 
 test("recipe detail carries the id, and old cook-mode URLs land on the recipe", () => {
-  // Cook Mode removed 2026-08-19 (David: "get rid of that entirely"); the
-  // /cook suffix survives in bookmarks and muscle memory, so it aliases
   assert.deepEqual(parseRoute("#/recipe/beef-bulgogi-rice-bowl"), {
     view: "recipe",
     id: "beef-bulgogi-rice-bowl",
@@ -104,7 +96,6 @@ test("#/join and #/status carry a 20-char base32 code, and drop anything else", 
   });
   assert.deepEqual(parseRoute("#/join?code=../etc"), { view: "join" });
   assert.deepEqual(parseRoute("#/join"), { view: "join" });
-  // a roommate's link says so, so their form skips the dinner picker (2026-10-18)
   assert.deepEqual(parseRoute("#/join?code=k3m7pq2xvta4bcdefgh2&as=member"), {
     view: "join",
     code: "k3m7pq2xvta4bcdefgh2",

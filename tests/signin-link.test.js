@@ -1,8 +1,3 @@
-// A SIGN-IN LINK FOR SOMEONE ALREADY IN THE KITCHEN (2026-11-09, P3; David:
-// Elliot as an eater, "only i am" a full user). The host mints a link for an
-// existing housemate; claiming it sets ONLY that person's login name and
-// passkey. No profile, targets or kitchen file is written. Drives
-// worker.fetch() against an in-memory GitHub (harness from guest-routes).
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker, { resetGuestCachesForTests } from "../worker/src/index.js";

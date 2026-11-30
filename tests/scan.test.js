@@ -129,8 +129,6 @@ test("SHELF-AWARE refresh (Tribunal B3): a fridge scan never rewrites the freeze
   assert.equal(again.perishables.find((p) => p.location === "fridge").qty, "700 g");
 });
 
-// ---- SAY WHAT YOU HAVE (David, 2026-09-06) ------------------------------------
-
 test("parsePantryDictation reads a spoken run-through into pantry rows", () => {
   const rows = parsePantryDictation(
     "um so I have soy sauce, sesame oil and I've got 2 lbs chicken thighs, a dozen eggs, frozen berries. running low on rice, we're out of milk, also some walnuts",
@@ -168,7 +166,6 @@ test("parsePantryDictation: one item per line works too, duplicates collapse, ba
     [
       ["olive oil", "", "staple"],
       ["spinach", "", "fresh"],
-      // a count is inventory since 2026-09-06: counted rows are dated rows
       ["black beans", "3 cans", "fresh"],
       ["quinoa", "0.5 bag", "fresh"],
     ],
@@ -239,8 +236,6 @@ test("a dictated COUNT retires the bare PLENTY assertion for the same food (Davi
   assert.equal(eggs[0].qty, "12 each");
 });
 
-// WALK THE FRIDGE (David, 2026-10-18: "record a video, roll it past all the
-// shelves inside the fridge, and narrate everything")
 test("frame times sit in the middle of even slices, never at the ends, and a clip with no length gives none", () => {
   assert.deepEqual(frameTimes(16), [1, 3, 5, 7, 9, 11, 13, 15]);
   assert.deepEqual(frameTimes(Infinity), [], "a clip with no readable length is said, not guessed");
@@ -298,8 +293,6 @@ test("a frame that fails is skipped and counted; only all failing fails the walk
   );
 });
 
-// ---- I-06: VOICE NOTE LIMITS (post-mortem 10/18, failure 2) --------------------
-// David's 7:02 pm phrases, as the phone's dictation wrote them.
 const NOTE_1018 =
   "okay so there is pasta there's rice there's flat seed, um we need more vanilla extract. one other stuff, it's about it. that's it in the fridge in the freezer. we're out of milk and I think we have figs and dates and protein powder, running low on olive oil. there's zorblax";
 

@@ -171,12 +171,6 @@ test("applyReceipt confirms matched prices AND learns unknown foods, but not til
   assert.equal(beans.prices["trader-joes"].price, 1.09);
   assert.equal(beans.prices["trader-joes"].size, "15.5 oz");
   assert.equal(beans.prices["trader-joes"].estimate, undefined);
-  // CHANGED 2026-08-17. This used to assert that an unmatched line never
-  // invents a catalogue row. That rule capped the catalogue at 24 items
-  // against 30-to-50-line receipts, so almost every scan was read, priced
-  // and thrown away, which is why David scanned for weeks and saw nothing
-  // improve. Names reaching here are already decoded and user-approved, so
-  // a food we do not know is a food worth learning.
   assert.equal(catalogue.items.length, 3);
   const learned = catalogue.items.find((i) => i.id === "mystery-artisan-cheese");
   assert.equal(learned.prices["trader-joes"].price, 6.5);
@@ -212,8 +206,6 @@ test("applyReceipt refuses till junk, so the catalogue never learns SUBTOTAL", (
   assert.equal(catalogue.items.length, 1);
   assert.equal(unmatched.length, 5);
 });
-
-// ---- pack-size math (fix list 0.2, council 2026-08-18) ----------------------
 
 const PACK_CATALOGUE = {
   stores: ["marianos"],
@@ -302,8 +294,6 @@ test("parsePackSize reads the live catalogue's shapes", () => {
   assert.equal(parsePackSize(undefined), null);
 });
 
-// ---- ledger-key identity + timestamps (Tier 3 / PF.3, 2026-08-19) ----------
-
 test("applyReceipt stamps `at` on every price it writes", () => {
   const cat = {
     stores: ["marianos"],
@@ -362,9 +352,6 @@ test("applyReceipt creates new rows under the canonical key", () => {
 });
 
 test("matchPrice: an exact name/slug row beats a fuzzy cousin regardless of order", () => {
-  // the crushed-tomatoes rule (2026-08-30): fuzzy overlap ties at 1.0 for
-  // both "tomato" and "crushed-tomatoes", and the earlier row won — a $2.99
-  // fresh tomato was read for a $1.00 can, billing 6 cans at $26.91
   const items = [
     { id: "tomato", name: "tomato", prices: { "pay-less": { price: 2.99, size: "each" } } },
     {
@@ -382,10 +369,6 @@ test("matchPrice: an exact name/slug row beats a fuzzy cousin regardless of orde
 });
 
 test("itemCost: a tiny need against a whole bottle eats its fraction, not the bottle", () => {
-  // the eaten-meter lie (2026-08-30): 50 g of maple syrup against a 16 fl oz
-  // bottle could not convert (no cup weight), fell to the one-package
-  // fallback, and counted the whole $12.49 bottle as eaten this week —
-  // $129.00 of the W36 "eaten" figure was this class of row
   const items = [
     {
       id: "maple-syrup",
@@ -411,8 +394,6 @@ test("itemCost: a tiny need against a whole bottle eats its fraction, not the bo
 });
 
 test("itemCost: garlic cloves buy heads, never a head per clove", () => {
-  // 10 cloves ≈ 1 head (packHint's rule) — 16 cloves billed 16 × $0.75
-  // heads before 2026-08-30
   const items = [
     { id: "garlic", name: "garlic", prices: { "pay-less": { price: 0.75, size: "1 ct" } } },
   ];
@@ -423,9 +404,6 @@ test("itemCost: garlic cloves buy heads, never a head per clove", () => {
 });
 
 test("a cup or a tablespoon against a pack sold by weight prices the share, never the whole bag (granola, chia, mango)", () => {
-  // 2026-09-25: with no cup weight, 1/3 cup of granola was "unknowable" and
-  // counted the whole $6.79 bag as eaten; the yogurt bowl read $17.46 a
-  // serving when it costs about $6
   const cat = {
     items: [
       { name: "granola", prices: { s: { price: 6.79, size: "22 oz" } } },
@@ -445,8 +423,6 @@ test("a cup or a tablespoon against a pack sold by weight prices the share, neve
 });
 
 test("PRICE SANITY: a fresh row 3x off the other stores by weight is the wrong product, priced per lb at their rate and flagged", () => {
-  // 2026-09-25: Pay Less "beef" was a 2.85 oz pack at $3.99 (so 200 g bought
-  // three packs, $11.97) and "mushroom" a 1 oz pack at $2.69 (80 g, $8.07)
   const cat = {
     items: [
       {
@@ -499,7 +475,6 @@ test("8.5 cups of broth against a 4 ct / 8 fl oz package buys 3 packages, not 9 
   assert.equal(r?.cost, 17.97);
 });
 
-// ── the week of 2026-12-06: two rows of plain arithmetic on a $221.95 List ──
 test("cooked grain is bought dry: 3.4 kg of cooked rice is 3 one-pound bags, not 8", () => {
   const cat = {
     items: [

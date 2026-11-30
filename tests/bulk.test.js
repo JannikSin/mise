@@ -1,7 +1,3 @@
-// BUY FOR THE MONTH (bulk.js). David, 2026-11-07: "if there are certain foods
-// that for example keep for a month it is ok to then buy in bulk for better
-// price at start of month and then pay less later ... so can buy 20 onions
-// cause they dont go bad quick and then eat them throughout week".
 import test from "node:test";
 import assert from "node:assert/strict";
 import { boughtQty, keepsDays, monthCover, weeksLeftInMonth } from "../app/lib/bulk.js";

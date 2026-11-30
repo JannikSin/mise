@@ -1,6 +1,3 @@
-// YOUR PROFILE, EDITED (v1.8, P3; decision 0013). The survey's answers merge
-// into the file; nothing the survey does not own may be lost (Tribunal plan
-// gate: a rebuild would erase supplement ids Anvil shares, currencies, ...).
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

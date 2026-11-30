@@ -1,5 +1,3 @@
-// The 2026-10-18 phone audit (monolith): the fixes that protect safety and
-// David's one list, pinned so they cannot quietly come undone.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeEvents, effectiveBuyerOf } from "../app/lib/tables.js";

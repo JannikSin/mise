@@ -1,6 +1,3 @@
-// WHO SEES WHOM (David, 2026-10-18). P3, P8. Two households, a guest, one
-// admin: a non-admin's screens show their own house plus a guest seated at
-// their own table, never the other house; the admin row needs its passkey.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

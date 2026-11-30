@@ -1,6 +1,3 @@
-// /transcribe, the walk's narration (P6, David 2026-10-18: "show everything
-// and also narrate everything"), driven end to end through worker.fetch with
-// GitHub auth stubbed and Workers AI stubbed as the env.AI binding.
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker/src/index.js";
@@ -85,8 +82,6 @@ test("the wrong type, a non-WAV, or an oversize narration is refused before the 
   // the cap is checked on the size before decoding
   assert.equal(wavBytesFrom({ mediaType: "audio/wav", audio: "A".repeat(Math.ceil((TRANSCRIBE_MAX_BYTES * 4) / 3) + 100) }), "too-large");
 });
-
-// --- voice on paddington first (David, 2026-11-11) ---------------------------
 
 function stubGithubAndMac(/** @type {(url: string, init: any) => Response | Promise<Response>} */ mac) {
   const real = globalThis.fetch;

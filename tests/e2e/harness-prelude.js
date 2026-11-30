@@ -1,8 +1,3 @@
-// E2E harness prelude for Playwright-MCP run_code sessions. ASCII ONLY.
-// Not a module: raw statements, concatenated before a scenario body inside
-// `async (page) => { const events = []; try { <prelude+scenario> } ... }`
-// via PowerShell (see tests/e2e/README.md). The MCP sandbox has NO Node
-// globals (no Buffer/URL/require), hence the hand-rolled UTF-8 base64.
 
 const B64A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const b64bytes = (bytes) => {
@@ -170,8 +165,6 @@ const freshBoot = async () => {
   await page.goto(BASE + "/index.html");
   await page.evaluate(async () => {
     localStorage.clear();
-    // multi-profile gate: e2e scenarios exercise David's app, not the
-    // chooser, so land straight past it exactly like an existing device.
     localStorage.setItem("mise.activeProfile", "david");
     const regs = await navigator.serviceWorker.getRegistrations();
     for (const r of regs) await r.unregister();

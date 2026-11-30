@@ -1,11 +1,3 @@
-// Mise 2.0, D-01 (David's live guest test, Sun 10/18 about 10 pm): Mara
-// signed up as a guest, he added her to that night's coconut curry from
-// People, and "it doesn't work". Her targets had never reached his phone, so
-// the cached-first read answered null and the plate screen refused her as
-// unreadable. The data below has the real shape: the Wayne kitchen's Sun 10/18
-// dinner as it stood before her seat, and a guest's saved targets. The guest,
-// her numbers and her typed allergy are made up (Tribunal Red Team, 10/24:
-// the code repo is public, so no real guest's name or health detail is here).
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -290,11 +282,6 @@ test("a diner whose allergies could not be read is never seated", () => {
   assert.equal(r.events, null);
 });
 
-// the raw check answers [] for a null avoid list, so a screen that calls it
-// directly seats a diner whose profile could not be read. Every screen goes
-// through seatScreen instead. Comments are stripped first, so a comment that
-// names the function cannot trip this, and a call cannot hide beside one.
-// Intentional raw callers in these files, each with how many calls and why:
 /** @type {Record<string, { calls: number, why: string }>} */
 const RAW_CONFLICT_CALLERS = {
   "views/annotate.js": {

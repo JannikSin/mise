@@ -10,10 +10,6 @@ import {
 import { buildDays, pickableDays, tripFor } from "../app/lib/plan.js";
 import { deriveShoppingList, tripPlan } from "../app/lib/shopping.js";
 
-// THE BUY DAY (David, 2026-09-25): "sunday was not a good day to buy ... lets
-// switch the buy day to friday ... buy the ingredients for the next 7 days
-// starting this friday"
-
 test("buy day defaults to Friday; a saved day wins; junk falls back to Friday", () => {
   assert.equal(DEFAULT_BUY_DAY, 5);
   assert.equal(buyDayOf(null), 5);
@@ -69,9 +65,6 @@ test("the trip crosses a month and a DST change without skipping or doubling a d
 test("tripFor: current week anchors on the first day still to plan; future on its Sunday; past none", () => {
   // Fri 9/25 afternoon, W39 on screen: this Friday's trip
   assert.equal(tripFor("2026-W39", "2026-09-25", "2026-09-25", 5)?.[0], "2026-09-25");
-  // Wednesday 9/23 with W39 on screen: what is left of the trip that opened
-  // Fri 9/18, from today to Thursday, never a day in the past and never a day
-  // the next Friday's trip buys (Mise 2.0, I-05 and Tribunal loop 1)
   assert.deepEqual(tripFor("2026-W39", "2026-09-23", "2026-09-23", 5), ["2026-09-23", "2026-09-24"]);
   // Thursday 10/1 after 7:30 pm (planning starts Friday): the NEXT trip
   assert.equal(tripFor("2026-W40", "2026-10-01", "2026-10-02", 5)?.[0], "2026-10-02");
@@ -175,8 +168,6 @@ test("BUILD after Friday dinner buys Saturday onward: the day already eaten is s
   assert.equal(yogurt?.qty, 200); // only Thursday's bowl is left to buy
 });
 
-// JUST SOME DAYS (David, 2026-10-23: "you should be able to select the days
-// that you want to buy and build for up to a week")
 test("the day chips offer the seven days from the first day still to plan", () => {
   assert.deepEqual(pickableDays("2026-10-23"), [
     "2026-10-23",

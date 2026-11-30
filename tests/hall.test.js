@@ -1,7 +1,3 @@
-// The network half of P10, and the reason it needed writing: the composer in
-// dininghall.js was correct, tested, and had ZERO importers. Choosing a hall
-// and getting a tray was not something a person could do. These tests fence
-// the wiring, not the composer, which has its own coverage.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { COURTS, MEALS, mealsOn, quotaFor } from "../app/lib/hall.js";

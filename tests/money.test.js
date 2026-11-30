@@ -119,8 +119,6 @@ test("balancesFor nets both directions and settleBetween clears the pair", () =>
   assert.equal(settled.entries[2].payerId, "mom");
 });
 
-// PAY FOR WHAT YOU EAT (David 2026-08-10, spec §11.1): a valid frozen pot
-// with perSeat rows bills each seat their exact share of each row's cost.
 test("ledgerEntryFor: frozen pot perSeat shares beat servings-proportional; top-ups bill the eater", () => {
   const pot = JSON.stringify({
     synthV: 1,
@@ -135,10 +133,6 @@ test("ledgerEntryFor: frozen pot perSeat shares beat servings-proportional; top-
   const t2 = { ...TABLE, pot };
   const e = ledgerEntryFor(t2, "david", RECIPE, CATALOGUE, "tj", PROFILES);
   assert.ok(e);
-  // chicken $6/lb: david 4.50, mom 1.50; rice $3 x1 (unit x = whole bag):
-  // david 1.20, mom 1.80; herb unpriceable -> estimate, costs nothing.
-  // The TOP-UP IS NOT BILLED (Red Team: gram rows price at the whole
-  // package) - it floors at 0 and flags the entry estimate instead.
   assert.equal(e.shares.david, 4.5 + 1.2, "top-up grams never bill at package price");
   assert.equal(e.estimate, true, "unpriceable herb + unbilled top-up flag the entry");
   assert.ok(e.shares.david > e.shares.mom, "the bigger protein plate owes more");
@@ -217,8 +211,6 @@ test("recordEntries re-costs an UNSETTLED whole-pack entry once and never touche
   assert.equal(again.added, 0, "a healed entry is not healed twice");
 });
 
-// ONLY CONFIRMED MONEY MOVES THE BALANCE (David, 2026-10-05): a meal record
-// billed at shelf prices to the cook is who-ate-what, never a debt.
 test("meal records never count as money; only purchases and paybacks do", () => {
   const meal = {
     id: "m1",
@@ -255,7 +247,6 @@ test("purchaseEntry splits a real receipt by eaten weight, to the cent", () => {
   assert.equal(e.kind, "purchase");
   assert.equal(e.shares.david, 44.6); // 60% of 74.33
   assert.equal(Math.round((e.shares.david + e.shares.elliot) * 100) / 100, 74.33);
-  // Elliot paid, so David owes Elliot his eaten share
   assert.deepEqual(balancesFor({ entries: [e] }, "david"), [
     { profileId: "elliot", net: -44.6, entries: 1, estimate: false },
   ]);

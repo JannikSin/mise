@@ -118,11 +118,6 @@ test("the clear-liquid day carries nothing solid", () => {
 });
 
 test("no red, purple or blue food on a clear-liquid day, and the rule travels with it", () => {
-  // the one instruction that voids the procedure: dye reads as blood on the
-  // camera. Guarded in code, not left to prose somebody may not scroll to.
-  // The scan is deliberately on the NAME and the ingredient food names only:
-  // notes and descriptions are where the ban is EXPLAINED, so matching them
-  // would fail every recipe that does its job.
   const byId = recipesById(bank);
   const BANNED = /\b(red|purple|blue|cherry|beet)\b/i;
   for (const r of bank.filter((x) => (x.tags ?? []).includes("clear-liquid"))) {
@@ -301,10 +296,6 @@ test("summarize reads like a person wrote it", () => {
   const one = occasionFromPreset(presetById("holiday"), "2026-11-26", "david");
   assert.equal(summarize(one), "Nov 26");
 });
-
-// --- repeatable presets (David, 2026-08-10) -------------------------------
-// "this weekend my parents are at a friend's lake house" is three travel
-// days, not one, and nobody should have to create three occasions to say so.
 
 test("a repeatable preset stretches across the days you ask for", () => {
   const trip = occasionFromPreset(presetById("travel"), "2026-08-14", "p3", { days: 3 });

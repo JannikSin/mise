@@ -46,9 +46,6 @@ test("appendWaste is idempotent per (row, date, reason) — two devices, one eve
   const once = appendWaste(null, [row], "2026-07-19");
   const twice = appendWaste(once, [row], "2026-07-19");
   assert.equal(twice.events.length, 1);
-  // a different day IS a new event (bought again, expired again), and its
-  // event id is UNIQUE so the keyed 409 merge can never collapse the two
-  // (reviewer finding 1: history loss through keyedMap)
   const later = appendWaste(twice, [row], "2026-07-27");
   assert.equal(later.events.length, 2);
   assert.notEqual(later.events[0].id, later.events[1].id);

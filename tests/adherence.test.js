@@ -14,9 +14,6 @@ const entry = (date, over = {}) => ({
   ...over,
 });
 
-// The daily-log component retired 2026-08-09 with the in-app check-in
-// (personal tracking lives in Crystal). Score = cooking 70 + receipt 30.
-
 test("adherence counts only finished days; today never counts against you", () => {
   const plan = {
     week: WEEK,

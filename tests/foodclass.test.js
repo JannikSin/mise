@@ -1,10 +1,3 @@
-// Neutral food facts, and the traps this codebase has already paid for once.
-//
-// The P8 unparking found three first-match keyword bugs in an hour: black
-// pepper classified as a vegetable, beef broth as beef, rice vinegar as rice,
-// green beans as a starch. Every one was a first-match list resolving a
-// specific name on a generic substring. This module is longest-match-first
-// for that reason, and these tests are the fence around it.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -88,11 +81,6 @@ test("plant species collapse preparation words, so variety counts species and no
 });
 
 test("COVERAGE: the live bank's substantive foods are classified, not silently defaulted", () => {
-  // processingTier fails open, which is the right default and also the way a
-  // classifier rots unnoticed. This measures how much of the real bank the
-  // tables actually SPEAK to, and holds a floor under it, so a bank that
-  // grows past the vocabulary announces itself instead of scoring everything
-  // as a whole food.
   const foods = new Set();
   for (const f of readdirSync(BANK_DIR).filter((x) => x.endsWith(".json"))) {
     const r = JSON.parse(readFileSync(new URL(f, BANK_DIR), "utf8"));

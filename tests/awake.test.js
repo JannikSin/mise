@@ -5,11 +5,6 @@ import { keepAwake } from "../app/lib/awake.js";
 /** Minimal DOM/navigator stand-ins. keepAwake talks to document.visibilityState,
  *  document event listeners, navigator.wakeLock, and (since 2026-08-24) a video
  *  element it creates itself as the fallback when no lock can be held.
- *
- *  `video` controls whether a DOM capable of making one exists at all:
- *    false      no DOM, the fallback cannot exist (node, SSR)
- *    "plays"    a video element whose play() works
- *    "blocked"  a video element whose play() is refused, e.g. autoplay policy
  */
 function stub({ supported = true, fail = null, video = false } = {}) {
   const listeners = new Map();
@@ -181,8 +176,6 @@ test("no lock and no video at all still says what to do by hand", async () => {
 });
 
 test("a refused lock falls through to the silent video, which is the real fix", async () => {
-  // This is David's actual symptom: iOS Low Power Mode refuses the lock. The
-  // whole point of 2026-08-24 is that refusal is survivable, not fatal.
   const env = stub({ fail: "NotAllowedError", video: "plays" });
   try {
     /** @type {any[]} */

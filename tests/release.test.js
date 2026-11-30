@@ -5,8 +5,6 @@ import { RELEASES, LIVE_VERSION, UNRELEASED, versionLabel, PALETTE } from "../ap
 
 const shipped = RELEASES.filter((r) => r.version !== UNRELEASED);
 
-// THE RULE (David, 2026-10-05): the number is chosen at ship time, sized to the
-// improvement, and only ever moves up (as a decimal: 1.1 < 1.15 < 1.5 < 2.0).
 test("shipped versions are decimal numbers, newest first, strictly rising, down to 1.0", () => {
   assert.equal(shipped.at(-1)?.version, "1.0");
   shipped.forEach((r, i) => {
@@ -28,8 +26,6 @@ test("the sandbox shows the live number plus work in progress, never a number of
   assert.equal(versionLabel("main"), `v${LIVE_VERSION}`);
 });
 
-// THE COLOR SET (David, 2026-11-12: "i want each fix to come with a new color
-// scheme", then "only for releases").
 const css = readFileSync(new URL("../app/styles.css", import.meta.url), "utf8");
 const token = (/** @type {string} */ name) => {
   const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css);

@@ -79,8 +79,6 @@ test("unconfirmedReason refuses the scan for an unread profile (C1), and only th
   assert.equal(unconfirmedReason([clean]), "");
 });
 
-// ---- Tribunal final-gate fix: the screen reads HUMAN text (ENG F1) ---------
-
 test("resultHumanText never carries JSON keys: 'nut' must not fire on 'nutrition'", () => {
   const result = {
     title: "Beef Chili",

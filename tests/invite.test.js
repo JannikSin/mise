@@ -1,6 +1,3 @@
-// Join by link (guesthouse spec §8, 2026-09-14): the pure half of the three
-// Worker routes. The claim and status routes are the only unauthenticated
-// routes besides the Kroger callback, so what they accept is pinned here.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

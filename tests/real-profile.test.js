@@ -1,15 +1,3 @@
-// HIS RULES, ON HIS KITCHEN (Crystal Lanes/Mise-Decisions; biot's open
-// regression item, 2026-11-06). David has given the same answers on 10
-// dates: protein 190 g floor and 215 g ceiling on everything eaten that day,
-// the swipe lunch included; three home meals a day around the swipe; the
-// $100 house trip is a soft cap, never cut food to meet it. These tests plan
-// a FRESH week with his real kitchen rule, targets, bank, pantry and prices
-// and hold the planner to those answers, so a change that breaks them fails
-// here instead of in his week.
-//
-// The data is private and lives in the mise-data repo, never in this public
-// one: set MISE_DATA to a clone, or keep one beside this repo (../mise-data).
-// Without it the tests are SKIPPED and say so; they never pass on nothing.
 import test from "node:test";
 import { houseBudget, personBudget } from "../app/lib/budget.js";
 import assert from "node:assert/strict";
@@ -47,15 +35,6 @@ import {
 const DATA = process.env.MISE_DATA ?? path.join(import.meta.dirname, "..", "..", "mise-data");
 const HAVE = fs.existsSync(path.join(DATA, "households", "wayne", "events.json"));
 
-// THE WEEK FOLLOWS THE CALENDAR (2026-11-25). This file pinned
-// WEEK = "2026-W47"; when that week passed and his kitchen rule was renewed
-// from 11/24, no rule covered the pinned dates and all six checks went red
-// with the planner untouched: the guard on his numbers was dead for ten
-// days and nobody was told. Now it is the first whole week AHEAD of today
-// that his rule plans on every day (inside its dates, no school-break day),
-// so the checks always run on a week he is about to shop for. MISE_TEST_WEEK
-// pins one by hand. When no such week exists (the kitchen has ended) the
-// checks are SKIPPED with that reason printed, never passed on nothing.
 function comingKitchenWeek() {
   if (!HAVE) return null;
   if (process.env.MISE_TEST_WEEK) return process.env.MISE_TEST_WEEK;
@@ -91,12 +70,6 @@ const J = (p) => JSON.parse(fs.readFileSync(path.join(DATA, p), "utf8"));
 /**
  * THE ONE BUDGET NUMBER (P5; David, 2026-11-27: "we have tlaked abt this so
  * many times why is this still an issue"). It lives in one place, each
- * person's targets file (weeklyBudgetUsd, set in Settings), and it is that
- * person's OWN number ("obviously the $50 is just for me. and so if there are
- * more people in the house they pay their own 50."). The planner, the List
- * and these checks all read it through budget.js. No dollar figure is written
- * into a check: a number typed here is how a "$200" nobody ever agreed to
- * became the line this file enforced.
  * @param {Map<string, any>} targetsById
  * @param {string[]} memberIds the people of his kitchen
  */
@@ -233,8 +206,6 @@ function planHisWeek(
     bankById,
   );
   const toBuy = subtractPantryFromTrip(list.items, pantry).toBuy;
-  // staples the pantry says nothing about are on hand (David, 11/27), so
-  // the trip is everything else
   const assumed = checkFirstIds(/** @type {any} */ (toBuy), pantry);
   const buy = toBuy.filter((/** @type {any} */ i) => !assumed.has(i.id));
   const trip = tripTotal(buy, cat, store);
@@ -313,16 +284,6 @@ test(
 );
 
 test("his kitchen: a swipe week's food costs what his budget says, his own $50", { skip }, () => {
-  // David, 11/27: "never has i tbeen 200 per person per week that is an
-  // innsane number. when i am on a meal swipe and only making dinners and
-  // some muffins and breakfast i want more like $50 a week." And 11/6: "100
-  // total ... it is not a hard hard cap". Then, asked whose $50: "obviously
-  // the $50 is just for me. and so if there are more people in the house they
-  // pay their own 50." So it is $50 a person. The line this check holds is
-  // the FOOD THE WEEK EATS, per person, against that number. What the trip
-  // adds on top is the unused part of packs bought whole (a 4 lb bag of
-  // blueberries for 425 g); it is printed here, said on the List, and the
-  // List's pack choice is checked in tests/repricer.test.js.
   for (const opts of [
     {},
     { snackFirst: true, pantryAdd: ["walnuts", "rolled oats", "honey", "baking powder"] },
@@ -392,14 +353,6 @@ test(
       pantryAdd: costco,
     };
     const { out, trip } = planHisWeek(opts);
-    // WRITTEN 11/7 FOR THE WALNUT MUFFIN; THE WORLD MOVED 11/9. This check
-    // asserted the three muffin swaps (almond butter to walnuts, chocolate
-    // chips to dates, cottage cheese to Greek yogurt). Then Elliot's tree-nut
-    // allergy went onto his live profile (David, 11/7: "no tree nuts for
-    // elliot"), and a muffin made with walnuts cannot be the snack at a table
-    // he sits at, which Mise-Decisions says in so many words. So the muffin
-    // is refused and the planner says why; the rule that survives is the one
-    // David stated: dishes change to use what he has or is already buying.
     const snacks = out.events.tables
       .filter((/** @type {any} */ t) => DATES.includes(t.date) && t.slot === "snack")
       .map((/** @type {any} */ t) => t.recipeId);
@@ -477,7 +430,6 @@ test(
           `${t.date} ${t.slot} ${t.recipeId} seats Elliot (${JSON.stringify(opts.snack ?? "rule")})`,
         );
       }
-      // David still lands 190 to 215 g
       for (const d of out.report.filter((r) => r.seatId === "david" && DATES.includes(r.date))) {
         assert.ok(d.dayProtein >= 190 && d.dayProtein <= 215, `${d.date} ${d.dayProtein} g`);
       }

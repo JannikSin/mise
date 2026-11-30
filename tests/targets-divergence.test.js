@@ -1,17 +1,3 @@
-// THE TARGETS PAIR MAY NEVER DISAGREE (Historian, tribunal 2026-08-30).
-//
-// Second occurrence of this bug class: scorch (2026-08-29) wrote David's
-// ordered fixes — proteinAim 190, the fixed-breakfast removal — ONLY to the
-// legacy mirror `fitness/targets.json`, while the app reads the canonical
-// `profile/targets.json` first (store.js readTargetsOf). The engine kept
-// aiming at the 215 ceiling with a pinned breakfast for a full day, and
-// nothing said so. (First occurrence: "210 g protein live in 5 places",
-// DOCTRINE Article 5.) The mirror exists only for Anvil and Mise is the sole
-// writer of both (writeTargetsOf), so the pair being byte-identical is an
-// invariant, not a hope — this test is the armor the incident demanded.
-//
-// Reads REAL data, read-only, same precedent as equipment.test.js. Skips
-// cleanly on a machine without the data checkout.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";

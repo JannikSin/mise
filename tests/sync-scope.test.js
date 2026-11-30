@@ -1,5 +1,3 @@
-// Mise 2.0, A-03 (David, 2026-10-18: "Nobody in West Lafayette should be able
-// to see my family"): a phone outside the family syncs only its own house.
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -31,8 +29,6 @@ test("Elliot's phone syncs Wayne only; David's phone syncs everything", () => {
     houses: ["wayne"],
   });
   assert.equal(syncScopeFor(ROSTER, "david", true), null, "the admin, on his own phone");
-  // Tribunal Red Team BLOCK (2.0 loop 1): David has no passkey, and the
-  // offline fallback row made any phone his with one tap
   assert.deepEqual(
     syncScopeFor(ROSTER, "david"),
     { profileIds: [], houses: [] },
@@ -81,8 +77,6 @@ test("a guest seated at Wayne's table stays readable, so the plate screen can ch
   await setScopeGuests(["mara"]);
   assert.equal(inSyncScope("profiles/mara/profile/targets.json"), true);
   assert.equal(inSyncScope("profiles/mara/fitness/targets.json"), true, "the legacy targets path");
-  // only their targets (Tribunal Red Team, 2.0 loop 1): a seated Mom must not
-  // bring her daily logs and plans with her
   assert.equal(inSyncScope("profiles/mara/fitness/daily.json"), false);
   assert.equal(inSyncScope("profiles/mara/plans/2026-W43.json"), false);
   assert.equal(inSyncScope("profiles/mom/profile/targets.json"), false);

@@ -554,14 +554,6 @@ test("generateWeek reports proteinShortDays and calorieShortDays when the pool c
     assert.equal(d.target, 210);
   }
   for (const d of report.calorieShortDays) assert.equal(d.target, 3400);
-  // both levers fire fully before the day is reported short: portions maxed
-  // AND 2 servings-worth of snack — never gives up silently. A repeated snack
-  // pick bumps servings on ONE row, no duplicates.
-  // (the 1-recipe dinner pool only fills 2 days under the ≤2-repeat cap;
-  // days with no dinner entry have nothing to bump)
-  // Lunch is a floor, not an equality, since 2026-08-10: a slot no longer
-  // starts at a hardcoded 1 serving, it starts sized to the profile, so the
-  // invariant is that the lever fired — not the arithmetic of 1 + 0.5.
   for (const date of new Set(plan.entries.map((e) => e.date))) {
     const dinner = plan.entries.find((e) => e.date === date && e.slot === "dinner");
     const lunch = plan.entries.find((e) => e.date === date && e.slot === "lunch");
@@ -809,17 +801,7 @@ test("calorieTrimPass never touches pinned entries", () => {
 });
 
 test("calorieTrimPass reports calorieOverDays when no legal trim exists", () => {
-  // 4 identical, protein-dense dinner recipes and nothing else in the pool:
-  // every day is dinner-only, comfortably clears both floors, but the single
-  // 0.5 step available would cut calories in half, straight through the
-  // calorie floor, so every day is left over the ceiling, honestly.
   const denseDinners = uniformPool("dinner", 4, 180, 1200);
-  // protein target 170, so the derived protein floor is 170 (2026-08-23: an
-  // absent proteinFloor now derives `protein`, not `protein - 25`, per the
-  // 2026-08-19 council). The 180 g these dinners deliver clears it, which is
-  // what this test needs — it is about the CALORIE trim having no legal move,
-  // and a protein shortfall here would fire the top-up and add calories,
-  // which is exactly what it did while the target was 189.
   const targets = { macros: { calories: 1000, protein: 170 } };
   const { report } = generateWeek({
     recipes: denseDinners,
@@ -879,9 +861,6 @@ test("generateWeek defaults to breakfast/lunch/dinner/smoothie when targets.meal
 });
 
 test("REAL pool integration: generated week meets calorie and protein floors every day", () => {
-  // David's directive is "meet the calorie goal and protein goal every day":
-  // against the actual seed recipes and actual targets.json, the portion
-  // lever plus snack top-up must clear both floors on all 7 days
   const recipesDir = fileURLToPath(new URL("../seed-data/generated/recipes/", import.meta.url));
   const recipes = readdirSync(recipesDir)
     .filter((f) => f.endsWith(".json"))
@@ -906,9 +885,6 @@ test("REAL pool integration: generated week meets calorie and protein floors eve
 });
 
 test("generateWeek: every day clears greens 2 and cruciferous 1 against the real seed pool", () => {
-  // Opus nutrition audit verdict: "the weekly generator should force at
-  // least one greens-2 item per day" — this asserts the floor pass actually
-  // delivers that against the real recipe pool, not just a synthetic one.
   const recipesDir = fileURLToPath(new URL("../seed-data/generated/recipes/", import.meta.url));
   const recipes = readdirSync(recipesDir)
     .filter((f) => f.endsWith(".json"))
@@ -946,10 +922,6 @@ test("generateWeek: every day clears greens 2 and cruciferous 1 against the real
 });
 
 test("generateWeek: every day lands within the calorie floor and ceiling against the real seed pool", () => {
-  // 2026-07-09 smoke-run defect: days were landing 3990/3990/4030 against a
-  // 3700 kcal gain-phase target, 8-9% over. The trim pass must bring every
-  // day back into [floor, ceiling] without breaking protein or the enforced
-  // Daily Dozen floors it just secured.
   const recipesDir = fileURLToPath(new URL("../seed-data/generated/recipes/", import.meta.url));
   const recipes = readdirSync(recipesDir)
     .filter((f) => f.endsWith(".json"))
@@ -1127,8 +1099,6 @@ test("generateWeek never auto-plans an unpromoted ai-special (council fence)", (
   ];
   const { plan } = generateWeek({
     recipes: pool,
-    // a real profile: generateWeek refuses null targets since 2026-08-19 (P3,
-    // no invented person), and this test never cared about the targets anyway
     targets: { macros: { calories: 3700, protein: 175 } },
     pantry: { staples: [], perishables: [] },
     weekId: "2026-W40",
@@ -1157,10 +1127,6 @@ test("onHandFoods bias: the committee leans toward food the kitchen already owns
 });
 
 test("no recipe is ever hard-pinned by id: lunches cycle, nothing owns 3 straight days", () => {
-  // guards the 2026-08-01 removal of the office-lunch-box Tue/Wed/Thu pin —
-  // under the pin, one id occupied three consecutive days whatever the
-  // committee said; under honest cycling no id can run 3 in a row when the
-  // committee has 3+ members
   const mk = (id, food) => ({
     id,
     name: id,
@@ -1255,12 +1221,6 @@ test("MY cook night seeds overlap; OTHER cooks' dinners push away (David 2026-08
   assert.equal(theirLunch?.recipeId, "b-farro-lunch", "other cooks' foods push my meals away");
 });
 
-// --- Written macro floors are the enforced floors (council 2026-08-07) -----
-// The generator used to enforce a hardcoded 95% of TARGET and ignore the
-// floor fields the questionnaire writes. That silently held David to 199.5g
-// protein against a written 185, and mom to 1472.5 kcal against a written
-// 1400. A ratio can never be right here: the 1400 is hand-edited.
-
 test("generation enforces the WRITTEN floor, not a ratio of the target", () => {
   // one dinner pool deep enough to fill all 7 days under the repeat cap, and
   // no snacks at all, so the top-up pass cannot paper over the difference:
@@ -1277,11 +1237,6 @@ test("generation enforces the WRITTEN floor, not a ratio of the target", () => {
       plan: { week: "2026-W29", entries: [] },
     }).report;
 
-  // a day maxes at 2 servings = 1800 kcal / 120 g protein, and there are no
-  // snacks in the pool, so 1800 is the hard ceiling of what any plan can reach.
-  // A written floor BELOW that is met; one above it is not. The point is that
-  // the written field decides in both directions — the old code ignored it
-  // entirely and enforced 95% of target (1805) whatever the profile said.
   const written = run({ calories: 1900, caloriesFloor: 1200, protein: 100, proteinFloor: 80 });
   assert.equal(written.calorieShortDays.length, 0, "a 1200 written floor is met");
 
@@ -1313,7 +1268,6 @@ test("a profile with no written floors derives them, matching the questionnaire"
 
 test("David's real targets enforce 3500/155, not 3515/166.25", async () => {
   const { enforcedFloors } = await import("../app/lib/targets.js");
-  // 175/155 ratified 2026-08-18 (council: protein set from goal weight, Morton 2018 band)
   assert.deepEqual(
     enforcedFloors({ calories: 3700, caloriesFloor: 3500, protein: 175, proteinFloor: 155 }),
     { calories: 3500, protein: 155 },
@@ -1334,13 +1288,6 @@ test("a zero floor is a real floor, not a missing one", async () => {
   const { enforcedFloors } = await import("../app/lib/targets.js");
   assert.equal(enforcedFloors({ calories: 2000, protein: 150, proteinFloor: 0 }).protein, 0);
 });
-
-// --- portions are sized to the person (David, 2026-08-10) -----------------
-// His mother ran over her calorie ceiling all seven days while trying to lose
-// weight. The bank is shared and written at one size, so filling every slot
-// with exactly 1 serving over-fed the smallest profile before a single pass
-// ran, and the only lever the reactive passes had was to bump 1 -> 2, which
-// added another whole meal to a 1550 kcal day.
 
 test("a small profile gets smaller plates from the same shared recipes", () => {
   const big = r("big-dinner", "dinner", ["beef"], { protein: 45, calories: 800 });
@@ -1415,10 +1362,6 @@ test("the Daily Dozen pass will not blow the calorie ceiling to close a gap", ()
 });
 
 test("a profile that needs dense protein is picked dense food, not more food", () => {
-  // A small loss profile needs 110 g inside 1550 kcal, 28% from protein,
-  // while much of the bank sits near 20%. Picking on absolute grams handed
-  // her meals that could not reach her protein without extra calories, and
-  // the top-up then added them. Picking on DENSITY hands her food that fits.
   const lean = r("lean-fish", "dinner", ["cod"], { protein: 34, calories: 370 }); // 37%
   const heavy = r("heavy-bowl", "dinner", ["rice"], { protein: 34, calories: 900 }); // 15%
   const pick = (/** @type {number} */ ratio) =>
@@ -1495,13 +1438,6 @@ test("macroTopUp tight restricts the snack pool to overlap/cheap, and reports it
   assert.equal(report3.macroTopUp.budget, "normal");
   assert.equal(report3.macroTopUp.restricted, false);
 });
-
-// ---- 7.11 (P5): the swipe arbitrage is REAL in the generator ---------------
-// David 2026-08-19: marking a swipe raised his day to 254 g protein and a
-// regenerate never swapped anything leaner. The engine now (a) aims the
-// committees at the REMAINING need after away credits, (b) permutes the
-// leanest assigned picks onto the credit days, (c) reports it all under
-// manifest.away so it can never go dark again.
 
 test("generateWeek: a protein-loaded swipe lowers the cooked week's need ratio and reports it", () => {
   const swipe = {
@@ -1609,10 +1545,6 @@ test("generateWeek: the swipe day gets the LEANEST assigned dinner (permutation,
 });
 
 test("generateWeek: a swipe ON the permuted meal never eats the lean pick (occupied slots sit out)", () => {
-  // reviewer catch 2026-08-19: breakfast/lunch assignments were built for
-  // EVERY live date, including one whose slot a pinned OUT entry holds; the
-  // swap then parked the lean pick on the discarded assignment and a dense
-  // one cooked instead. Occupied slots now never enter the permutation.
   const leanL = r("lean-lunch", "lunch", ["chicken thigh", "broccoli"], {
     protein: 20,
     calories: 800,
@@ -1671,9 +1603,6 @@ test("generateWeek: a swipe ON the permuted meal never eats the lean pick (occup
 test("macroTopUp: a day already at its protein TARGET fills calories with the leaner snack", async () => {
   const { macroTopUp } = await import("../app/lib/weekbuilder.js");
   const bigDinner = r("big-dinner", "dinner", ["chicken thigh"], { protein: 200, calories: 1500 });
-  // DIFFERENT calorie values on purpose: the lean preference must be a real
-  // term (non-protein calories), not a tiebreak that never fires against a
-  // pool with distinct calories (reviewer catch 2026-08-19)
   const proteinSnack = r("protein-snack", "snack", ["cottage cheese"], {
     protein: 40,
     calories: 240,
@@ -1714,15 +1643,6 @@ test("macroTopUp: a day already at its protein TARGET fills calories with the le
 });
 
 test("generateWeek: a heavy-credit swipe day SIZES its cooked slots smaller (same slot occupancy)", () => {
-  // David 2026-08-19 round two: two swipe meals still read 282 g because the
-  // cooked slots were sized for a FULL day. The fill pass now sizes a credit
-  // day's remaining slots against (target − credit), renormalized over the
-  // remaining slot weights. This fixture isolates the SIZING: floors are
-  // dropped and the ceiling raised so topUp/trim cannot mask it (reviewer
-  // catch: the first version of this test compared different slot
-  // occupancies and passed against the unchanged code), and the CONTROL day
-  // pins a normal lunch so both runs skip the same slot at fill time — the
-  // only difference left is the away credit.
   const targets = {
     macros: {
       calories: 3400,
@@ -1780,13 +1700,6 @@ test("generateWeek: a heavy-credit swipe day SIZES its cooked slots smaller (sam
     `a 1800-kcal credit must shrink the cooked slots by a real margin: ${withSwipe} vs ${control} kcal generated`,
   );
 });
-
-// ---- the swipe credit must come off the GROCERY bill (David 2026-08-24) ---
-// "I can get sixty or eighty grams of protein in one meal on a swipe. That
-// means I should be buying sixty to eighty grams less." He was right and the
-// app was not doing it: 7 swipes budgeted still bought 195 g/day and ate 244
-// against a 180 g target, because the bought-ceiling was a flat number that
-// ignored the credit entirely.
 
 test("free protein comes off what the week BUYS, gram for gram", () => {
   const targets = {
@@ -1853,8 +1766,6 @@ test("a stated tray size beats the derived one, because he knows what he can eat
   assert.deepEqual(buffetMacroEstimate(POOL, "lunch", {}), derived);
   assert.deepEqual(buffetMacroEstimate(POOL, "lunch", null), derived);
 });
-
-// ---- spec 2026-08-25: remedy fence, fixedSlots, snackPortable --------------
 
 test("remedy-tagged recipes never enter a generated week (spec 1)", () => {
   const brat = {
@@ -1972,8 +1883,6 @@ test("snackPortable with zero portable recipes relaxes honestly, never an empty 
   // the full pool still serves the floors: the week is not starved
   assert.ok(plan.entries.length > 0);
 });
-
-// ---- spec 2026-08-25 part 2: swipe re-stamp, weekly snack style ------------
 
 test("a currency swipe placeholder is re-stamped from the CURRENT stated tray on generate", () => {
   const stale = {
@@ -2141,8 +2050,6 @@ test("a swipe whose freeText names a COMPOSED tray keeps its measured macros", (
   assert.equal(e.estProtein, 74);
 });
 
-// ---- cook nights and protein rotation (David, 2026-09-05) -------------------
-
 test("pickCommittee with rotateProtein seats a beef and a fish dish over the second and third chicken dish", () => {
   // no shared food with the chicken cluster, so overlap alone would never seat them
   const chili = r("chili", "dinner", ["ground beef", "kidney beans", "chili powder"]);
@@ -2169,7 +2076,6 @@ test("generateWeek with targets.cookDays: no-cook nights eat leftovers of a cook
   const keeps = ALL.map((x) => (x.mealType === "dinner" ? { ...x, safeDays: 4 } : x));
   const { plan, report } = generateWeek({
     recipes: keeps,
-    // Sun Mon Fri Sat cook; Tue Wed Thu eat leftovers (W37 opens Sun 2026-09-06)
     targets: { ...TARGETS, cookDays: [0, 1, 5, 6] },
     pantry: { staples: [], perishables: [] },
     weekId: "2026-W37",
@@ -2180,8 +2086,6 @@ test("generateWeek with targets.cookDays: no-cook nights eat leftovers of a cook
   const sun = dinner("2026-09-06");
   const mon = dinner("2026-09-07");
   assert.ok(sun && mon && !sun.leftoverOf && !mon.leftoverOf, "cook nights cook");
-  // the MOST RECENT pot, on consecutive days (David 2026-09-13): Monday's pot
-  // is Tuesday, Wednesday and Thursday; Sunday's is Sunday's alone
   assert.equal(dinner("2026-09-08").leftoverOf, "2026-09-07");
   assert.equal(dinner("2026-09-08").recipeId, mon.recipeId, "Tuesday eats Monday's pot");
   assert.equal(dinner("2026-09-09").leftoverOf, "2026-09-07");

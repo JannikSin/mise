@@ -41,8 +41,6 @@ test("corsFor allows only the app origins", () => {
   assert.equal(dev && dev["Access-Control-Allow-Origin"], "http://127.0.0.1:8378");
   assert.equal(corsFor("https://evil.example"), null);
   assert.equal(corsFor(null), null);
-  // the release train's sandbox origin, and ONLY that literal: *.pages.dev is a
-  // public suffix, so a neighbour must never pass (Red Team, 2026-09-07)
   const sb = corsFor("https://mise-next.pages.dev");
   assert.equal(sb && sb["Access-Control-Allow-Origin"], "https://mise-next.pages.dev");
   assert.equal(corsFor("https://evil-mise-next.pages.dev"), null);
@@ -139,12 +137,6 @@ test("buildReceiptRequest forces the record_receipt tool with the image", () => 
   assert.equal(req.tool_choice.name, "record_receipt");
   assert.equal(req.messages[0].content[0].source.data, "abc");
 });
-
-// --- multi-photo receipts (David, 2026-08-10) -----------------------------
-// A long till roll does not fit in one frame. Several overlapping photos of
-// ONE receipt travel in ONE request so the model can read the strip as a
-// continuous list; reading them separately and de-duplicating afterwards
-// cannot work, because a receipt legitimately prints the same item twice.
 
 test("buildReceiptRequest carries every photo in one request, in order", () => {
   const req = buildReceiptRequest({
@@ -560,10 +552,6 @@ test("specialAvoidHits screens name and instructions, not only ingredients", () 
   );
 });
 
-// buildDinnerWeekRequest / validateDinnerWeek / WEEK_MEAL_SLOTS retired with
-// the /dinnerweek endpoint on 2026-08-30 (session monolith): the brigade week
-// is composed deterministically on-device (app/lib/compose.js).
-
 test("validateDinnerDecision clamps runaway macros before they reach stored files", () => {
   const d = validateDinnerDecision(
     {
@@ -816,8 +804,6 @@ test("a table dinner reminds even without shoppedAt (someone else shopped)", () 
 });
 
 test("7am names the day's meals, and stays silent when there are none", () => {
-  // the "Log: ..." nag retired 2026-08-09 — personal tracking lives in
-  // Crystal, so mornings carry meals or nothing
   const out = buildNotifications({ ...NOTIF_BASE, hour: 7, plan: PLAN_SHOPPED });
   assert.equal(out.length, 1);
   assert.ok(!/Log:/.test(out[0].body), "no log nag");
@@ -907,7 +893,6 @@ test("shared meals ping on cook nights only: the cook dinner, never a leftover n
     entries: [shared({ slot: "dinner", freeText: "Shepherd's pie (leftovers, reheat)", leftover: true })],
   };
   assert.deepEqual(buildNotifications({ ...NOTIF_BASE, hour: 17, plan: leftoverNight }), []);
-  // a take-turns night that is someone else's to cook never pings him (Tribunal Realist)
   const theirNight = {
     week: "2026-W30",
     entries: [shared({ slot: "dinner", freeText: "Oyakodon", mine: false })],

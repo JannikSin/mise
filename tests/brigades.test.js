@@ -16,8 +16,6 @@ import {
   sundayPrepMinutes,
   sundayPrepLine,
 } from "../app/lib/tables.js";
-// the table factory's sizing half moved into the day composer on 2026-08-30
-// (session monolith); the settled factory behaviours pinned below all hold
 import { planBrigadeWeek } from "../app/lib/compose.js";
 
 // A brigade is a STANDING table: two or more people in ONE house eating the
@@ -186,9 +184,6 @@ test("materialize sets one table per date and slot, seated for every member", ()
 });
 
 test("IDS ARE DETERMINISTIC, so two phones generating offline cannot double-shop", () => {
-  // The failure this prevents: Mom taps GENERATE in the car, David taps it two
-  // minutes later, neither device has seen the other. With random ids nothing
-  // collides on the id-keyed merge and the cook buys every dinner twice.
   const a = planBrigadeWeek({ tables: [] }, BRIGADE, ctx()).events;
   const b = planBrigadeWeek({ tables: [] }, BRIGADE, ctx()).events;
   assert.deepEqual(
@@ -204,10 +199,6 @@ test("IDS ARE DETERMINISTIC, so two phones generating offline cannot double-shop
 });
 
 test("THE PICK DOES NOT DEPEND ON THE RUN DAY (Tribunal H2)", () => {
-  // The regression this pins: with a used-set the pool was walked relative to
-  // the dates THIS run materializes, so a phone generating on Wednesday chose
-  // different dinners than one that ran Monday — same deterministic ids, so
-  // the merge silently swapped tonight's meal after the cook had shopped.
   const monday = planBrigadeWeek({ tables: [] }, BRIGADE, ctx()).events;
   const byDate = new Map(monday.tables.map((t) => [t.date, t.recipeId]));
   const wednesday = planBrigadeWeek({ tables: [] }, BRIGADE, ctx({ today: "2026-07-29" })).events;
@@ -215,11 +206,6 @@ test("THE PICK DOES NOT DEPEND ON THE RUN DAY (Tribunal H2)", () => {
   for (const t of wednesday.tables) {
     assert.equal(t.recipeId, byDate.get(t.date), `${t.date} must not depend on the run day`);
   }
-  // The ROTATION's no-repeat window shows pure when no seat carries macro
-  // bands (a guest-shaped household): with bands, the composer may repeat
-  // the one recipe that lands everyone — band beats variety by design
-  // (David 2026-08-30: hitting the numbers outranks novelty), and
-  // compose.test.js owns the band assertions.
   const bandless = new Map([...TARGETS].map(([id]) => [id, {}]));
   const pure = planBrigadeWeek({ tables: [] }, BRIGADE, ctx({ targetsById: bandless })).events;
   const pool = brigadePool(BANK, [{ id: "mom" }, { id: "lena" }], "dinner");
@@ -230,13 +216,6 @@ test("THE PICK DOES NOT DEPEND ON THE RUN DAY (Tribunal H2)", () => {
 });
 
 test("REAL TARGETS: never the same dinner two nights running while an alternative lands", () => {
-  // the Engineer's loop-2 defect: a flat repeat count chose last night's
-  // stew over three equally-landing dishes from nights back. The repeat
-  // cost is 1/gap now, so a consecutive repeat only ever wins when it is
-  // the ONLY dish that lands the seats. These bands admit chili, tagine
-  // and onion-stew (curry misses), so a gap-1 repeat is never forced —
-  // the default fixture (where ONLY curry lands) shows the opposite,
-  // deliberate behaviour: band beats variety when the pool is that thin.
   const seven = { ...BRIGADE, until: "2026-08-02" };
   const wide = new Map([
     ["mom", { macros: { calories: 1900 } }],
@@ -260,9 +239,6 @@ test("materialize is idempotent: running it again changes nothing", () => {
 });
 
 test("REGENERATION CARRIES SEATS FORWARD, so a decline is never reversed", () => {
-  // Lena says she is out on Wednesday. David re-rolls on Tuesday. If the
-  // rebuild recreated seats from scratch her skip would vanish and the cook
-  // would shop and cook a portion nobody eats. That is the Lena lesson.
   const built = planBrigadeWeek({ tables: [] }, BRIGADE, ctx()).events;
   const target = built.tables[1];
   const withSkip = {
@@ -282,10 +258,6 @@ test("REGENERATION CARRIES SEATS FORWARD, so a decline is never reversed", () =>
   const after = again.tables.find((t) => t.id === target.id);
   const lena = after.seats.find((s) => s.id === "lena");
   assert.equal(lena.status, "skipped", "the skip survives a re-roll");
-  // her EDITED portion (patchSeat stamps edited: true since 2026-08-30 —
-  // intent is stamped, never inferred) carries while the dish is unchanged;
-  // a swapped dish recomputes, because 2 servings of chili is not 2 of a
-  // different pot
   if (after.recipeId === target.recipeId) {
     assert.equal(lena.servings, 2, "same dish: her edited portion carries");
   }
@@ -306,8 +278,6 @@ test("ONE HOUSE: a member who moved out stops being planned for", () => {
   // than trusted from when the brigade was created.
   const moved = new Map([...PROFILES, ["lena", { id: "lena", household: "lena-apt" }]]);
   const { events, made } = planBrigadeWeek({ tables: [] }, BRIGADE, ctx({ profilesById: moved }));
-  // since 2026-10-13 one person is a kitchen too: the cook who stays keeps
-  // the week, and her seat is the only one (it used to stop at zero meals)
   assert.ok(made > 0, "the member who stayed is still planned for");
   for (const t of events.tables)
     assert.deepEqual(
@@ -396,9 +366,6 @@ test("an explicit cookId decides who shops, not seat array order", () => {
 });
 
 test("A HAND-SET TABLE BEATS THE BRIGADE'S, and the cook shops the meal once", () => {
-  // David sets a family dinner on a night Mom and Lena's brigade also runs.
-  // Setting one by hand is how you say "not the usual tonight": it must win,
-  // and the cook must not end up buying both.
   const built = planBrigadeWeek({ tables: [] }, BRIGADE, ctx()).events;
   const handSet = {
     id: "family-1",
@@ -433,9 +400,6 @@ test("A HAND-SET TABLE BEATS THE BRIGADE'S, and the cook shops the meal once", (
 });
 
 test("ROTATING COOKS cycle memberIds by calendar day, derived from the date", () => {
-  // David 2026-08-01: "each person is responsible for 1-2 dinners." The cook
-  // must come from the DATE, never a loop counter, or regenerating mid-week
-  // (past days skipped) would silently reassign the remaining nights.
   const rot = { ...BRIGADE, memberIds: ["mom", "lena", "david"], rotateCooks: true };
   const { events } = planBrigadeWeek({ tables: [] }, rot, ctx());
   const cooks = events.tables
@@ -454,10 +418,6 @@ test("rotation is stable when generation happens mid-week", () => {
   for (const t of late.tables) {
     const same = full.tables.find((x) => x.id === t.id);
     assert.equal(t.cookId, same.cookId, `${t.date} keeps its cook`);
-    // Tribunal H2: the MEAL is as date-stable as the cook. The old used-set
-    // walked the pool relative to the run's date list, so a Wednesday device
-    // picked different dinners than a Monday one under the SAME table ids
-    // and the merge silently swapped a meal the cook had shopped for.
     assert.equal(t.recipeId, same.recipeId, `${t.date} keeps its meal`);
   }
 });
@@ -485,9 +445,6 @@ test("regenerate onto a CHANGED bank recomputes servings; skips still carry (Tri
 });
 
 test("a SKIPPED named cook hands the role to the next present seat (David 2026-08-09)", () => {
-  // supersedes Tribunal 2026-08-01 M6 ("still cooks and still pays"): in
-  // this family SKIP MINE means "I'm not there", and a dinner whose named
-  // cook is away must still get cooked by someone who is present
   const table = {
     id: "t1",
     name: "Family dinner",
@@ -563,10 +520,6 @@ test("brigade dinners walk a SCATTERED order, still run-day independent", () => 
 });
 
 test("ONE LIST WHEN COOKS TAKE TURNS: the cooking rotates, the kitchen's shopper buys every night", () => {
-  // David 2026-10-18 supersedes 2026-08-30's "each cook shops their own
-  // nights": "taking turns on cooking should not be dependent or even affect
-  // who buys the list ... there should only be one list compiled and one list
-  // bought". The rule's named cook is the shopper; an explicit claim still wins.
   const rot = { ...BRIGADE, memberIds: ["mom", "lena", "david"], rotateCooks: true };
   const { events } = planBrigadeWeek({ tables: [] }, rot, ctx());
   const d = deriveTables([{ house: "thornton", events }], {
@@ -606,8 +559,6 @@ test("ONE LIST WHEN COOKS TAKE TURNS: the cooking rotates, the kitchen's shopper
 });
 
 test("a hand-set (non-brigade) table still rides NOBODY's list unclaimed", () => {
-  // the 2026-08-03 claims model is untouched outside brigades: thornton's
-  // hand-set dinners must not start auto-shopping for anyone
   const { events } = planBrigadeWeek({ tables: [] }, BRIGADE, ctx());
   const hand = {
     ...events,
@@ -641,9 +592,6 @@ test("a hand-set (non-brigade) table still rides NOBODY's list unclaimed", () =>
 });
 
 test("a SKIPPED named cook auto-buys nothing, and seat order cannot move the buy", () => {
-  // Red Team, plan gate 2026-08-30: cookOf's positional fallback flips with
-  // seat order under a 409 merge, so the auto-buy keys ONLY on the named
-  // cook. A skipped named cook leaves the night unclaimed and visible.
   const { events } = planBrigadeWeek({ tables: [] }, BRIGADE, ctx());
   const skewed = {
     ...events,
@@ -702,9 +650,6 @@ test("a SKIPPED named cook auto-buys nothing, and seat order cannot move the buy
 });
 
 test("the cook-buys rule is scoped to MY OWN household — no cross-house buying", () => {
-  // David sits in two brigades (his apartment + his parents' family table).
-  // Without this scope, the day the family brigade regenerates he silently
-  // starts buying his parents' dinners (measured, plan gate 2026-08-30).
   const { events } = planBrigadeWeek({ tables: [] }, BRIGADE, ctx());
   // "away" lives in ANOTHER house but views this house's tables
   const view = deriveTables([{ house: "thornton", events }], {
@@ -740,9 +685,6 @@ test("a grocery claim survives brigade regeneration, like a skip does", () => {
 });
 
 test("cookedAt and sameForEveryone survive regeneration ONLY while the dish is unchanged", () => {
-  // per-person-plates-design §10 (Tribunal loop-2 N3/C3): the regeneration
-  // rebuild-from-field-list used to drop these; carried unconditionally they
-  // would stamp a cooked flag onto a swapped dish.
   const first = planBrigadeWeek({ tables: [] }, BRIGADE, ctx()).events;
   const t0 = first.tables[0];
   const marked = {
@@ -768,8 +710,6 @@ test("cookedAt and sameForEveryone survive regeneration ONLY while the dish is u
   assert.equal(after.cookedAt, undefined, "a swapped dish is NOT already cooked");
   assert.equal(after.sameForEveryone, undefined, "a swapped dish is NOT already opted out");
 });
-
-// ---- cook days, named slots, editing in place (2026-09-05) ------------------
 
 test("validBrigade accepts cookDays and slotRecipes when well-formed and refuses them poisoned", () => {
   const base = {
@@ -832,7 +772,6 @@ test("a brigade of one plans its week, one seat per meal (cooking for one, 2026-
   }
 });
 
-// NO END DATE, WITH SCHOOL BREAKS (David, 2026-10-18)
 test("an open rule pauses for Purdue's Thanksgiving and winter breaks and runs either side", () => {
   const rule = { ...BRIGADE, from: "2026-11-16", until: "2026-12-13", open: true, breaks: "purdue" };
   assert.equal(brigadeCovers(rule, "2026-11-24"), true, "the Tuesday before the break cooks");
@@ -928,9 +867,6 @@ test("Tribunal loop 2: a Sunday batch is cooked by Sunday's cook, whoever's turn
   for (const t of batch) assert.equal(t.cookId, sunday?.cookId, `${t.date} batch credited to the prep day's cook`);
 });
 
-// SUNDAY DINNER IS THE BATCH (David, 2026-10-18): with cookDays alone and no
-// separate batch, Sunday's own pot feeds the nights after it, so it gets the
-// batch rules (batch-style, never fish, nothing crisp, keeps past the need).
 test("v1.9c: with no separate batch, Sunday's dinner pot covers Mon to Thu under the batch rules", () => {
   const dish = (id, food, tags, extra = {}) =>
     recipe(id, 600, { tags, safeDays: 5, ingredients: [{ qty: 500, unit: "g", food }], ...extra });

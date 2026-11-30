@@ -1,4 +1,3 @@
-﻿// P11 read side (7.1, 2026-08-19): the review composes only from recorded data
 import test from "node:test";
 import assert from "node:assert/strict";
 import { composeWeekReview } from "../app/lib/review.js";

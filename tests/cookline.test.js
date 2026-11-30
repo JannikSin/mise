@@ -1,5 +1,3 @@
-// WHO COOKS THIS, on the plan row (David 2026-09-13: "should be more clear
-// about who cooks each meal").
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cookLine } from "../app/lib/plan.js";

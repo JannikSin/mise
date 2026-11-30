@@ -1,7 +1,3 @@
-// ATE THE WHOLE DAY (2026-11-09, P11 + P1): the plan field, the evening and
-// morning notifications with their "Ate everything" button, the signed link,
-// and the open /ate route driven through worker.fetch against an in-memory
-// GitHub Contents API (same harness idea as invite-routes.test.js).
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker/src/index.js";
@@ -484,8 +480,6 @@ test("ateDays merges as a set: a stale device never drops the phone's mark, and 
   assert.equal(mergeFieldWise(base, { ...base, note: 1 }, base).ateDays, undefined);
 });
 
-// ---- ATE IT taken back off one meal (David, 2026-11-12) ---------------------
-
 test("unmarkMealAte takes one meal's tick back and leaves every other meal alone", () => {
   const plan = {
     week: "2026-W46",
@@ -604,8 +598,6 @@ test("an un-ticked meal stays un-ticked through a sync merge with another device
   assert.equal(byId.b.cookedAt, "2026-11-12", "the other device's tick survives too");
 });
 
-// ---- "fix all the other fixes" (David, 2026-11-12) --------------------------
-
 test("a free-text meal can be un-ticked, and keeps its tick when a day mark converts", () => {
   const plan = markDayAte(
     {
@@ -696,8 +688,6 @@ test("a meal swipe is recorded on a day that has passed: planned, ate out, swipe
   const undone = toggleSwipeEaten(ate, tuesday, "dinner", thursday);
   assert.equal("eatenAt" in undone.entries.find((e) => e.date === tuesday && e.slot === "dinner"), false);
 });
-
-// ---- review of the four fixes (2026-11-13) ----------------------------------
 
 test("an occasion's note, an away slot and a shared row are not free-text meals", () => {
   assert.equal(isFreeTextMeal({ freeText: "sandwich at the lab" }), true);

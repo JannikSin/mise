@@ -62,79 +62,14 @@ import { composeTray, itemsForMeal, parseItem } from "../app/lib/dininghall.js";
 /**
  * ═══════════════════════════════════════════════════════════════════════════
  * THE PROMISE LEDGER
- * ═══════════════════════════════════════════════════════════════════════════
- *
- * WHY THIS FILE EXISTS.
- *
- * On 2026-08-19 two audits of this application ran within hours of each other
- * and disagreed about almost everything. One graded each promise on whether
- * the machinery existed and reported eleven of twelve LIVE. The other graded
- * each promise on its own DONE TEST as literally written and reported nine of
- * twelve failing. Both were reading the same document.
- *
- * The sharper half of the diagnosis is not that anyone was careless. Mise's
- * protein ceiling WAS noticed: the manifest measured it, persisted it to disk,
- * rendered the words "ABOVE the band" on screen, and the number was written
- * into the working list in prose. Then it was reclassified from a failure into
- * a schedule item, "gated behind one measured manifest week."
- *
- *   The document said DONE WHEN. The working list said GATED. And nothing in
- *   the system was capable of noticing that those two sentences contradict
- *   each other.
- *
- * Anvil was inoculated against this the same day (anvil/tests/promises.test.js).
- * Mise, the application the disease was diagnosed IN, was not. This file closes
- * that, and it is deliberately stricter than its sibling in one place: a
- * PARTIAL promise must name BOTH a real test for the half that works AND a
- * registered gap for the half that does not. "Partially working" is the exact
- * state that rotted the protein ceiling, so it is the state that gets the most
- * machinery pointed at it, never the least.
- *
- * ─── HOW IT WORKS ─────────────────────────────────────────────────────────
- *
- * Lanes/Mise-Core-Purpose.md carries a **Status:** line under every promise's
- * done test. Exactly three forms are legal:
- *
- *   ✅ PROVEN    > "<test name>"
- *   🟡 PARTIAL   > "<test name>" · GAP > "<todo name>"
- *   🔴 NOT BUILT · GAP > "<todo name>"
- *
- * This file parses that document and fails the build when the document and the
- * suite disagree. The document is allowed to describe things that are not
- * built. It is not allowed to be WRONG about which ones.
- *
- * ─── FOUR RULES, INHERITED AND BINDING ────────────────────────────────────
- *
- * 1. A promise may not be marked proven by a test that only reads source text.
- *    The test has to exercise the behaviour. A grep asserting that a warning
- *    string exists is not proof that the warning fires.
- * 2. Unbuilt is `todo`, never absent. Every gap is a printed todo carrying a
- *    named owner and its job on Lanes/Mise-Fix-List. The UNBUILT list below IS
- *    the gate register, which makes the Core Purpose's own corollary ("no
- *    feature ships dark: anything built behind a gate gets a date and an owner
- *    in the same commit") machine-checked for the first time.
- * 3. When a promise's status changes, the status line changes in the SAME
- *    commit as the code.
- * 4. The authority document is read out of the Obsidian vault, where David
- *    reads it. A second copy inside the repo would be the exact disease this
- *    file exists to prevent. If the vault is absent the meta-tests FAIL rather
- *    than skip: a silent skip is the rot mode.
  */
 
 const DOC =
   "C:\\Users\\DATar\\Sanity\\Obsidian\\Crystal\\Lanes\\Mise-Core-Purpose.md";
 
-// The LIVE bank and the LIVE price catalogue, not the shipped seed. P12 is a
-// promise about the bank David actually eats out of, and seed-data/generated
-// is a first-run fixture that has already drifted 19 recipes away from it.
 const BANK_DIR = new URL("../../mise-data/recipes/", import.meta.url);
 const CATALOGUE = new URL("../../mise-data/prices.json", import.meta.url);
 const PHILOSOPHIES = new URL("../../mise-data/philosophies/", import.meta.url);
-
-// ───────────────────────────────────────────────────────────────────────────
-// Fixtures. Synthetic where a promise is about ENGINE behaviour (so the test
-// states its own premises), real where a promise is about THE DATA.
-// ───────────────────────────────────────────────────────────────────────────
 
 const WEEK = "2026-W40";
 const DATES = datesOfWeek(WEEK);
@@ -177,11 +112,6 @@ function build(opts = {}) {
   });
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// THE BEHAVIOUR TESTS. One per promise-half the document claims is proven.
-// The `name` MUST match the document's Status line character for character.
-// ═══════════════════════════════════════════════════════════════════════════
-
 /** @type {{ id: string, name: string, fn: () => void }[]} */
 const PROMISES = [
   {
@@ -195,9 +125,6 @@ const PROMISES = [
       assert.deepEqual(report.proteinShortDays, [], "a generated day fell under the protein floor");
       assert.deepEqual(report.calorieShortDays, [], "a generated day fell under the calorie floor");
 
-      // The floors enforced are the ones the profile WROTE, never a ratio of
-      // the target. That regression held David to 199.5 g against his written
-      // 185 for months, invisibly, because no screen showed the enforced number.
       const floors = enforcedFloors(TARGETS.macros);
       assert.equal(floors.calories, 3500);
       assert.equal(floors.protein, 155);
@@ -230,10 +157,6 @@ const PROMISES = [
         .join("\n");
       assert.match(lines, /short days/i, "the manifest does not render its floor misses");
 
-      // THE CEILING HALF. This is the one that was failing on live data: the
-      // generator computed calorieOverDays into a transient build report, so a
-      // breach created by an EDIT was invisible. On 2026-08-19 the real week
-      // sat at 4,055 kcal against a 3,885 ceiling and no screen said so.
       const ceilings = enforcedCeilings(TARGETS.macros);
       const gorged = {
         ...plan,
@@ -298,10 +221,6 @@ const PROMISES = [
         }
       }
 
-      // THE OFFLINE PROPERTY, stated in data terms: every entry is either
-      // satisfied by a recipe already in the local bank, or is an away
-      // placeholder carrying its own macros. Nothing in the finished week
-      // requires a lookup that is not already on the device.
       for (const e of plan.entries) {
         const local = e.recipeId ? byId.has(e.recipeId) : false;
         const selfContained = Boolean(e.out) && Number.isFinite(e.estCalories);
@@ -388,10 +307,6 @@ const PROMISES = [
       // silently passing: an unmeasured target must never read as a safe one.
       assert.equal(targetsSanity({ macros: { calories: 3700 } }).verdict, "unchecked");
 
-      // MEALS MISE CANNOT SEE INSIDE. P3 names this case in its own text: a
-      // scanned menu's true ingredients are invisible, so it is screened and
-      // never silently trusted. The Worker caps each diner's avoid list at 20
-      // terms, so the screen has to run again on the CLIENT, untruncated.
       const facts = [{ id: "d1", name: "Dee", avoid: ["peanuts"] }];
       const menu = screenMenuReport(
         {
@@ -441,9 +356,6 @@ const PROMISES = [
       );
       assert.equal(unconfirmedReason([{ name: "Dee" }]), "");
 
-      // AND NO ENGINE ASSUMES A DEFAULT PERSON. Until 2026-08-19 the generator
-      // read `?? 210` / `?? 3400`, David's own targets, so an unreadable
-      // profile did not fail: it silently produced HIS week for somebody else.
       for (const t of [null, {}, { macros: {} }, { macros: { protein: 175 } }]) {
         assert.throws(
           () =>
@@ -520,10 +432,6 @@ const PROMISES = [
       // that once left 43 of 51 rows unpriced.
       assert.ok(matchPrice(priced.name, cat.items), "a catalogue row could not match its own name");
 
-      // THE LEDGER HALF. Shopping locks the INGREDIENTS, never the plan, and
-      // the one governing rule is that everything perishable you bought gets
-      // used before it dies. So the plan may be reshaped freely after the
-      // shop, as long as every bought perishable still has a meal to go to.
       const soup = {
         id: "soup",
         name: "Spinach Soup",
@@ -600,22 +508,6 @@ const PROMISES = [
         "every row is either priced or counted as unpriced: no row may go missing between the two",
       );
 
-      // A JUDGMENT CALL, recorded rather than made quietly, because a quiet
-      // narrowing is exactly how the protein ceiling was lost. P5 says value
-      // already paid for is spent first, "the seven weekly swipes before a
-      // dollar, the gift card expiring Friday before the debit card", and only
-      // SWIPES are consumed by anything today. The done test's own qualifier
-      // decides it: "whenever the plan CAN LEGALLY USE IT." A swipe is the only
-      // currency a meal plan can spend, because it buys a specific meal at a
-      // specific hall. A gift card is spent at the till by a person, and a plan
-      // that pretended to spend it would be inventing a transaction. Ordering
-      // ACROSS currencies becomes a real promise the day a second one can be
-      // spent by the plan; it is on Mise-Later, not hidden in a passing test.
-      //
-      // THE PREPAID-VALUE HALF, the only currency that acts today. A dining
-      // swipe is value already paid for, so it is spent BEFORE cash: the
-      // cooked week aims at what remains and the groceries buy less protein,
-      // which is the whole arbitrage.
       const day = DATES[3];
       const est = { estCalories: 800, estProtein: 40 };
       const swipeEst = { estCalories: 900, estProtein: 60 };
@@ -658,11 +550,6 @@ const PROMISES = [
         "the swipe day fell under the protein floor",
       );
 
-      // THE PROTEIN CEILING. P5 calls over-delivered protein a budget leak,
-      // because protein is the expensive macro and grams above the number are
-      // bought for nothing. David ratified 215 g on 2026-08-19; until this
-      // pass landed, targets.json carried the ceiling and no code read it, so
-      // the data was ahead of the engine and nothing could tell.
       const headroom = { ...TARGETS.macros, caloriesFloor: 3000 };
       const unlimited = build({ targets: { ...TARGETS, macros: headroom } });
       const capped = build({
@@ -701,10 +588,6 @@ const PROMISES = [
         "chasing an unreachable ceiling broke the floor underneath it",
       );
 
-      // THE BUDGET AS A CONSTRAINT, not a readout. Canon: "Generate the week,
-      // price every row, and if the total is over the number, Mise CHANGES the
-      // week... until it fits or the app says plainly that it cannot and by how
-      // much." Until 2026-08-19 `grep swapToFit` returned nothing at all.
       const dear = { id: "dinner-dear", name: "Dear", mealType: "dinner", servings: 1, totalTime: 20,
         difficulty: 1, instructions: ["cook"], foodGroups: {},
         nutrition: { calories: 700, protein: 45, carbs: 50, fat: 20 },
@@ -810,8 +693,6 @@ const PROMISES = [
     id: "P6",
     name: "P6 the kitchen knows what it owns, what it holds, and the day it empties",
     fn: () => {
-      // SUBTRACTION: an owned food does not get bought again. This is the bug
-      // that had David buying oats, whey, onions and wine he already had.
       const items = [
         { food: "rolled oats", qty: 500, unit: "g" },
         { food: "chicken thigh", qty: 2, unit: "lb" },
@@ -870,10 +751,6 @@ const PROMISES = [
         "the fallback plan could not be restored after the week was emptied",
       );
 
-      // THE HOUSEHOLD IS THE KITCHEN. No household.json existed before
-      // 2026-08-19, so none of the four clauses below could be true of
-      // anything. Every field stays optional: a kitchen that has declared
-      // nothing behaves exactly as the app did before the file existed.
       const empty = normalizeHousehold(null);
       assert.equal(empty.headId, null);
       assert.equal(empty.equipment, null, "an undeclared kitchen must filter nothing");
@@ -1045,10 +922,6 @@ const PROMISES = [
         "the overrun must stay visible as an overrun, never averaged away",
       );
 
-      // WHICH LATER SLOT EATS IT. Until 2026-08-19 the batch note told the
-      // cook "the plan has already scheduled it as leftovers" and nothing
-      // anywhere linked the pot to the slot, so the promise had nothing to
-      // answer to and the safe-window clause had nothing to check.
       const chili = { ...batch, safeDays: 4, servings: 4 };
       const bank = new Map([["chili", chili]]);
       const week = {
@@ -1071,10 +944,6 @@ const PROMISES = [
       assert.deepEqual(led.orphans, [], "the pot was fully claimed, so nothing is orphaned");
       assert.deepEqual(led.reCooked, [], "nothing was scheduled outside the safe window");
 
-      // THE SAFE WINDOW BINDS. Cooked food keeps fewer days than raw, so a
-      // slot past the dish's window starts a NEW cook rather than serving
-      // five-day-old chili and calling it thrift. An audited bank that
-      // poisons nobody is the floor, not a feature.
       const late = leftoverLedger(
         {
           week: WEEK,
@@ -1103,20 +972,9 @@ const PROMISES = [
       );
       assert.equal(noField.reCooked.length, 1, "a recipe with no safeDays was treated as keeping forever");
 
-      // AND NO ORPHAN CONTAINERS on a real generated week. Measured across
-      // five salts on the live bank: every unclaimed remainder is a fraction
-      // of a serving, which is the arithmetic of fractional plates, never a
-      // container of food nobody eats.
       const files = readdirSync(BANK_DIR).filter((f) => f.endsWith(".json"));
       const liveBank = files.map((f) => JSON.parse(readFileSync(new URL(f, BANK_DIR), "utf8")));
       for (const r of liveBank) {
-        // A GUEST IS NOT A BANK MEMBER (P12: "a recipe brought in mid-week
-        // through the annotator is a guest of the plan, not a member of the
-        // bank"). The recipe scan saves its page into this same folder, and
-        // on 2026-11-24 nine such guests arrived with no safeDays. A guest is
-        // fenced out of every auto-planner (untrustedForAutoPlan) and an
-        // unknown window is treated as a short one (asserted above), so the
-        // bank's rule is asked of the bank.
         if (untrustedForAutoPlan(r)) continue;
         assert.ok(
           Number(r.safeDays) > 0,
@@ -1219,12 +1077,6 @@ const PROMISES = [
         "4 seated servings plus 2 guest plates did not reach the pot",
       );
 
-      // ─────────────────────────────────────────────────────────────────
-      // SOLVED PLATES. Everything above this line held while the engine was
-      // parked: shares of a pan, which is the fallback, not the promise. The
-      // promise is "per-person plates that MEET EACH PERSON'S TARGETS", and
-      // that needs the transform to actually run.
-      // ─────────────────────────────────────────────────────────────────
       const dish = {
         id: "bowl",
         name: "Rice Bowl",
@@ -1378,12 +1230,6 @@ const PROMISES = [
         assert.equal(untagged.bySeat[st.id].beta, 1);
       }
 
-      // ─────────────────────────────────────────────────────────────────
-      // AND THE REAL BANK. A fixture proves the engine works; only the bank
-      // proves it works on David's food. Every recipe carrying the tag must
-      // SOLVE: a tagged dish that degrades to "this dish is one thing
-      // nutritionally" is a promise made and quietly withdrawn.
-      // ─────────────────────────────────────────────────────────────────
       const bankFiles = readdirSync(BANK_DIR).filter((f) => f.endsWith(".json"));
       const tagged = bankFiles
         .map((f) => JSON.parse(readFileSync(new URL(f, BANK_DIR), "utf8")))
@@ -1482,15 +1328,6 @@ const PROMISES = [
       const swipe = q.entries.find((e) => e.date === day && e.slot === "dinner");
       assert.ok(swipe?.out, "the swipe state was not reachable from the away cycle");
 
-      // THE DINING HALL. Nothing in the app referenced Purdue dining at all
-      // until 2026-08-19, so this half of the promise had no code behind it:
-      // an away meal could be declared and the day rebalanced around a flat
-      // estimate, but the meal itself could not be BUILT.
-      //
-      // The payload shape below is the real one, taken from a live response of
-      // api.hfs.purdue.edu on 2026-08-19. The test does not hit the network,
-      // because a promise that only passes when a dining hall is serving is not
-      // a promise anybody can rely on.
       const menuDay = {
         Location: "Earhart",
         Meals: [
@@ -1553,8 +1390,6 @@ const PROMISES = [
         { id: "rice", name: "Brown Rice", calories: 210, protein: 5, allergens: [] },
         { id: "bun", name: "Hamburger Bun", calories: 150, protein: 5, allergens: ["gluten", "wheat"] },
         { id: "mystery", name: "Mystery Bake", calories: NaN, protein: NaN, allergens: [] },
-        // a second side (2026-10-18): trays now take at most two helpings of a
-        // dish, so a line with one main and one side cannot fill 700 kcal
         { id: "potatoes", name: "Roasted Potatoes", calories: 120, protein: 3, allergens: [] },
       ];
       const tray = composeTray(menu, { calories: 700, protein: 50 });
@@ -1611,14 +1446,7 @@ const PROMISES = [
       for (const f of files) {
         const r = JSON.parse(readFileSync(new URL(f, BANK_DIR), "utf8"));
 
-        // DECLARED, ALWAYS. `null` is legal and means "never audited". ABSENT
-        // is not, because absent is the state the promise rotted in: nothing
-        // could confirm or refute it, and an unfalsifiable promise reads as a
-        // passing one.
         if (!("audited" in r)) {
-          // a scanned guest (P12) carries no audit record because it has not
-          // been through the audit; what the promise needs of it is that no
-          // auto-planner can pick it, and that is checked, not assumed
           if (untrustedForAutoPlan(r) && !autoPlanEligible(r)) {
             guests += 1;
             continue;
@@ -1628,8 +1456,6 @@ const PROMISES = [
         }
         if (r.audited === null) continue;
 
-        // NO RUBBER STAMPS. An audit claim must cite a real quote from this
-        // recipe's own record, so a person can check it in ten seconds.
         const a = r.audited;
         if (!a.standard) offences.push(`${r.id}: audited with no standard named`);
         if (!a.on) offences.push(`${r.id}: audited with no date`);
@@ -1649,31 +1475,16 @@ const PROMISES = [
       }
       assert.deepEqual(offences.slice(0, 8), [], `${offences.length} bank recipes break the rule`);
 
-      // THE MEASUREMENT, printed rather than asserted, because this is the
-      // number the promise is failing ON and it must be visible every run.
-      // The done test wants ALL of them audited in more than one nutritional
-      // voice; the gap test below owns the distance.
       console.log(
         `\n  BANK AUDIT: ${audited} of ${files.length} recipes audited, ` +
           `voices: ${JSON.stringify(voices)}\n`,
       );
-      // EVERY ONE OF THEM. The promise says "every recipe in the bank is
-      // audited", and until 2026-08-19 that half was simply failing: 88 of
-      // 126. It is a count, so it is checkable, so it gets checked rather
-      // than printed and hoped over.
       assert.equal(
         audited,
         files.length - guests,
         `${files.length - guests - audited} bank recipes carry no audit at all`,
       );
 
-      // ONE ID, ONE RECIPE. Found while auditing 2026-08-19: two files
-      // claimed the id greek-lemon-chicken-orzo-soup, because a write to the
-      // wrong filename had overwritten the Doner-Style Kebab Bowl with the
-      // soup's contents. Which recipe wins depended on directory read order,
-      // and mom's profile still held a personal variant pointing at an id
-      // the shared bank no longer had. A bank that cannot say what is in it
-      // cannot vouch for what is in it.
       /** @type {Map<string, string>} */
       const seenIds = new Map();
       /** @type {string[]} */
@@ -1686,13 +1497,6 @@ const PROMISES = [
       }
       assert.deepEqual(idFaults, [], "the bank cannot say which file is which recipe");
 
-      // NONE EVER ENTERED UNAUDITED, which is the clause the count alone
-      // cannot prove. A recipe brought in mid-week through the annotator is
-      // a guest of the plan: usable in the week that imported it, never
-      // chosen by GENERATE, and promoted "only through this audit". That
-      // last word used to be decorative — `promoted: true` was the whole
-      // gate, so one hand-set boolean walked an unaudited recipe into the
-      // generator. Both conditions now.
       const imported = { id: "guest-dish", tags: ["hbp-annotated"], nutrition: { calories: 500 } };
       assert.equal(untrustedForAutoPlan(imported), true, "an imported recipe was auto-plannable on arrival");
       assert.equal(
@@ -1712,16 +1516,6 @@ const PROMISES = [
 
       assert.ok(audited > 0, "not one recipe in the bank carries an audit");
 
-      // ── SECOND CLAUSE: more than one nutrition philosophy is represented ──
-      // The bar is the council's own (2026-08-22, five isolated seats), and
-      // it is deliberately falsifiable, because authoring a second FILE is
-      // not evidence of a second VOICE:
-      //
-      //   A second bundle counts only if it RE-RANKS THE BANK: Spearman rho
-      //   below 0.8, and at least 15 recipes crossing the pass/fail line.
-      //
-      // Two bundles agreeing at rho 0.9 would be one philosophy wearing two
-      // labels, however different their prose.
       assert.ok(existsSync(PHILOSOPHIES), "no philosophies/ directory in the data repo");
       const bundles = readdirSync(PHILOSOPHIES)
         .filter((f) => f.endsWith(".json"))
@@ -1873,15 +1667,6 @@ const PROMISES = [
       );
       assert.equal(setReviewNote(noted, "   ").reviewNote, undefined, "an emptied note did not clear");
 
-      // AND THE NEXT WEEK DEMONSTRABLY READS IT. This is the clause the whole
-      // promise turns on and the one that was missing: the review REPORTED and
-      // nothing consumed it. Evidence in, different week out.
-      //
-      // The pool here is deliberately flat, every dinner identical but for its
-      // id and its food, so last week's evidence is the ONLY thing that can
-      // separate them. On the real bank a food-group need routinely outweighs
-      // this signal, and that is correct: measured evidence steers the week, it
-      // does not get to starve it.
       const flat = ["breakfast", "lunch", "dinner", "smoothie", "snack"].flatMap((meal) =>
         [1, 2, 3, 4, 5].map((n) => ({
           id: `${meal}-${n}`,
@@ -1958,17 +1743,6 @@ const PROMISES = [
 ];
 
 for (const p of PROMISES) test(p.name, p.fn);
-
-// ═══════════════════════════════════════════════════════════════════════════
-// THE GATE REGISTER. Unbuilt is `todo`, never absent.
-//
-// Every entry prints on every single test run, carrying an owner and its job
-// on Lanes/Mise-Fix-List. This is the list that makes "no feature ships dark"
-// machine-checked: a promise cannot be marked partial or unbuilt in the
-// document and then quietly stop existing here, because that is the state
-// where "planned" and "abandoned" look identical, and it is exactly how the
-// protein ceiling was lost.
-// ═══════════════════════════════════════════════════════════════════════════
 
 /** @type {{ id: string, name: string, why: string }[]} */
 const UNBUILT = [
@@ -2154,17 +1928,6 @@ test("META: the scoreboard, printed so the number can never be a matter of opini
   );
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// THE PROTEIN OVERSHOOT (2026-08-23, session quake). Against the LIVE bank
-// and David's LIVE profile, because this was never an engine bug in the
-// abstract: it was this bank, at this calorie target, with these swipes.
-//
-// Before this work, on 5 salts of a real week: 234 g/day bought, 34 of 35
-// days over his ratified 215 g ceiling, and every swipe scenario reported
-// 35 of 35 — WORSE than using no swipes at all, because the ceiling was
-// being charged for buffet protein nobody paid for.
-// ───────────────────────────────────────────────────────────────────────────
-
 const LIVE_PROFILE = new URL("../../mise-data/profile/targets.json", import.meta.url);
 const MOM_PROFILE = new URL("../../mise-data/profiles/mom/profile/targets.json", import.meta.url);
 const LIVE_WEEK = "2026-W35";
@@ -2237,12 +2000,6 @@ test("no day is over the protein ceiling, with swipes or without", () => {
       const plan = liveRun(recipes, targets, pins, salt);
       for (const d of LIVE_DATES) {
         const bought = dayBought(plan.entries, byId, d);
-        // + 0.5: quarter-SERVING granularity, not a softened promise. Every
-        // lever moves in 0.25-serving steps, so day totals land on quarter
-        // multiples of per-serving protein and a wedged day can sit 0.25 g
-        // over with no legal move (2026-08-25: 215.25 vs 215, every shrink
-        // through the calorie floor, every swap through the ≤2-repeat cap).
-        // Half a gram on a 215 g grocery bound prices below one bite.
         if (bought > ceiling + 0.5) over.push(`${label} salt${salt} ${d} ${Math.round(bought)}g`);
       }
     }
@@ -2255,9 +2012,6 @@ test("the fix did not trade an overshoot for an undershoot", () => {
   const targets = JSON.parse(readFileSync(LIVE_PROFILE, "utf8"));
   const byId = new Map(recipes.map((r) => [r.id, r]));
   const floors = enforcedFloors(targets.macros);
-  // the ratified floor, not the derived 155 that the deleted proteinFloor
-  // key used to produce (council 2026-08-19: "protein IS the floor now";
-  // value raised to 190 on David's named yes, council 2026-08-26)
   assert.equal(floors.protein, 190, "an absent proteinFloor derives `protein` (190 since David's yes, council 2026-08-26)");
 
   const misses = [];
@@ -2332,12 +2086,6 @@ test("the budget pass never makes the protein bill worse", () => {
   }
 });
 
-// ───────────────────────────────────────────────────────────────────────────
-// P4: EVERY ROW IS A THING YOU CAN PUT IN A TROLLEY. Five bugs read off the
-// real 2026-W35 list (2026-08-23). Each is a row that was arithmetically
-// correct and useless at a shelf, which is precisely the failure P4 names.
-// ───────────────────────────────────────────────────────────────────────────
-
 test("a leftover never becomes a shopping row", () => {
   // "cooked chicken x1" appeared on the real list: a pantry leftover marked
   // `low` re-entering the buy list. No store sells it, and a row nobody can
@@ -2405,17 +2153,6 @@ test("quantities are shelf-sized, not just arithmetically right", () => {
 });
 
 test("a trim can never leave a day under its calorie floor (P1)", () => {
-  // The top-up runs BEFORE both trims, so nothing could put back calories a
-  // trim removed. Invisible while the generator over-delivered (days sat at
-  // 3,600-3,700 and no trim reached the floor); picking to a protein target
-  // instead of past it lands days near the floor, and the first real week
-  // generated on David's device came back with TWO days under 3,500 kcal and
-  // `snackServingsAdded: 0`. Step 4.65 restores the floor after the trims.
-  //
-  // The review signals are the point of this fixture, not decoration: they
-  // are what the live app passes and what the first harness did not, and
-  // 19 penalised recipes is what pushed the week into the corner of the bank
-  // where the floor became reachable.
   const recipes = liveBank();
   const targets = JSON.parse(readFileSync(LIVE_PROFILE, "utf8"));
   const byId = new Map(recipes.map((r) => [r.id, r]));
@@ -2445,11 +2182,6 @@ test("a trim can never leave a day under its calorie floor (P1)", () => {
       const t = dayTotals(plan.entries, byId, d);
       if (t.calories < floors.calories) bad.push(`${d} kcal ${Math.round(t.calories)}`);
       if (t.protein < floors.protein) bad.push(`${d} protein ${Math.round(t.protein)}`);
-      // and restoring the floor must not hand the money back: the restore
-      // runs in lean mode precisely so it cannot re-inflate the protein bill.
-      // + 0.5 g: quarter-serving granularity, same reasoning as the ceiling
-      // test above — a wedged day can sit a fraction of a gram over with no
-      // legal 0.25-step move, and half a gram prices below one bite.
       const b = dayBought(plan.entries, byId, d);
       if (b > ceiling + 0.5) bad.push(`${d} bought ${Math.round(b)} over ${ceiling}`);
     }

@@ -213,9 +213,6 @@ test("targetsFromQuestionnaire: default-valued prefs stay omitted (lean file)", 
   }
 });
 test("protein anchors to GOAL weight on a loss phase, not the weight being carried", () => {
-  // David's dad: 6'4", 300 lb, heading for 200, age 56. Keying 0.9 g/lb to
-  // 300 lb asks for 270 g of protein, which is neither achievable nor useful,
-  // and at a deficit it swallows the whole calorie budget.
   const base = {
     sex: /** @type {"m"} */ ("m"),
     age: 56,
@@ -260,8 +257,6 @@ test("goal weight is ignored when it would not help", () => {
   });
   assert.equal(gain.macros.protein, 170);
 });
-
-// ---- the soft targets sanity gate (7.12, 2026-08-19) ------------------------
 
 test("targetsSanity: inside band is quiet, outside without a reason is loud, a reason quiets it", () => {
   const body = { sex: "m", age: 20, heightIn: 73, weightLb: 196, activity: 3 };

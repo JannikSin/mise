@@ -338,8 +338,6 @@ test("annotationToRecipe writes the canonical on-disk shape", () => {
   assert.ok(recipe.hbp.ingredientMarks.some((m) => m.wasOriginal === "2 cups"));
 });
 
-// ---- normalize + extraction (the Tribunal-P1 mechanical lessons) -----------
-
 test("normalize first, scan second: markup and entities cannot hide a figure", () => {
   const evil = 'cook to <span class="num-hl">74</span>&nbsp;&deg;C then hold';
   const temps = extractTemps(normalize(evil));
@@ -404,8 +402,6 @@ test("sanitizeAnnotateContext bounds everything; hbpSlug is repo-safe", () => {
   assert.equal(c.macros.length, 120);
   assert.equal(hbpSlug("Grandma's Chili!! (v2)"), "grandma-s-chili-v2");
 });
-
-// ---- Tribunal final-gate fixes (loop 1) ------------------------------------
 
 test("a doneness figure BELOW the band still hits the safety line (RT B1 + R5)", () => {
   // 10 C done-fish sat under the old 40-99 C band gate and passed clean;
@@ -663,8 +659,6 @@ test("extractRecipeFromHtml splits a single-blob method and keeps name-only step
   assert.ok(out.includes("Serve with cream."), "a name-only step is kept");
 });
 
-// ---- Tribunal final-gate fixes (loop 2) ------------------------------------
-
 test("process labels carry physical lines: a 50 C hold and a 45 C fridge reject (R1)", () => {
   const src2 = SRC + " Keep it in the warming drawer at 50 C. Refrigerate at 45 C.";
   const ctx2 = { ...CTX, transcriptNorm: normalize(src2), extractedNorm: normalize(src2) };
@@ -770,8 +764,6 @@ test("saved instruction text uses the cook-facing label names (ENG F5 note)", ()
     "the enum code stays out of the kitchen",
   );
 });
-
-// ---- Tribunal final-gate fixes (loop 3) ------------------------------------
 
 test("unit-less 'degrees' prose is read in BOTH units and must be declared (C1)", () => {
   // "pull the chicken at 140 degrees" means 140 F to a US cook (60 C

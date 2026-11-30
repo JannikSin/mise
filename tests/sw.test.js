@@ -8,10 +8,6 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const sw = readFileSync(root + "sw.js", "utf8");
 
-// P4 drift guard: every real app module must be in the SW precache SHELL,
-// and the SHELL must not list files that no longer exist. A new view that
-// never lands in SHELL silently breaks offline; a deleted file left behind
-// makes cache.addAll fail and the whole install reject.
 test("sw.js SHELL precache matches the real app files exactly", () => {
   const shellMatch = sw.match(/const SHELL = \[([\s\S]*?)\];/);
   assert.ok(shellMatch, "SHELL array not found in sw.js");
@@ -37,9 +33,6 @@ test("sw.js has the auto-bumped CACHE_VERSION marker the pre-commit hook rewrite
   assert.match(sw, /const CACHE_VERSION = "mise-shell-v\d+"/);
 });
 
-// Release train (Engineer finding 6, 2026-09-07): a SHELL entry that does not
-// exist makes cache.addAll reject the whole install, and every phone stays on
-// the old shell while the HTML looks deployed. Pin every entry, not just app/.
 test("every sw.js SHELL entry exists on disk (vendor, icons and the root files included)", () => {
   const shellMatch = sw.match(/const SHELL = \[([\s\S]*?)\];/);
   assert.ok(shellMatch);

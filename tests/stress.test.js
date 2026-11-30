@@ -1,7 +1,3 @@
-// Stress checks (2026-08-07): the app at family scale and against dirty data.
-// Scenarios: 500+ item pantries, 10+ profiles, cross-profile diet conflicts,
-// malformed/partial JSON from the data repo, and the Lena-incident class
-// (concurrent profile edits: id-targeted patch vs whole-array write).
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -427,13 +423,6 @@ test("stress: generateWeek tolerates an empty/absent-field pantry, and REFUSES n
   });
   assert.equal(plan.entries.filter((e) => e.slot === "dinner").length, 7);
 
-  // The targets half INVERTED on 2026-08-19 (session koenig, P3, promise
-  // ledger job 2). This test used to assert that null targets still produced
-  // a full week, and it passed for months — because the generator quietly
-  // substituted `?? 210` and `?? 3400`, which are David's own numbers. So
-  // "tolerates null targets" actually meant "aims a stranger's week at David
-  // and says nothing." Tolerance of unreadable INPUT is robustness; tolerance
-  // of an unreadable PERSON is the invented-person bug P3 forbids.
   for (const targets of [null, {}, { macros: {} }, { macros: { calories: 3700 } }]) {
     assert.throws(
       () =>

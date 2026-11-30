@@ -1,8 +1,3 @@
-// THE LIST OPENS ON THE LIST'S WEEK (2026-11-09, P4). Live evidence: on
-// Mon 11/9 the List offered "BUILD MON 11/9 – THU 11/12"; after planning the
-// next week it offered "BUILD FRI 11/13 – THU 11/19"; and on 11/6 opening the
-// List from the tab bar showed THIS week, so BUILD replaced next week's
-// 45-row list with a 2-day one and GOING TO THE STORE stamped the wrong week.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tripFor } from "../app/lib/plan.js";
