@@ -12,6 +12,7 @@ import {
   datesOfWeek,
   dayTotals,
   entriesAt,
+  entryNutrition,
   outEntryAt,
   recipesById,
   sameDishEveryDay,
@@ -50,6 +51,21 @@ const weekdayShort = (/** @type {string} */ iso) =>
   parseLocalIso(iso).toLocaleDateString([], { weekday: "short" });
 
 const SLOTS = SLOT_KEYS.map((key) => ({ key, ...(SLOT_META[key] ?? { label: key, full: key }) }));
+
+/**
+ * A row's numbers, the same ones its day adds up (entryNutrition): a shared
+ * meal shows his own plate, a solo one its portion (2026-11-26, 2026-11-30).
+ * @param {import("../lib/plan.js").PlanEntry} entry
+ * @param {any} recipe
+ */
+function rowNumbers(entry, recipe) {
+  const n = entryNutrition(entry, recipe);
+  const hasEst = entry.estCalories != null || entry.estProtein != null;
+  if (n?.est && hasEst) return `~${Math.round(n.calories)} · ${Math.round(n.protein)}P`;
+  if (!recipe?.nutrition) return "";
+  const per = `${recipe.nutrition?.calories} · ${recipe.nutrition?.protein}P`;
+  return entry.recipeId && entry.servings !== 1 ? `${entry.servings} × ${per}` : per;
+}
 
 /**
  * @param {string} isoDate
@@ -885,10 +901,7 @@ export function PlannerView({
                                       }
                                       ${
                                         recipe &&
-                                        html`<span class="m num"
-                                          >${recipe.nutrition?.calories} ·
-                                          ${recipe.nutrition?.protein}P</span
-                                        >`
+                                        html`<span class="m num">${rowNumbers(entry, recipe)}</span>`
                                       }
                                     </span>
                                   </button>
@@ -1009,16 +1022,7 @@ export function PlannerView({
                                     }
                                     ${
                                       recipe &&
-                                      html`<span class="m num"
-                                        >${
-                                          // the portion, said (2026-11-26): the row showed one
-                                          // serving's numbers whatever the portion was
-                                          entry.recipeId && !entry.table && entry.servings !== 1
-                                            ? `${entry.servings} × `
-                                            : ""
-                                        }${recipe.nutrition?.calories} ·
-                                        ${recipe.nutrition?.protein}P</span
-                                      >`
+                                      html`<span class="m num">${rowNumbers(entry, recipe)}</span>`
                                     }
                                     ${
                                       !recipe &&

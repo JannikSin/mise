@@ -1790,24 +1790,40 @@ export function dayTotals(entries, recipesById, date) {
   let protein = 0;
   for (const e of entries) {
     if (e.date !== date) continue;
-    // est fields are the honest path for anything not cooked from this
-    // profile's own pool (a table's recipe may not even be IN their
-    // filtered pool; a described away meal has no recipe at all). A settled
-    // shared meal keeps the plate the table served (audit 2026-11-06,
-    // finding 1); a row settled before that fix has no est and reads the recipe.
-    const hasEst = e.estCalories != null || e.estProtein != null;
-    if (e.out || e.table || ((!e.recipeId || e.fromTable) && hasEst)) {
-      calories += e.estCalories ?? 0;
-      protein += e.estProtein ?? 0;
-      continue;
-    }
-    if (!e.recipeId) continue;
-    const n = recipesById.get(e.recipeId)?.nutrition;
+    const n = entryNutrition(e, e.recipeId ? recipesById.get(e.recipeId) : undefined);
     if (!n) continue;
-    calories += (n.calories ?? 0) * e.servings;
-    protein += (n.protein ?? 0) * e.servings;
+    calories += n.calories;
+    protein += n.protein;
   }
   return { calories, protein };
+}
+
+/**
+ * What one plan row adds to its day: the numbers `dayTotals` sums, so a row
+ * and its day always agree (2026-11-30: a shared dinner at 2 servings showed
+ * one serving's 685 while the day counted his whole plate).
+ *
+ * est fields are the honest path for anything not cooked from this profile's
+ * own pool (a table's recipe may not even be IN their filtered pool; a
+ * described away meal has no recipe at all). A settled shared meal keeps the
+ * plate the table served (audit 2026-11-06, finding 1); a row settled before
+ * that fix has no est and reads the recipe.
+ * @param {PlanEntry} e
+ * @param {{ nutrition?: { calories?: number, protein?: number } } | undefined} recipe
+ * @returns {{ calories: number, protein: number, est: boolean } | null} null = adds nothing
+ */
+export function entryNutrition(e, recipe) {
+  const hasEst = e.estCalories != null || e.estProtein != null;
+  if (e.out || e.table || ((!e.recipeId || e.fromTable) && hasEst)) {
+    return { calories: e.estCalories ?? 0, protein: e.estProtein ?? 0, est: true };
+  }
+  const n = e.recipeId ? recipe?.nutrition : undefined;
+  if (!n) return null;
+  return {
+    calories: (n.calories ?? 0) * e.servings,
+    protein: (n.protein ?? 0) * e.servings,
+    est: false,
+  };
 }
 
 /**
