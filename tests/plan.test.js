@@ -9,6 +9,7 @@ import {
   normalizePlan,
   entriesAt,
   dayTotals,
+  entryNutrition,
   togglePinById,
   toggleSlotOut,
   outEntryAt,
@@ -1123,4 +1124,33 @@ test("a settled shared dinner keeps the day's numbers it showed on Plan (P1, P11
     calories: 1400,
     protein: 120,
   });
+});
+
+test("a row shows the numbers its day adds: a shared dinner at 2 servings is his plate, not one serving (P1, 2026-11-30)", () => {
+  const recipes = new Map([
+    ["gyudon", { id: "gyudon", nutrition: { calories: 685, protein: 46 } }],
+  ]);
+  const date = "2026-11-30";
+  const entries = [
+    // his seat at the house table: 2 servings, re-proportioned, carried as est
+    {
+      id: "t",
+      date,
+      slot: "dinner",
+      recipeId: "gyudon",
+      servings: 2,
+      table: "b-1",
+      estCalories: 1402.4,
+      estProtein: 88.6,
+    },
+    { id: "s", date, slot: "snack", recipeId: "gyudon", servings: 0.5 },
+  ];
+  const t = entryNutrition(entries[0], recipes.get("gyudon"));
+  assert.deepEqual(t, { calories: 1402.4, protein: 88.6, est: true });
+  const s = entryNutrition(entries[1], recipes.get("gyudon"));
+  assert.deepEqual(s, { calories: 342.5, protein: 23, est: false });
+  const day = dayTotals(entries, recipes, date);
+  assert.equal(day.calories, t.calories + s.calories);
+  assert.equal(day.protein, t.protein + s.protein);
+  assert.equal(entryNutrition({ id: "x", date, slot: "lunch", servings: 1 }, undefined), null);
 });
