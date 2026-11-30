@@ -407,88 +407,6 @@ function personLine(p) {
   return bits.join(", ");
 }
 
-// ---- /menu: restaurant-menu photo → per-diner report ---------------------
-
-const MENU_TOOL = {
-  name: "record_menu",
-  description: "Record the per-diner menu report.",
-  input_schema: {
-    type: "object",
-    properties: {
-      diners: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            name: { type: "string", description: "the diner's name, exactly as given" },
-            picks: {
-              type: "array",
-              description: "1-3 best menu items for this diner, best first",
-              items: {
-                type: "object",
-                properties: {
-                  item: { type: "string", description: "the menu item name as printed" },
-                  why: { type: "string", description: "one short sentence: why this fits them" },
-                  estCalories: { type: "number", description: "rough honest estimate" },
-                  estProtein: { type: "number", description: "rough grams protein" },
-                },
-                required: ["item", "why", "estCalories", "estProtein"],
-              },
-            },
-            skip: {
-              type: "array",
-              items: { type: "string" },
-              description: "menu items this diner should skip, with no reason text",
-            },
-          },
-          required: ["name", "picks", "skip"],
-        },
-      },
-      notes: {
-        type: "array",
-        items: { type: "string" },
-        description: "0-3 whole-table notes (share a side, portion warnings)",
-      },
-    },
-    required: ["diners", "notes"],
-  },
-};
-
-const MENU_SYSTEM =
-  "You read a photographed restaurant menu for a household meal-planning app. " +
-  "Each diner has a goal and daily macro targets. Recommend only items that " +
-  "actually appear on the menu, adapted per diner: a gaining lifter wants " +
-  "protein-dense and calorie-dense picks, a losing diner wants satiating " +
-  "lower-calorie picks (and note easy trims like skip the bread, dressing on " +
-  "the side). Respect diets and never-serve lists absolutely. Macro estimates " +
-  "are honest restaurant-portion guesses. No em dashes.";
-
-/**
- * Anthropic Messages request for a menu-photo scan.
- * @param {{ image: string, mediaType: string, diners: ReturnType<typeof sanitizePeople>, model: string }} args
- */
-export function buildMenuRequest({ image, mediaType, diners, model }) {
-  return {
-    model,
-    max_tokens: 2048,
-    system: MENU_SYSTEM,
-    tools: [MENU_TOOL],
-    tool_choice: { type: "tool", name: "record_menu" },
-    messages: [
-      {
-        role: "user",
-        content: [
-          { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
-          {
-            type: "text",
-            text: `Diners:\n${diners.map(personLine).join("\n")}\n\nRead this menu and report what each diner should order.`,
-          },
-        ],
-      },
-    ],
-  };
-}
-
 const HALL_PLATE_TOOL = {
   name: "record_hall_plate",
   description:
@@ -626,45 +544,6 @@ export function validateHallPlate(input, itemsById) {
   const protein =
     picks.reduce((a, p) => a + p.protein, 0) + extras.reduce((a, e) => a + e.protein, 0);
   return { picks, extras, calories, protein, notes };
-}
-
-/**
- * Sanitize the menu report: capped strings, finite numbers, bounded lists.
- * @param {Record<string, any> | null} input
- * @returns {{ diners: { name: string, picks: { item: string, why: string, estCalories: number, estProtein: number }[], skip: string[] }[], notes: string[] }}
- */
-export function validateMenuReport(input) {
-  const strList = (/** @type {any} */ v, /** @type {number} */ cap) =>
-    (Array.isArray(v) ? v : [])
-      .filter((s) => typeof s === "string" && s.trim())
-      .map((s) => s.trim().slice(0, 120))
-      .slice(0, cap);
-  const diners = [];
-  for (const d of Array.isArray(input?.diners) ? input.diners : []) {
-    if (diners.length >= 8) break;
-    if (typeof d !== "object" || d === null) continue;
-    const name = typeof d.name === "string" ? d.name.trim().slice(0, 40) : "";
-    if (!name) continue;
-    const picks = [];
-    for (const p of Array.isArray(d.picks) ? d.picks : []) {
-      if (picks.length >= 3) break;
-      if (typeof p !== "object" || p === null) continue;
-      const item = typeof p.item === "string" ? p.item.trim().slice(0, 80) : "";
-      if (!item) continue;
-      picks.push({
-        item,
-        why: typeof p.why === "string" ? p.why.trim().slice(0, 200) : "",
-        estCalories:
-          typeof p.estCalories === "number" && isFinite(p.estCalories)
-            ? Math.round(p.estCalories)
-            : 0,
-        estProtein:
-          typeof p.estProtein === "number" && isFinite(p.estProtein) ? Math.round(p.estProtein) : 0,
-      });
-    }
-    diners.push({ name, picks, skip: strList(d.skip, 6) });
-  }
-  return { diners, notes: strList(input?.notes, 3).map((s) => s.slice(0, 200)) };
 }
 
 // ---- /tailor: one shared table dish → per-seat plate adjustments ---------

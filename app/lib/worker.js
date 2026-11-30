@@ -274,22 +274,6 @@ export async function onboardTurn(messages, survey) {
 }
 
 /**
- * Restaurant-menu photo + the diners at the table → per-diner order report.
- * Same downscale + auth path as the pantry scan; nothing is persisted.
- * @param {File | Blob} file
- * @param {{ id: string, name: string, goal: string, calories: number, protein: number, diet: string, avoid: string[] }[]} diners
- * @returns {Promise<{ diners: { name: string, picks: { item: string, why: string, estCalories: number, estProtein: number }[], skip: string[] }[], notes: string[] }>}
- */
-export async function scanMenu(file, diners) {
-  const { image, mediaType } = await downscalePhoto(file);
-  const data = await post("/menu", { image, mediaType, diners });
-  return {
-    diners: Array.isArray(data.diners) ? data.diners : [],
-    notes: Array.isArray(data.notes) ? data.notes : [],
-  };
-}
-
-/**
  * Tray photo at the dining court → matched published items + portions +
  * macros (P1, P10). The Worker computes matched macros from Purdue's own
  * @param {File | Blob} file

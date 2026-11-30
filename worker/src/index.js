@@ -4,7 +4,6 @@ import {
   buildScanRequest,
   buildReceiptRequest,
   buildOnboardRequest,
-  buildMenuRequest,
   buildHallPlateRequest,
   validateHallPlate,
   buildTailorRequest,
@@ -41,7 +40,6 @@ import {
   parseDinnerResponse,
   validateScanItems,
   validateReceiptItems,
-  validateMenuReport,
   validateTailor,
   sanitizePeople,
   screenTailorAvoid,
@@ -942,7 +940,6 @@ export default {
         "/transcribe",
         "/receipt",
         "/onboard",
-        "/menu",
         "/hallplate",
         "/tailor",
         "/dinner",
@@ -1676,20 +1673,6 @@ export default {
           env,
         );
         return json(200, parseOnboardResponse(resp), cors);
-      }
-      if (url.pathname === "/menu") {
-        const image = typeof body.image === "string" ? body.image : "";
-        const mediaType = ["image/jpeg", "image/png", "image/webp"].includes(body.mediaType)
-          ? body.mediaType
-          : "";
-        const diners = sanitizePeople(body.diners);
-        if (!image || !mediaType) return json(400, { error: "image + mediaType required" }, cors);
-        if (diners.length === 0) return json(400, { error: "diners required" }, cors);
-        const resp = await callModel(
-          buildMenuRequest({ image, mediaType, diners, model: env.SCAN_MODEL ?? DEFAULT_MODEL }),
-          env,
-        );
-        return json(200, validateMenuReport(parseToolUse(resp, "record_menu")), cors);
       }
       if (url.pathname === "/hallplate") {
         // tray photo -> matched menu items + portions; macros computed from

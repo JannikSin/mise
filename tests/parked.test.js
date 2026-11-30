@@ -10,12 +10,11 @@ test("the parked set is exactly what David parked on 2026-10-12 and 2026-10-16, 
       "cookbook",
       "dinnerchat",
       "liveprices",
-      "menu",
       "money",
       "tableweek",
     ],
   );
-  assert.equal(isParked("menu"), true);
+  assert.equal(isParked("cart"), true);
   assert.equal(isParked("hall"), false, "hall trays were kept, never parked");
   assert.equal(isParked("invite"), false, "invites were kept, never parked");
   assert.equal(isParked("reroll"), false, "PICK DIFFERENT MEALS is back (2026-10-18)");

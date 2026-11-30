@@ -1,6 +1,6 @@
 # Mise Worker
 
-The app's only server-side piece: every AI feature (pantry/receipt/menu
+The app's only server-side piece: every AI feature (pantry/receipt
 scans, plate tailoring, dinner discussion, chat onboarding),
 proxied to the Anthropic API so the key never touches the browser.
 
@@ -17,10 +17,7 @@ already stores; revoke it once, all die).
 - `POST /receipt` `{ image, mediaType }` →
   `{ store, items: [{ name, price, size }] }` — the price-catalogue
   freshness loop.
-- `POST /menu` `{ image, mediaType, diners: [{ id, name, goal, calories, protein, diet, avoid[] }] }` →
-  `{ diners: [{ name, picks: [{ item, why, estCalories, estProtein }], skip[] }], notes[] }` —
-  restaurant-menu report per diner, nothing persisted.
-- `POST /tailor` `{ recipe: { name, servings, calories, protein, carbs, fat, ingredients[] }, seats: [<diner shape>] }` →
+- `POST /tailor` `{ recipe: { name, servings, calories, protein, carbs, fat, ingredients[] }, seats: [<diner shape>: { id, name, goal, calories, protein, diet, avoid[] }] }` →
   `{ seats: { <profileId>: { plate[], estCalories, estProtein } }, cook[] }` —
   per-seat plating adjustments for one shared table dish; the app persists
   the result on the table (`setTableTailor`).

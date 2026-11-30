@@ -72,7 +72,6 @@ import { SystemView } from "./views/system.js";
 import { HallView } from "./views/hall.js";
 import { PlannerView } from "./views/planner.js";
 import { ShoppingView } from "./views/shopping.js";
-import { MenuView } from "./views/menu.js";
 import { AnnotateView } from "./views/annotate.js";
 import { DinnerView } from "./views/dinner.js";
 import { AskView } from "./views/ask.js";
@@ -4734,16 +4733,6 @@ function App() {
         onAddToPlan=${handleHallTray}
         forDate=${/** @type {any} */ (route).date ?? ""}
         forMeal=${/** @type {any} */ (route).meal ?? ""}
-      />`
-    }
-    ${
-      route.view === "menu" &&
-      html`<${MenuView}
-        profiles=${visibleProfiles}
-        me=${me}
-        hasToken=${hasToken}
-        repo=${repo}
-        onDinerFacts=${handleDinerFacts}
       />`
     }
     ${

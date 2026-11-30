@@ -15,7 +15,6 @@ test("top-level views", () => {
   assert.deepEqual(parseRoute("#/system"), { view: "system" });
   assert.deepEqual(parseRoute("#/plan"), { view: "plan" });
   assert.deepEqual(parseRoute("#/list"), { view: "list" });
-  assert.deepEqual(parseRoute("#/menu"), { view: "menu" });
   assert.deepEqual(parseRoute("#/dinner"), { view: "dinner" });
   assert.deepEqual(parseRoute("#/tables"), { view: "tables" });
   assert.deepEqual(parseRoute("#/annotate"), { view: "annotate" });

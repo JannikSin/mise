@@ -12,8 +12,6 @@ import {
   validateOnboardProfile,
   allowRequest,
   sanitizePeople,
-  buildMenuRequest,
-  validateMenuReport,
   buildTailorRequest,
   validateTailor,
   buildDinnerRequest,
@@ -277,47 +275,6 @@ test("sanitizePeople caps strings, numbers, lists; drops nameless and non-object
 test("sanitizePeople caps the list at 8", () => {
   const many = sanitizePeople(Array.from({ length: 12 }, (_, i) => ({ name: `p${i}` })));
   assert.equal(many.length, 8);
-});
-
-test("buildMenuRequest forces record_menu with the image and every diner line", () => {
-  const req = buildMenuRequest({
-    image: "IMG",
-    mediaType: "image/jpeg",
-    diners: sanitizePeople([
-      { name: "David", goal: "gain", calories: 3700, protein: 210 },
-      { name: "Mom", goal: "loss", calories: 1500, protein: 100, avoid: ["cilantro"] },
-    ]),
-    model: "m",
-  });
-  assert.equal(req.tool_choice.name, "record_menu");
-  assert.equal(req.messages[0].content[0].source.data, "IMG");
-  const text = req.messages[0].content[1].text;
-  assert.match(text, /David: goal gain/);
-  assert.match(text, /never serve: cilantro/);
-});
-
-test("validateMenuReport caps picks at 3 per diner and sanitizes numbers", () => {
-  const out = validateMenuReport({
-    diners: [
-      {
-        name: "David",
-        picks: [
-          { item: "Steak burrito", why: "protein dense", estCalories: 1100.6, estProtein: 55 },
-          { item: "Chicken bowl", why: "backup", estCalories: 900, estProtein: 60 },
-          { item: "c", why: "", estCalories: 1, estProtein: 1 },
-          { item: "d", why: "", estCalories: 1, estProtein: 1 },
-        ],
-        skip: ["churros", 42],
-      },
-      { name: "", picks: [], skip: [] }, // nameless dropped
-    ],
-    notes: ["split a guac", "n2", "n3", "n4"],
-  });
-  assert.equal(out.diners.length, 1);
-  assert.equal(out.diners[0].picks.length, 3);
-  assert.equal(out.diners[0].picks[0].estCalories, 1101);
-  assert.deepEqual(out.diners[0].skip, ["churros"]);
-  assert.equal(out.notes.length, 3, "notes capped");
 });
 
 test("buildTailorRequest carries the dish, macros and seat ids", () => {
