@@ -4,7 +4,6 @@ import { Fragment } from "preact";
 import { tokenBroken } from "../lib/github.js";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  krogerPricesById,
   krogerSearch,
   scanPhoto,
   sampleVideoFrames,
@@ -23,7 +22,6 @@ import {
   normalizePins,
   pinFor,
   rankCandidates,
-  refreshPinFacts,
   setPin,
 } from "../lib/kroger.js";
 import {
@@ -47,7 +45,6 @@ import {
   labelLineFor,
 } from "../lib/shopping.js";
 import { AISLES } from "../lib/ingredients.js";
-import { isParked } from "../lib/parked.js";
 import { mealBShoppingLines } from "../lib/cadence.js";
 import { decodeReceiptLine, shopScore } from "../lib/receipt.js";
 import { formatSyncTime, localIsoDate, parseLocalIso } from "../lib/dates.js";
@@ -692,21 +689,11 @@ export function ShoppingView({
   const canLive = Boolean(locId && onSavePins && onSavePrices);
   // null | { item, busy, candidates, error?, confirm? }
   const [pricePick, setPricePick] = useState(/** @type {any} */ (null));
-  const [refreshNote, setRefreshNote] = useState("");
-  const pinnedForStore = pins
-    ? Object.entries(pins.pins).flatMap(([key, byStore]) => {
-        const pin = byStore[homeStore];
-        return pin ? [{ key, pin }] : [];
-      })
-    : [];
   // rows priced by an auto-picked (provisional) pin: reviewed from ONE line
   // in the price tile, not a per-row "?" scattered down 79 rows
   const provisionalRows = canLive
     ? tripItems.filter((i) => pinFor(pins, i.food, homeStore)?.provisional)
     : [];
-  const staleCount = (prices?.items ?? []).filter((it) =>
-    isStalePrice(/** @type {any} */ (it.prices?.[homeStore]), todayIso),
-  ).length;
   const openPricePick = async (/** @type {any} */ item, fromTile = false) => {
     if (!canLive) return;
     setPricePick({ item, busy: true, candidates: [], fromTile });
@@ -752,56 +739,6 @@ export function ShoppingView({
     onSavePins(setPin(normalizePins(pins), item.food, homeStore, product, todayIso, true));
     onSavePrices(applyLivePrice(prices, homeStore, item.food, product, todayIso));
     advanceOrClose(item);
-  };
-  const refreshLivePrices = async () => {
-    if (!canLive || !onSavePrices || !prices || pinnedForStore.length === 0) return;
-    setRefreshNote("refreshing…");
-    try {
-      const upcs = pinnedForStore.map((p) => p.pin.upc);
-      const { products, failed, requested } = await krogerPricesById(upcs, locId);
-      let cat = prices;
-      const book0 = normalizePins(pins);
-      let book = book0;
-      let updated = 0;
-      let repinned = 0;
-      for (const p of products) {
-        const hit = pinnedForStore.find((x) => x.pin.upc === p.upc);
-        if (!hit) continue;
-        book = refreshPinFacts(book, hit.key, homeStore, p, todayIso);
-        if (p.price.regular == null) continue;
-        cat = applyLivePrice(cat, homeStore, hit.key, p, todayIso);
-        updated += 1;
-      }
-      for (const upc of failed.slice(0, 5)) {
-        const hit = pinnedForStore.find((x) => x.pin.upc === upc);
-        if (!hit) continue;
-        const food = hit.key.replace(/-/g, " ");
-        try {
-          const alt = rankCandidates(
-            await krogerSearch(food, locId),
-            food,
-            book.redList,
-            sectionOf(food),
-          ).filter((c) => allergenHits(c, avoid).length === 0)[0];
-          if (alt) {
-            book = setPin(book, food, homeStore, alt, todayIso, false);
-            cat = applyLivePrice(cat, homeStore, food, alt, todayIso);
-            repinned += 1;
-          }
-        } catch {
-          // upstream hiccup: the pin stays and renders stale, never silently dropped
-        }
-      }
-      if (cat !== prices) onSavePrices(cat);
-      if (book !== book0 && onSavePins) onSavePins(book);
-      const unpriceable = failed.length - repinned;
-      const beyondCap = Math.max(0, upcs.length - requested);
-      setRefreshNote(
-        `${updated} refreshed${repinned > 0 ? `, ${repinned} re-pinned (tap REVIEW to confirm)` : ""}${unpriceable > 0 ? `, ${unpriceable} gone from the store` : ""}${beyondCap > 0 ? `, ${beyondCap} over this call's cap, tap REFRESH again` : ""}`,
-      );
-    } catch (err) {
-      setRefreshNote(err instanceof Error ? err.message : "refresh failed");
-    }
   };
 
   const pickSheet = () =>
@@ -1488,41 +1425,6 @@ export function ShoppingView({
           }
           ${pricePick?.fromTile ? pickSheet() : ""}
           ${
-            !isParked("liveprices") &&
-            html`
-              ${
-            canLive &&
-            html`<div class="row">
-              <span class="k"
-                >live prices · ${pinnedForStore.length}
-                pinned${staleCount > 0 ? `, ${staleCount} stale (†)` : ""}</span
-              >
-              <button
-                class="linktext"
-                disabled=${pinnedForStore.length === 0 || refreshNote === "refreshing…"}
-                onClick=${refreshLivePrices}
-              >
-                REFRESH
-              </button>
-            </div>`
-          }
-              ${canLive && refreshNote && html`<p class="hint">${refreshNote}</p>`}
-              ${
-            canLive &&
-            provisionalRows.length > 0 &&
-            html`<div class="row">
-              <span class="k"
-                >${provisionalRows.length} price${provisionalRows.length === 1 ? "" : "s"}
-                auto-picked</span
-              >
-              <button class="secondary" onClick=${() => openPinConfirm(provisionalRows[0], true)}>
-                REVIEW
-              </button>
-            </div>`
-          }
-            `
-          }
-          ${
             (brigade?.othersBuy ?? []).length > 0 &&
             html`<p class="hint">
               ${[...new Set((brigade?.othersBuy ?? []).map((o) => o.name))]
@@ -1541,15 +1443,6 @@ export function ShoppingView({
                 )
                 .join("; ")},
               so that food is not on your list.
-            </p>`
-          }
-          ${
-            !isParked("liveprices") &&
-            canLive &&
-            homeSummary.unpriced > 0 &&
-            html`<p class="hint">
-              BUILD already searched the priciest rows; anything still unpriced carries a $? button,
-              one search, one tap, priced forever.
             </p>`
           }
         </div>
