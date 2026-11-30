@@ -1,4 +1,4 @@
-# Mise — Data Schemas
+# Mise: Data Schemas
 
 The single source of truth for every JSON file in the private `mise-data` repo.
 **Any schema change lands in this document in the same commit** (CLAUDE.md Part 2, rule 4).
@@ -19,21 +19,21 @@ read differently.
 
 - **Files are small and per-domain** to minimize write-conflict surface.
 - **ids**: lowercase kebab-case slugs, unique within their domain (`chicken-bulgogi-bowl`).
-  Exception: supplement ids are camelCase (`fishOil`) — they double as the keys of
+  Exception: supplement ids are camelCase (`fishOil`): they double as the keys of
   `fitness/daily.json`'s `supplements` check map.
 - **dates**: ISO 8601 `YYYY-MM-DD` local dates; weeks as ISO week ids `2026-W28`.
 - **timestamps**: ISO 8601 UTC with `Z` suffix, only where sync needs them.
 - **units**: metric-friendly free strings (`g`, `ml`, `tbsp`, `clove`, `can`); `qty` is a number.
-- **enums** are closed lists — extending one is a schema change (update this doc).
+- **enums** are closed lists: extending one is a schema change (update this doc).
 - Optional fields are marked `?`. Absent ≠ null: omit optional fields entirely.
 
 ## File layout (`mise-data`, private)
 
 ```
-profiles.json              every profile that can sign in (ROOT, never scoped — see below)
+profiles.json              every profile that can sign in (ROOT, never scoped: see below)
 recipes/<id>.json         one recipe per file
 pantry.json               LEGACY root pantry (read as fallback ONLY for the
-                          undeclared "home" household — see Pantry seeding) —
+                          undeclared "home" household: see Pantry seeding) , 
                           the live pantry is households/<h>/pantry.json: one
                           items array + derived legacy write mirrors (see Pantry)
 households/<h>/waste.json the waste ledger: explicit write-off events (see Waste)
@@ -41,7 +41,7 @@ plans/<week>.json         e.g. plans/2026-W28.json
 shopping.json             current derived list + check-state
 occasions.json            dated overrides that take days off the generator
 fitness/targets.json      macro targets, adjustment rules, priority stack
-fitness/daily.json        the daily check-in row — SHARED with anvil, see below
+fitness/daily.json        the daily check-in row: SHARED with anvil, see below
 fitness/workouts.json     LEFT FOR ANVIL 2026-08-18. Mise no longer reads or
                           writes it; the file stays until anvil has read it
                           from the phone, then it is deleted from this repo
@@ -53,11 +53,11 @@ profiles/<id>/...         same file set as above, for every profile except "davi
 
 **Multi-profile scoping** (`app/lib/store.js`): the signed-in profile lives in
 localStorage as `mise.activeProfile` (default `"david"`). David's files stay
-at the data-repo root — his live synced `mise-data` repo is never migrated.
+at the data-repo root: his live synced `mise-data` repo is never migrated.
 Every other profile's files live under `profiles/<id>/`, e.g. Mom's shopping
 list is `profiles/mom/shopping.json`, her targets are
 `profiles/mom/fitness/targets.json`. `profiles.json` itself is the one file
-that is NEVER scoped, by any profile — it has to be readable before a
+that is NEVER scoped, by any profile: it has to be readable before a
 profile is even chosen. `read`/`write`/`readCollection` accept `{ raw: true }`
 to skip scoping for the two cross-profile features below; everything else
 stays scoped.
@@ -89,10 +89,10 @@ reads another profile.
 pulls from. A profile's working pool = bank recipes whose optional `phases`
 tag admits the profile's `targets.phase` (absent tag = everyone) AND that
 pass the profile's `targets.avoidIngredients` screen (case-insensitive
-substring match on ingredient food names — "onion" also excludes "red
+substring match on ingredient food names: "onion" also excludes "red
 onion"), overlaid with the profile's own `profiles/<id>/recipes/` (same id
 = the profile's adjusted variant wins; own recipes are never phase-filtered
-— they were authored for that profile). **Own recipes ARE diet- and
+,  they were authored for that profile). **Own recipes ARE diet- and
 allergen-screened, as of 2026-08-10.** They used to be exempt on the reasoning
 that a human authored them and had already respected the profile's rules; that
 exemption followed the DIRECTORY rather than any actual verification, so
@@ -100,7 +100,7 @@ anything generating a file into `profiles/<id>/recipes/` would have inherited a
 bypass around the one screen this codebase calls trust-ending. Verified before
 the change: screening removes ZERO of the 58 hand-written variants on disk.
 Merge lives in `app/lib/plan.js` `mergeRecipePool`; the generator and views
-only ever see the merged pool. An empty `profiles/<id>/recipes/` is a working state —
+only ever see the merged pool. An empty `profiles/<id>/recipes/` is a working state , 
 the bank covers it.
 
 **Shadow duplicates (2026-07-12 migration, DO NOT "clean up" blindly):**
@@ -110,11 +110,11 @@ They are LOAD-BEARING backward compatibility: any device still running
 pre-bank app code reads only the profile directory and would lose those
 recipes if the duplicates were deleted. Delete them only after every device
 has post-bank code, and only with David's explicit OK. Her other 29 files
-are REAL loss-adjusted variants (different nutrition), not duplicates —
+are REAL loss-adjusted variants (different nutrition), not duplicates , 
 diff against the bank before touching anything.
 
 **Week lock rollout caveat:** a device running pre-lock app code neither
-sees nor respects `plan.locked` — its GENERATE can still wipe a locked
+sees nor respects `plan.locked`: its GENERATE can still wipe a locked
 week's entries through the id-keyed merge while `locked: true` survives.
 Refresh every device after deploying the lock. New code guards in the
 handler body, not just the disabled button.
@@ -133,16 +133,16 @@ FRESH START); do not expect it to arrive stocked.
 
 **Combined household shopping list**: a read-time merge of every profile's
 `shopping.json` (`app/lib/shopping.js` `mergeProfileLists`) shown as the
-HOUSEHOLD tab in List (named EVERYONE before 2026-07-25, FAMILY until 2026-08-26; docs and code now both say HOUSEHOLD, because the tab merges a HOUSEHOLD and a household is not always a family — David's Wayne-house roommate is not kin). No third file exists; ticking a combined item writes
+HOUSEHOLD tab in List (named EVERYONE before 2026-07-25, FAMILY until 2026-08-26; docs and code now both say HOUSEHOLD, because the tab merges a HOUSEHOLD and a household is not always a family: David's Wayne-house roommate is not kin). No third file exists; ticking a combined item writes
 the tick through to each source profile's own list. Swap suggestions
 (`swapCandidates`) flag single-profile items in partial-container sections
-(dairy/produce/spices/other) — report only, recipes are never auto-edited.
+(dairy/produce/spices/other): report only, recipes are never auto-edited.
 
 Schema-exemplar fixtures live in the app repo under `fixtures/` with the same
 shapes; the post-edit hook's drift check reads them. Never commit real user
 data to the app repo.
 
-## Profiles — `profiles.json` (data-repo ROOT, never scoped)
+## Profiles: `profiles.json` (data-repo ROOT, never scoped)
 
 **Who sees whom (v1.8).** One row may carry `admin: true` (David). Once any row
 does, a non-admin's screens show only their own `household` plus guests seated
@@ -183,28 +183,28 @@ app: a data-token holder can read this file directly.
   PROFILE questionnaire; toggled later from the SYS App tile
   (`app\views\system.js`), which rewrites this file.
 - `household?`: string, absent = `"home"`. **User-facing name: HOUSE (S1,
-  2026-07-21)** — every label and hint says "house" (a physical kitchen);
+  2026-07-21)**: every label and hint says "house" (a physical kitchen);
   the storage field and the `households/` path keep this legacy name
   deliberately, zero data migration. Groups profiles into one grocery
   trip: the List view's HOUSEHOLD tab merges only profiles that share the
   active profile's household (`app/lib/shopping.js` `householdOthers`, wired
   in `app/main.js`). A profile alone in its household (e.g. Lena in her own
   apartment) sees no HOUSEHOLD tab at all; absent-field profiles keep merging
-  exactly as before the field existed. Not asked in the gate questionnaire —
+  exactly as before the field existed. Not asked in the gate questionnaire , 
   edited from the SYS App tile ("MOVE HOUSEHOLD", `app\views\system.js`),
   which normalizes to lowercase-kebab and stores `"home"`/blank as absent.
   Moving is deliberately cheap so a visiting member can join a household for
   a week and move back.
 - `capabilities?`: string[] (council 2026-08-02, shaped like
   `targets.tracks`): the EXTRA app surfaces this profile has. ABSENT =
-  everything (David, legacy installs — zero migration). `[]` = the family
+  everything (David, legacy installs: zero migration). `[]` = the family
   minimum: Plan, List, Today's family dinners, Settings, and nothing else.
   Values consumed today: `"scoreboard"` (household scoreboard) and
   `"money"` (List's who-owes-who tile). `"checkin"` retired 2026-08-09 with
   the in-app daily check-in (personal tracking lives in Crystal now); the
   value is ignored if present. Train stays governed by
   `trainingEnabled`. Read in `app/main.js` (`hasCap`), rendered down as
-  props — a NEW surface must argue its way into a capability value, so the
+  props: a NEW surface must argue its way into a capability value, so the
   family default stays minimal without anyone remembering to hide things.
   Hand-edited in profiles.json for now; no SYS UI until a second household
   needs one.
@@ -215,7 +215,7 @@ app: a data-token holder can read this file directly.
   unit under SYS. Asked in the gate questionnaire, editable from SYS ("SET
   FAMILY"). Existing profiles without the field behave exactly as before.
 - `phase` here is a display-only mirror of that profile's own
-  `fitness/targets.json.phase` — shown on the profile-gate button before
+  `fitness/targets.json.phase`: shown on the profile-gate button before
   that profile's own data has loaded.
 - **Writing this file (G2, 2026-07-21): every mutation goes through
   `patchProfiles` in `app/lib/store.js`**, which loads the REAL current list
@@ -238,41 +238,31 @@ app: a data-token holder can read this file directly.
   back to a single default David profile so a fresh or pre-multi-profile
   install still boots straight into the app.
 
-## Vitals — `health/vitals.json`
+## Vitals: `health/vitals.json`
 
-**LEFT FOR ANVIL, 2026-08-18.** Mise has no Vitals screen and its Worker no
-longer carries the `/vitals` ingest route. That route was never configured in
-production — `VITALS_KEY` and `MISE_DATA_WRITE_TOKEN` were never set, and the
-seven rows in this file dated 2026-07-12 to 07-18 are the seeded demo rows,
-never a real export. anvil reads this file until David re-points Health Auto
-Export at anvil's own Worker, after which it can be deleted from this repo.
+The file stores daily health metrics and optional ECG results. All fields are optional; missing values are ignored by the dashboard and sparklines. The Shortcut may replace the entire `days` array. The app reads only the data; environment variables `VITALS_KEY` and `MISE_DATA_WRITE_TOKEN` are required for ingest but are not stored here. Use `latestWith` to retrieve the most recent non‑null value.
 
 ```jsonc
 {
   "days": [
     {
-      "date": "2026-07-18", // ISO; one row per day
-      "steps": 8432, // ? whole steps
-      "distanceMi": 3.7, // ? walking+running miles
-      "activeKcal": 512, // ? active energy burned
-      "restingHR": 58, // ? resting heart rate, bpm
-      "hrvMs": 46, // ? heart-rate variability (SDNN), ms
-      "sleepHours": 7.4, // ? asleep hours
-      "vo2max": 44.2, // ? cardio fitness, ml/kg/min (updates rarely)
-    },
+      "date": "2026-07-18", // ISO date
+      "steps": 8432, // whole steps
+      "distanceMi": 3.7, // miles walked/run
+      "activeKcal": 512, // active kcal burned
+      "restingHR": 58, // bpm resting HR
+      "hrvMs": 46, // HRV (SDNN) ms
+      "sleepHours": 7.4, // hours asleep
+      "vo2max": 44.2 // VO2max ml/kg/min
+    }
   ],
   "ekg": [
-    { "date": "2026-07-15", "result": "Sinus Rhythm", "avgBpm": 61 }, // ? Apple Watch ECG app
-  ],
+    { "date": "2026-07-15", "result": "Sinus Rhythm", "avgBpm": 61 } // ECG entry
+  ]
 }
 ```
 
-Every day-field is optional: a watch that never records HRV just omits it and
-the dashboard hides that tile (`latestWith` returns null). Sparklines skip
-days missing the field rather than plotting a zero. The Shortcut may append or
-replace the whole `days` array; the app only reads.
-
-## Prices — `prices.json` (data-repo ROOT, shared reference, read raw)
+## Prices: `prices.json` (data-repo ROOT, shared reference, read raw)
 
 Store price catalogue for shopping-cost estimates. LIVE app data since the
 2026-08-18 pricing meter (Tier 0.2/0.3): `matchPrice`/`itemCost`/`tripTotal`
@@ -304,7 +294,7 @@ ranking that never lets a store missing half the basket "win"). Chips price
 at the profile's first `targets.stores` entry, slugified; fallback is the
 cheapest covered store.
 
-### Aisle maps — optional `aisles` key on `prices.json`
+### Aisle maps: optional `aisles` key on `prices.json`
 
 David, 2026-07-25: the store toggle should change the GROUPING, not just the
 prices, so the list walks the store in order.
@@ -339,215 +329,132 @@ guaranteed per item, so any integration must fall back to the curated order
 per item rather than assume a lookup succeeded. Read Kroger's terms first,
 particularly on client-side caching, since this app is offline-first.
 
-## Equipment — `recipe.equipment[]` and `targets.equipment[]`
+## Equipment: `recipe.equipment[]` and `targets.equipment[]`
 
-**Added 2026-08-22 (David: "you can't tell me to make something for equipment
-that I don't have").** `weekbuilder.js` has excluded recipes a profile lacks
-gear for since survey-v2, but **not one of the 126 bank recipes declared any
-equipment**, so `r.equipment ?? []` was empty every time and the filter
-excluded nothing, forever. A working filter over data nobody wrote.
+- `recipe.equipment: string[]`: capabilities a recipe **REQUIRES**. No brand or specific pan. Filled from each recipe’s instruction text; recipes that require no cooking declare an empty array.
+- `targets.equipment: string[]`: equipment a kitchen **HAS**.  
+  **Absent** (field not present) = no restriction; **empty array** (`[]`) = kitchen has nothing. This distinction is load‑bearing for `weekbuilder.js`.
+- Substitution rules live in `app/lib/equipment.js`. Examples: owning a Dutch oven satisfies `pot` and `saucepan`; a pot satisfies `saucepan` only; a wok satisfies `skillet`; a toaster oven satisfies `oven`; an air fryer does **not** satisfy `oven`. `worker/src/lib.js` contains a copy of the ID list; keep it in sync with `app/lib/equipment.js` (checked by `tests/equipment.test.js`).
+- In the UI (SYS → Your kitchen) users tick owned items; the app shows how many recipes and dinners are cookable, warns when none are, and suggests the next item that would unlock additional recipes. `weekbuilder.js` uses `recipe.equipment` and `targets.equipment` to filter.
 
-- **`recipe.equipment: string[]`** — capabilities the recipe REQUIRES. Never a
-  brand, never a specific pan. Backfilled across all 126 from each recipe's own
-  instruction text; 33 no-cook plates correctly declare nothing.
-- **`targets.equipment: string[]`** — what a kitchen HAS.
-  ⚠️ **ABSENT and EMPTY are different and the difference is load-bearing.**
-  Absent means undeclared, so everything is offered and nobody's week changes
-  until they say. `[]` means a kitchen with nothing in it. Collapsing them
-  silently empties someone's week.
-- **Vocabulary and substitution live in `app/lib/equipment.js`.** Owning a
-  Dutch oven satisfies `pot` and `saucepan`; a pot satisfies a saucepan but
-  never the reverse, because volume is the point; a wok satisfies a skillet; a
-  toaster oven satisfies an oven. An air fryer deliberately does NOT satisfy an
-  oven, being the substitution most likely to end with a sheet pan that does
-  not fit. `worker/src/lib.js` carries its own copy of the id list because it
-  cannot import from `app/`, and `tests/equipment.test.js` fails if the two
-  drift.
-- **In the app:** SYS → Your kitchen. Tick what you own and it shows how many
-  recipes and dinners are cookable, warns when no dinner is, and prints what
-  one more item would unlock. Measured on the live bank: undeclared 126/126,
-  microwave only 35/126 with **0 dinners**, a realistic dorm 104/126, adding an
-  oven +9.
-
-## Invites — `invites.json` (data-repo ROOT, written by the Worker only)
+## Invites: `invites.json` (data-repo ROOT, written by the Worker only)
 
 ```jsonc
 {
   "invites": [
     {
-      "code": "k3m7pq2xv9a4bcdefgh2", // 20 chars of base32, 100 bits, single use
-      "house": "guesthouse", // where the new person LIVES: "guesthouse" or the host's household slug
-      "hostHouse": "wayne", // whose calendar the status page reads
-      "createdBy": "david",
-      "createdAt": "2026-09-14T21:30:00.000Z",
-      "expiresAt": "2026-09-21T21:30:00.000Z", // seven days
-      "usedAt": "2026-09-15T02:10:00.000Z", // absent until claimed
-      "profileId": "priya", // the profile the claim created
+      "code": "k3m7pq2xv9a4bcdefgh2", // 20‑char base32, single‑use
+      "house": "guesthouse", // target household slug
+      "hostHouse": "wayne", // calendar source
+      "createdBy": "david", // creator id
+      "createdAt": "2026-09-14T21:30:00.000Z", // ISO timestamp
+      "expiresAt": "2026-09-21T21:30:00.000Z", // 7 days after createdAt
+      "usedAt": "2026-09-15T02:10:00.000Z", // set when claimed
+      "profileId": "priya" // id of created profile
     },
   ],
 }
 ```
 
-- Written by the Worker's `/invite/new` (host's PAT) and `/invite/claim` (the
-  Worker's own data token), on the data branch the ORIGIN owns (sandbox app
-  writes `sandbox`, live app writes `main`). The app never reads or writes
-  this file directly.
-- A claim creates exactly one new `profiles.json` row (household = `house`)
-  plus the mirrored `profiles/<id>/profile/targets.json` and
-  `profiles/<id>/fitness/targets.json`, then stamps `usedAt`/`profileId`.
-  It never modifies an existing profile.
-- Spent or expired rows older than 30 days are dropped the next time a code
-  is minted. The file is created on first mint.
+- Written only by the Worker via `/invite/new` (host PAT) and `/invite/claim` (worker token) on branch `main` (live) or `sandbox` (test). The app never reads or writes this file directly.  
+- A claim creates exactly one new `profiles.json` row (household = `house`) plus the mirrored `profiles/<id>/profile/targets.json` and `profiles/<id>/fitness/targets.json`, then stamps `usedAt` and `profileId`. No existing profile is altered.  
+- Rows with `usedAt` or `expiresAt` older than 30 days are removed the next time a code is minted.  
+- The file is created on the first mint.
 
-## Guests — `guests.json` (data-repo ROOT, written by the Worker only)
-
-Guest log in (v1.6, David 2026-10-18: "type your name + a quick passkey").
+## Guests: `guests.json` (data-repo ROOT, written by the Worker only)
 
 ```jsonc
 {
   "logins": [
     {
-      "nameKey": "priyak", // the login name, lowercased, spaces/'/- removed
-      "name": "Priya K", // as typed at sign up
-      "salt": "…", // base64url, 16 random bytes
-      "hash": "…", // PBKDF2-SHA-256, 10,000 iterations, base64url
-      "profileId": "priya", // the profile the sign up created
-      "house": "guesthouse", // copied from the invite
-      "hostHouse": "wayne", // whose calendar /guest/me reads
-      "branch": "sandbox", // the data branch it was created on
-      "createdAt": "2026-10-18T23:10:00.000Z",
-    },
-  ],
+      "nameKey": "priyak", // normalized login name
+      "name": "Priya K", // original typed name
+      "salt": "…", // base64url 16‑byte random
+      "hash": "…", // PBKDF2‑SHA‑256 10k iterations base64url
+      "profileId": "priya", // linked profile id
+      "house": "guesthouse", // invite house
+      "hostHouse": "wayne", // host calendar owner
+      "branch": "sandbox", // data branch
+      "createdAt": "2026-10-18T23:10:00.000Z" // ISO timestamp
+    }
+  ]
 }
 ```
 
-- Written ONLY by `/invite/claim` when the claim carries a `login`, as the
-  last write of the claim; a taken `nameKey` is refused before the invite
-  is spent. `/guest/login` and `/guest/me` only read it (cached a minute
-  per isolate, and in the Cache API too where available); a log in never
-  writes to GitHub. Wrong tries are limited per name (5 per 10 minutes per
-  isolate, checked before any read) and locked 15 minutes after 5; a failed
-  read of this file answers "try again", never a sign-out. The limit counts
-  every try on a name, right or wrong, so anyone who knows a guest's name can
-  lock them out for a few minutes (and a guest signing in on several phones
-  inside ten minutes can too); accepted for the light boundary David asked for.
-- Kept apart from `invites.json`, whose housekeeping drops spent invites
-  after 30 days and would delete logins.
-- Deleting a row signs that guest out within a minute (`/guest/me` checks
-  the row on every load, against a copy at most a minute old per isolate). There is no passkey reset: the host sends a fresh
-  invite link and the old row is removed by hand.
-- No PIN is ever stored, and no screen lists names.
+- Only `/invite/claim` writes a row when the claim contains a `login`; it must reject a duplicate `nameKey` before spending the invite.  
+- `/guest/login` and `/guest/me` read only; results are cached per isolate for ~1 minute and also in the Cache API where available.  
+- Login attempts are limited to 5 per 10 minutes per isolate per `nameKey`; after the limit the name is locked for 15 minutes. The count includes both successful and failed attempts.  
+- A failed read returns a generic “try again” response; it never triggers a sign‑out.  
+- Rows are stored separately from `invites.json`, which removes spent invites after 30 days.  
+- Deleting a row signs the guest out within a minute; `/guest/me` validates the row on each load against a cache no older than one minute.  
+- Passkey reset is not supported; the host must issue a new invite and manually delete the old row.  
+- No PIN is stored and the UI never lists guest names.
 
-## Pins — `pins.json` (data-repo ROOT, shared reference, read raw)
-
-The ledger's identity file (fix list 3.2 promoted by PF.3): a confirmed
-ingredient→product mapping per store. Resolution is learn-once — an
-ingredient is searched at a store at most once, ever; after that its UPC is
-refreshed directly. The pin key is `canonicalFood(food)`, the same key
-catalogue row ids and pantry matching converge on.
+## Pins: `pins.json` (data-repo ROOT, shared reference, read raw)
 
 ```jsonc
 {
-  "updated": "2026-08-19",
-  "redList": [], // brand names never auto-picked (P5: grows from real experience)
+  "updated": "2026-08-19", // file timestamp
+  "redList": [], // brand names excluded
   "stores": {
-    // catalogue store slug → Kroger locationId. Only stores listed here get
-    // live features (the $? pick flow, REFRESH); others stay catalogue-only.
+    // store slug → locationId, name
     "marianos": { "locationId": "53100502", "name": "Mariano's Vernon Hills" },
-    "pay-less": { "locationId": "02100824", "name": "Pay Less Super Markets W Lafayette" },
+    "pay-less": { "locationId": "02100824", "name": "Pay Less Super Markets W Lafayette" }
   },
   "pins": {
     "chicken-breast": {
-      // canonicalFood — THE ledger key
+      // `canonicalFood` key
       "pay-less": {
         "upc": "0021142100000",
         "description": "Heritage Farm® Boneless Skinless Chicken Breasts",
         "size": "1 lb",
-        "soldBy": "WEIGHT", // WEIGHT = priced per lb (catalogue stores "per lb")
-        // ---- the store's own answer, kept (2026-08-22) ----
-        // `trimProduct` has always returned these three on every lookup, free,
-        // under the scope we already hold. Until 2026-08-22 `setPin` dropped
-        // all of them, so Mise asked Pay Less where things were, was told, and
-        // sorted by a hardcoded taxonomy identical for every store on earth.
-        // ALL THREE ARE OPTIONAL: absent means Kroger did not say, which is
-        // common, so every reader must carry a fallback. Never written as "".
-        "aisle": "AISLE 12", // PER STORE, which is why it lives on the pin and
-        // not on the catalogue row. Feeds aisleLabelsFromPins(), which derives
-        // a store's section→aisle walk map as the MODAL aisle of that
-        // section's pins, and declines to label a section whose pins disagree.
+        "soldBy": "WEIGHT", // pricing unit
+        "aisle": "AISLE 12", // per store
         "brand": "Heritage Farm",
-        "categories": ["Meat", "Chicken"], // capped at 6
-        "seenAt": "2026-08-22", // when this store data was last OBSERVED. A
-        // store reset moves aisles, so an aisle is only as good as its date.
-        // Set by setPin, by confirmPin (a human stood in front of it), and by
-        // refreshPinFacts on every weekly refresh.
-        "confirmedAt": "2026-08-19", // ? the confirm-once tap happened
-        "provisional": true, // ? auto-picked (seed / re-pin), awaiting the tap;
-        // renders a ? button on the row. confirmPin swaps it for confirmedAt.
-      },
-    },
+        "categories": ["Meat","Chicken"], // max 6
+        "seenAt": "2026-08-22", // last observed
+        "confirmedAt": "2026-08-19", // confirm timestamp
+        "provisional": true // auto‑picked flag
+      }
+    }
   },
   "misses": {
-    // NEGATIVE cache (repricer.js, 2026-08-30): plentyKey(food) → store →
-    // dateIso (plentyKey, not pinKey: it is the key the repricer dedupes
-    // search slots by, so banana/bananas share one miss entry) of the
-    // last live search whose PRODUCTS came back empty — the store genuinely
-    // carries nothing under this name. The build-time repricer skips a missed
-    // food for 30 days (MISS_EXPIRY_DAYS), then it becomes eligible again;
-    // recordMiss prunes expired entries on every write. Products that came
-    // back but were all gated out (stock-out, red list, allergen, sizeless
-    // pack) record NOTHING — a stock-out ends by Thursday (Red Team,
-    // 2026-08-30) — and a search that THREW (network, 429) also records
-    // nothing: failure to ask is not an answer. This is NOT the redList,
-    // which is a brand filter on candidates.
-    "fresh-dill": { "pay-less": "2026-08-30" },
-  },
+    // negative cache: food → store → date
+    "fresh-dill": { "pay-less": "2026-08-30" }
+  }
 }
 ```
 
-**The build-time repricer (`app/lib/repricer.js`, 2026-08-30).** BUILD prices
-its own list, fire-and-forget after the list saves: stale/unpriced pinned
-rows re-price by UPC (chunks of ≤40, at most 3 calls), then a budget of 12
-live searches goes to pinless rows, DARK rows first (a row the store has no
-price for at all silently turns the total into a floor; an estimated row
-already counts approximately), then the most expensive still-estimated rows,
-the rest left for the next build. Budget arithmetic: 3×2 + 12×1 = 18 of the worker's
-30 rate units per 10 minutes, leaving headroom for human taps. The worker's
-`/kroger/byId` echoes `requested` (how many UPCs it processed after its
-60-cap) so a truncated batch is reported, never silently dropped. One pins
-save + one prices save per run, only when something changed — and when the
-live books moved while the run was in flight (a $? tap, a confirmed pin, a
-receipt), the run's ops replay onto the live books via `reapplyOps`, which
-skips any food+store a human touched: the user's write always wins.
-Auto-picked pins stay `provisional`; the price tile's "N auto-picked ·
-REVIEW" line walks them through the existing confirm sheet, auto-advancing
-to the next on each confirm (the per-row `?` button is retired).
+**Field rules**
 
-Integration: `app/lib/kroger.js` (pure logic: rankCandidates with the
-category/section/form gates + noise ranking, applyLivePrice write-through,
-swap classes, allergen OUTPUT screen), Worker `/kroger/*` endpoints (the
-client id/secret live only in Worker secrets), `views/shopping.js` ($? pick
-sheet, ? confirm, REFRESH). Substitution rule (3.4): candidates for a row
-are same-food by construction (every food word must appear), so an
-auto-(re)pin is always a FORM swap; anything dish-changing exists only as a
-manual choice in the pick sheet, and every offered product is
-allergen-screened on its description + categories before it can be pinned.
-Quota discipline (3.3): pins cache resolution forever, REFRESH is weekly and
-by UPC, the app never loops live searches, and a revoked API degrades to
-last-known (†-stale) prices.
+- `updated`: ISO‑8601 string of the file generation time; read by build scripts.
+- `redList`: array of brand strings that are never auto‑picked; consulted by `app/lib/kroger.js`.
+- `stores`: map of store slug to an object with:
+  - `locationId` (string): Kroger location identifier.
+  - `name` (string): Human‑readable store name.
+  Only stores listed here receive live features (`$?` pick flow, REFRESH).
+- `pins`: map of canonical food key (`canonicalFood(food)`) to per‑store objects.
+  - Inside each store object:
+    - `upc` (string): immutable product identifier.
+    - `description` (string): product description.
+    - `size` (string): e.g., `"1 lb"`.
+    - `soldBy` (string, enum `"WEIGHT"` | `"COUNT"`): pricing unit; used by `app/lib/kroger.js`.
+    - `aisle` (string, optional): store‑specific aisle label; consumed by `aisleLabelsFromPins()`.
+    - `brand` (string, optional): brand name.
+    - `categories` (array of strings, optional, max 6): category tags; used for gating and ranking.
+    - `seenAt` (string, ISO date, optional): last time this store data was observed; set by `setPin`, `confirmPin`, and `refreshPinFacts`.
+    - `confirmedAt` (string, ISO date, optional): timestamp when a user confirmed the pin; presence indicates a confirmed pin.
+    - `provisional` (boolean, optional): true when the pin was auto‑picked and awaiting confirmation; triggers a `?` button in the UI.
+- `misses`: map of food key to store‑specific last miss date (ISO string). Populated by `repricer.js` as a negative cache; entries expire after `MISS_EXPIRY_DAYS`.
 
-**Store-facts backfill (2026-08-22).** The weekly REFRESH already holds a
-fresh product for every pinned UPC and used to spend it on price alone, so a
-pin made before this date could never gain an aisle and `size`/`brand` on an
-old pin stayed frozen forever. `refreshPinFacts` now runs on every refreshed
-product and costs nothing, because the payload is already in hand. It updates
-only what the STORE says (description, size, soldBy, aisle, brand, categories,
-seenAt) and never touches `upc`, `confirmedAt` or `provisional`, which are
-identity and what a human decided. Re-pinning to a different product remains
-`setPin`'s job and still requires a person. It also runs when the price is
-missing, because knowing where a thing sits is useful without a price.
+**Operational notes**
 
-## Recipe — `recipes/<id>.json`
+- `trimProduct` returns the fields stored in each pin (`upc`, `description`, `size`, `soldBy`, `aisle`, `brand`, `categories`).
+- `refreshPinFacts` updates `description`, `size`, `soldBy`, `aisle`, `brand`, `categories`, and `seenAt` only; it never modifies `upc`, `confirmedAt`, or `provisional`.
+- `reapplyOps` skips any food+store pair that a human has touched, ensuring user writes win.
+- The `/kroger/byId` endpoint echoes `requested`, the number of UPCs processed after its 60‑item cap.
+
+## Recipe: `recipes/<id>.json`
 
 ```jsonc
 {
@@ -586,7 +493,7 @@ missing, because knowing where a thing sits is useful without a price.
   //   "plated" means: at serving time the protein and the starch are still
   //   in separate pans, so a cook can put more protein and less rice on one
   //   plate and the reverse on another without re-cooking anything. That is
-  //   the only thing that makes synth.js's per-seat instruction executable —
+  //   the only thing that makes synth.js's per-seat instruction executable , 
   //   "300 g of the chicken" is not an instruction you can follow when the
   //   chicken is suspended in a curry.
   //
@@ -603,7 +510,7 @@ missing, because knowing where a thing sits is useful without a price.
   "portable": true, // ? survives hours in a backpack: no fridge, no cooking,
   //   no fork required (spec 2026-08-25). ABSENT = not portable. Read by
   //   generateWeek's snack pool when a profile declares
-  //   `targets.snackPortable: true` — that profile's auto-planned snacks
+  //   `targets.snackPortable: true`: that profile's auto-planned snacks
   //   (floor pass, macro top-up, weekly buffer, trim swaps) come only from
   //   flagged recipes, honest-relaxed to the full pool if zero carry it.
   //   Meaningful on mealType "snack"; harmless elsewhere.
@@ -615,7 +522,7 @@ missing, because knowing where a thing sits is useful without a price.
       "note": "boneless, thin-sliced", // ?
       "optional": false, // ? default false
       "staple": false, // ? LEGACY LABEL ONLY (2026-08-09, David: "staples
-      //   run out"): the tag no longer suppresses buying — ownership is
+      //   run out"): the tag no longer suppresses buying: ownership is
       //   asserted only by pantry.json onHand (scans + P+). Kept in the
       //   schema as a display hint and for the weekbuilder's overlap scoring.
     },
@@ -631,7 +538,7 @@ missing, because knowing where a thing sits is useful without a price.
   // P12, added 2026-08-19 (session koenig). REQUIRED on every bank recipe,
   // and `null` is a legal, meaningful value: "never audited", said plainly.
   // What is NOT legal is the field being absent, because that is the state
-  // the promise rotted in — "every recipe in the bank is audited" could be
+  // the promise rotted in: "every recipe in the bank is audited" could be
   // neither confirmed nor refuted, and an unfalsifiable promise reads as a
   // passing one.
   //
@@ -683,7 +590,7 @@ missing, because knowing where a thing sits is useful without a price.
   },
   "timesCooked": 3,
   "lastCooked": "2026-06-28", // ?
-  "lessons": ["Double the marinade — it carries the bowl."],
+  "lessons": ["Double the marinade: it carries the bowl."],
   "hbp": {
     // ? present only on recipes saved by the HBP Recipe Scan (#/annotate).
     //   The ONE schema addition of P2 (gate D1). Such recipes carry
@@ -722,7 +629,7 @@ missing, because knowing where a thing sits is useful without a price.
 }
 ```
 
-## Pantry — `households/<household>/pantry.json` (B2, 2026-07-21)
+## Pantry: `households/<household>/pantry.json` (B2, 2026-07-21)
 
 HOUSEHOLD-SHARED: one kitchen, one fridge, one pantry file, keyed by the
 active profile's `household` slug (absent = `"home"`, so the default file is
@@ -748,7 +655,7 @@ exempt class. Every item is either:
 - a **state item** (no date, no location): shelf-stable food carrying a
   per-item human assertion. `state: "plenty"` suppresses buying by name at
   derive time (the old `onHand`); `state: "low"` forces the item onto the
-  next list (the old `runningLow`); state ABSENT means OUT — the item buys
+  next list (the old `runningLow`); state ABSENT means OUT: the item buys
   whenever a recipe needs it, like any other food. The PANTRY tab cycles
   PLENTY → LOW → OUT with one tap.
   **A plenty assertion on a perishable expires (2026-11-06):** every write
@@ -769,7 +676,7 @@ exempt class. Every item is either:
 `staples` and `perishables` survive as derived WRITE MIRRORS so devices on
 older app code keep functioning during the migration window (their reads
 see the mirrors; a mirror edit made by an old device may be overwritten by
-the next new-code write). New code never reads the mirrors — everything
+the next new-code write). New code never reads the mirrors: everything
 routes through `pantryItems()`; `normalizePantry()` migrates a legacy
 two-tier file to `items` on first load and is an identity function on an
 already-packed file. **Mirror drop: dated and owned (PF.1, no-dark-features
@@ -838,13 +745,13 @@ window and one more reason the window is short.**
       // exactly one location. Bought food is placed by store
       // section (locationForBuy): frozen → freezer, the fresh
       // run → fridge, shelf-stable → pantry. "unsorted" is the
-      // quarantine for unplaced rows — no sweep touches it.
+      // quarantine for unplaced rows: no sweep touches it.
       "group": "produce", // aisle, for grouping (aisleOf). DERIVED ON READ,
-      // never authoritative — see "The aisle is derived" below.
+      // never authoritative: see "The aisle is derived" below.
     },
   ],
-  "staples": [], // derived write mirror (see above) — do not hand-edit
-  "perishables": [], // derived write mirror — do not hand-edit
+  "staples": [], // derived write mirror (see above): do not hand-edit
+  "perishables": [], // derived write mirror: do not hand-edit
 }
 ```
 
@@ -871,145 +778,109 @@ general and each fix names the food that broke it.
 **Fresh start (2026-08-01, no schema change):** the PANTRY tab's START FRESH
 wizard empties the whole file (staples included, behind the same confirm as
 EMPTY EVERYTHING) then walks fridge → freezer → pantry shelves → spice
-cabinet with the camera. Wizard scans run in "add" mode —
+cabinet with the camera. Wizard scans run in "add" mode , 
 `applyScanItems(pantry, items, today, location)` places new perishables on
 the step's shelf ADDITIVELY, because a wiped kitchen needs several photos
 per shelf and a second fridge photo must extend the first, not replace it.
 Non-wizard shelf scans keep sweep-replace semantics unchanged.
 
-## Household — `households/<household>/household.json` (P6, 2026-08-19)
+## Household: `households/<household>/household.json` (P6, 2026-08-19)
 
-The kitchen itself, as opposed to the people in it. Added session koenig; no
-such file existed before, which is why a week could be generated that does not
-physically fit the fridge it will live in, why two people sharing one oven each
-declared it privately, and why moving out on a known date looked exactly like
-living somewhere forever.
-
-**Every field is optional and every absence is a working state.** A household
-that has declared nothing behaves exactly as the app did before this file
-existed. That is the only way to add a model to an app people are already using.
+All fields are optional; missing fields give the same behavior as when the file did not exist.
 
 ```jsonc
 {
-  "headId": "david", // who assigns roles. Absent = nobody yet, and the
-  // first writer becomes it (refusing everybody
-  // would make the file unreachable)
+  "headId": "david", // role assigner; absent = none, first writer becomes it
   "members": [
     { "id": "david", "roles": ["cook", "shopper"] },
-    { "id": "roommate", "roles": ["eater"] }, // roles: cook | shopper | eater
+    { "id": "roommate", "roles": ["eater"] } // allowed: cook | shopper | eater
   ],
-  "equipment": ["oven", "freezer", "blender"], // absent = has everything,
-  // same meaning as the
-  // per-profile field
+  "equipment": ["oven", "freezer", "blender"], // absent = all equipment present
   "capacityL": {
-    // LITRES, as the appliance is sold
-    "fridge": 120,
+    "fridge": 120,   // litres
     "freezer": 40,
-    "pantry": 90,
+    "pantry": 90
   },
   "occupancy": {
     "from": "2026-08-24",
-    "until": "2026-12-19", // THE DRAIN-DOWN TARGET. Perishables must reach
-    // zero by this date, so a food's real deadline is
-    // the earlier of its own date and this one, and
-    // days past it are not planned. Absent = a
-    // permanent home, never pushed to eat its stock.
-  },
+    "until": "2026-12-19" // target end date; absent = permanent residence
+  }
 }
 ```
 
-**Capacity is checked against a stated assumption, not a measured one.**
-Refrigerated food is mostly water, so grams convert to millilitres closely
-enough to be useful; what is not close enough is pretending a fridge packs
-solid. `PACKING_EFFICIENCY` in `app/lib/household.js` is 0.55, it is a named
-constant rather than a magic number, and the first week that overflows a fridge
-it said would fit should move it.
+Capacity is based on the declared assumption; `PACKING_EFFICIENCY` (0.55) in `app/lib/household.js` converts grams to millilitres. Over‑capacity is reported, never rejected.
 
-**Capacity REPORTS, it never refuses.** A person whose fridge is genuinely too
-small needs to know before they shop, not to be told their week is illegal.
+Trip cadence follows `targets.shopsPerWeek`; do not change.
 
-**Trip cadence deliberately stays on `targets.shopsPerWeek`**, where it already
-worked before this file existed. Moving it for tidiness would be churn.
+## Waste ledger: `households/<h>/waste.json` (PF.1, 2026-08-18)
 
----
-
-## Waste ledger — `households/<h>/waste.json` (PF.1, 2026-08-18)
-
-Explicit write-off events for food that left the pantry WITHOUT being cooked.
-Canon (Core-Purpose P6 + P11): expiry is never a silent delete, dormancy must
-not launder waste past the ledger, and the weekly review's tossed-vs-used axis
-reads exactly this file. History is append-only and cannot be backfilled.
-Written by `appendWaste` (`app/lib/waste.js`) at the auto-expiry site in
-`main.js`; read by the review engine when it lands (Tier 7.1).
+Append‑only list of food write‑off events. Written by `appendWaste` (`app/lib/waste.js`) at the auto‑expiry site in `main.js`; read by the review engine (Tier 7.1).
 
 ```jsonc
 {
   "events": [
     {
-      // UNIQUE PER EVENT (rowId|date|reason) — the 409 keyed-array merge
-      // keys on `id` and collapses duplicates, and the same pantry row can
-      // legitimately expire twice (edit-beats-delete resurrection), so the
-      // event id must never be the bare row id. Doubles as the appendWaste
-      // idempotency key: every device runs the same sweep, one event lands.
+      // unique id, idempotency key (rowId|date|reason)
       "id": "a1b2c3d4|2026-08-18|expired",
-      "date": "2026-08-18", // the day it was written off
-      "reason": "expired", // "expired" (auto sweep), "shelf-check" (a count corrected
-      // down at the Plan tab's shelf check; qty is the difference),
-      // "shelf-check-gone" (a row declared gone there; qty is the whole row)
-      "rowId": "a1b2c3d4", // the pantry row's stable id, null for pre-id rows
+      // day the waste was recorded
+      "date": "2026-08-18",
+      // allowed: "expired", "shelf-check", "shelf-check-gone"
+      "reason": "expired",
+      // stable pantry row id, null if none
+      "rowId": "a1b2c3d4",
+      // food name
       "food": "spinach",
-      "qty": "1 bag", // ? carried from the row when present
-      "added": "2026-08-01", // ? when it was bought/scanned in
-      "location": "fridge", // ?
-    },
-  ],
+      // quantity string (from row)
+      "qty": "1 bag",
+      // purchase / scan date
+      "added": "2026-08-01",
+      // storage location
+      "location": "fridge"
+    }
+  ]
 }
 ```
 
-## Pantry notes — `households/<h>/pantry-notes.json` (Mise 2.0, I-06)
+## Pantry notes: `households/<h>/pantry-notes.json` (Mise 2.0, I-06)
 
-His words, kept. SAY WHAT YOU HAVE (and the narration of WALK THE FRIDGE) used
-to save the foods and throw the words away (post-mortem 10/18, failure 2).
-Now each ADD from a note appends one entry beside what it saved, and the
-Pantry tab shows the last one ("You said", and "Last note"). Sibling file of
-`pantry.json`, same raw-path pattern as `waste.json`; the 409 keyed-array merge
-keys on `id`. Written by `appendPantryNote` (`app/lib/scan.js`), newest last,
-only the newest 30 kept (`PANTRY_NOTES_KEPT`). A phone that has never saved a
-note simply has no file.
+- Sibling of `pantry.json`; raw‑path pattern matches `waste.json`.  
+- Array keyed by `id`; merge key is `id`.  
+- Written by `appendPantryNote` (`app/lib/scan.js`).  
+- Newest entry last; only the newest 30 entries are kept (`PANTRY_NOTES_KEPT`).  
+- If a phone never saved a note, the file does not exist.  
 
-What a note may do (`readPantryNote`): ADD or UPDATE foods. Nothing in it ever
-removes or zeroes a row. "Need more X", "low on X", "running low on X" save X
-as LOW. "Out of X" is only an `outs` suggestion, which changes the pantry only
-when he taps MARK OUT (`markPantryOut`). A piece that is not a known food is in
-`unsure`, never in `saved`.
+**Note processing (`readPantryNote`)**  
+- A note can **ADD** or **UPDATE** foods; it never removes or zeroes rows.  
+- `"low"` state is used for phrases like “Need more X”, “low on X”.  
+- `"out"` suggestions appear in `outs`; they affect the pantry only when the user taps MARK OUT (`markPantryOut`).  
+- Foods not recognized go to `unsure`; they are never stored in `saved`.  
 
 ```jsonc
 {
   "notes": [
     {
-      "id": "2026-10-24T00:02:00.000Z|david", // unique per note: the merge key
-      "at": "2026-10-24T00:02:00.000Z", // when ADD was tapped (UTC)
-      "by": "david", // ? profile id of the phone
-      "said": "okay so there is pasta there's rice ...", // his words, exactly as typed or dictated
+      "id": "2026-10-24T00:02:00.000Z|david", // merge key
+      "at": "2026-10-24T00:02:00.000Z", // ADD tap time (UTC)
+      "by": "david", // profile id
+      "said": "okay so there is pasta there's rice ...", // raw words
       "saved": [
-        // what ADD saved, one per food
         { "food": "pasta", "state": "plenty" },
         { "food": "vanilla extract", "state": "low" },
-        { "food": "chicken thighs", "qty": "2 lbs", "location": "fridge" }, // a counted row has no state
+        { "food": "chicken thighs", "qty": "2 lbs", "location": "fridge" }
       ],
-      "unsure": ["flat seed", "zorblax"], // words not placed as a food, left out
-      "outs": [{ "name": "milk", "marked": false }], // "out of" suggestions, and whether he tapped MARK OUT
-    },
-  ],
+      "unsure": ["flat seed", "zorblax"], // unrecognized words
+      "outs": [{ "name": "milk", "marked": false }] // out suggestion
+    }
+  ]
 }
 ```
 
-## Tables (shared meals) — `households/<h>/events.json`
+## Tables (shared meals): `households/<h>/events.json`
 
 One shared meal = a TABLE (docs/tables-design.md, Tribunal-gated). The file
 lives with the house (raw path, like the house pantry); the house is the
 path, no houseId field. Every profile's app DERIVES virtual pinned plan
-entries from every house's tables at read time — derived entries carry
+entries from every house's tables at read time: derived entries carry
 `table: <id>` and are NEVER persisted into a plan file (main.js strips them
 before every plan write).
 
@@ -1030,8 +901,8 @@ before every plan write).
       //   Survives brigade regeneration like a seat's skip.
       //   THE EFFECTIVE BUYER (effectiveBuyerOf, 2026-08-30): an explicit
       //   in-house buyerId always wins; absent one, a BRIGADE table
-      //   (fromBrigade) is bought by its NAMED cook — t.cookId, seated, not
-      //   skipped, in this household — because a standing arrangement where
+      //   (fromBrigade) is bought by its NAMED cook: t.cookId, seated, not
+      //   skipped, in this household: because a standing arrangement where
       //   the cook shops their own nights must not need 28 manual claims a
       //   month. Never a positional/seat-order fallback (reordering seats
       //   must not move a buy). For every other table ABSENT = unclaimed:
@@ -1040,7 +911,7 @@ before every plan write).
       //   for unclaimed tables. The claim-all button skips fromBrigade
       //   tables for the same reason.
       "seats": [
-        // seat id = profileId — id-keyed so concurrent seat edits merge
+        // seat id = profileId: id-keyed so concurrent seat edits merge
         { "id": "david", "servings": 1.5, "rawServings": 1.482 },
         // ? rawServings: the UNROUNDED, UNCLAMPED appetite ratio (sigma,
         //   per-person-plates-design §4.3), written in the SAME
@@ -1054,7 +925,7 @@ before every plan write).
       ],
       "pot": "{\"synthV\":1,...}", // ? THE FROZEN POT (per-person-plates-design
       //   §10): the contract for MONEY AND BUYING, nothing else. A JSON
-      //   STRING on purpose — mergeFieldWise treats strings atomically, so
+      //   STRING on purpose: mergeFieldWise treats strings atomically, so
       //   two devices' freezes can never interleave field-wise. Parsed shape:
       //   { synthV, inputs: { recipeRev, targets: { <profileId>:
       //   <github-blob-sha | "dirty" | "missing"> } }, synthMode: "solved",
@@ -1069,11 +940,11 @@ before every plan write).
       //   every read (parsePot: full row identity vs the bank recipe,
       //   finite qtys, no merge keys) and DROPPED to the plain path when
       //   invalid. Survives brigade regeneration only while the recipe is
-      //   unchanged. ABSENT on every uniform table — which today is all of
+      //   unchanged. ABSENT on every uniform table: which today is all of
       //   them (zero assembly tags), the inert-deploy guarantee.
       "headId": "mom", // ? THE HEAD (per-person-plates-design §9): the one
       //   person whose plate decisions win for this table. Written ONLY by
-      //   a human tap (setTableHead; TAKE THIS TABLE) — never stamped at
+      //   a human tap (setTableHead; TAKE THIS TABLE): never stamped at
       //   materialization, which would break byte-identical offline merges.
       //   ABSENT = default chain: resolveHead falls through cook → first
       //   present seat in profiles.json order, re-validating presence on
@@ -1081,7 +952,7 @@ before every plan write).
       //   (it is about people, not food). Gates REDO PLATES; shown as
       //   "<name>'s table".
       "guests": 2, // ? GUEST PLATES (7.4, canon P8, 2026-08-19): "us plus
-      //   two" is the same pot with two extra plates on a sensible default —
+      //   two" is the same pot with two extra plates on a sensible default , 
       //   one bank-recipe serving each. Clamped 0..10 (clampGuests, the F2
       //   seats bound). Guests join the cook's pot total and the buy;
       //   BILLING a guest stays parked in Mise-Later, so their cost rides
@@ -1132,7 +1003,7 @@ before every plan write).
       //   (per-person-plates-design §7.2). Set once by setTableCooked, never
       //   cleared (you cannot un-cook food, same rule as a plan entry's
       //   cookedAt). ABSENT = not confirmed. Survives brigade regeneration
-      //   only while the recipe is unchanged — carried onto a swapped dish
+      //   only while the recipe is unchanged: carried onto a swapped dish
       //   it would mark a meal cooked that never was. This is the adoption
       //   signal the plates instrument reads; nothing else records that a
       //   shared meal actually happened.
@@ -1166,7 +1037,7 @@ Rules (binding, from the Tribunal gate):
   recipe resolves, servings clamped 0.5-10) and skips invalid ones; the
   whole derive degrades to "no tables" on any failure.
 - The recipe is screened against every seat's `diet`/`avoidIngredients`
-  with the same `recipeConflicts` predicate the pool filter uses — at
+  with the same `recipeConflicts` predicate the pool filter uses: at
   creation (inline seat warnings) AND at every derivation (conflict =
   banner, no pin, no macros).
 - A seat with `status: "skipped"` derives nothing and is excluded from the
@@ -1185,7 +1056,7 @@ Rules (binding, from the Tribunal gate):
   (add, remove, seat patch) prunes them, malformed dates included.
 - The cook's shopping sum counts every known non-skipped seat, INCLUDING
   seats whose own diet screen conflicts (a conflict is per-reader; the cook
-  cannot know a guest's screen) — the cook may knowingly over-shop by that
+  cannot know a guest's screen): the cook may knowingly over-shop by that
   seat's portion.
 - Derived entries additionally carry `viewRecipeId` (Cook-view recipe link)
   and, for the cook only, `cookTotal` (the batch total to cook). Both are
@@ -1219,7 +1090,7 @@ targets.json`, created by the guest themselves on the host's phone at
   The anonymous ➕ GUEST PLATE walk-in path survives unchanged with
   GUEST_TARGETS. Invite-by-link (remote onboarding + guest status page via
   Worker KV) is specced, NOT built: new unauthenticated write surface,
-  full review pass first — owner: next Mise session, by 2026-09-04.
+  full review pass first: owner: next Mise session, by 2026-09-04.
 - SCAN MY PLATE (Hall screen, Worker `/hallplate`, 2026-08-29 plenum): a
   photo of the actual tray at a dining court plus that meal's published
   items -> matched items with portion counts. The model only identifies
@@ -1244,7 +1115,7 @@ targets.json`, created by the guest themselves on the host's phone at
   (statuses: band | floor | miss | over | no-targets); a whole-day refusal
   does not exist. Covered credit is per member per DATE (`memberCoverage`):
   their own plan's pinned/OUT entries (which also take that seat off the
-  slot's pot, written `status: "skipped", auto: true` — machine skips are
+  slot's pot, written `status: "skipped", auto: true`: machine skips are
   recomputed every run, human declines carry). THE PLATE SCREEN (2026-10-16):
   every seat, member or guest, is checked against the dish actually written,
   whichever path chose it; a seat whose profile refuses the dish or cannot be
@@ -1255,11 +1126,11 @@ targets.json`, created by the guest themselves on the host's phone at
   patchSeat, never inferred) bind the solve while the dish is unchanged.
   THE SHADOW SWEEP: upcoming tables the retired AI run wrote
   (`fromWeekRun: true`, or the pre-stamp "Family <slot>" naming) at the
-  brigade's own date+slots are cleared before composing — a standing
+  brigade's own date+slots are cleared before composing: a standing
   brigade owns its span; hand-set tables survive and still outrank at
   derivation. The runner's swipes are seeded pinned into their own plan
   (`planSwipes`) and reported (`swiped`); housemates' swipes are ASSUMED
-  and reported (`assumed`) — their plans are theirs alone to write.
+  and reported (`assumed`): their plans are theirs alone to write.
 - **Generator trust gate (council 2026-07-23):** an `ai-special` recipe is
   settable as a table and browsable in the cookbook, but `generateWeek` and
   `poolAdequacy` exclude it (`generatorEligible` in weekbuilder.js) until a
@@ -1267,12 +1138,12 @@ targets.json`, created by the guest themselves on the host's phone at
   estimate may propose and display; it never silently enters the
   generator's trusted denominator.
 
-### Brigades (standing tables) — same file, `brigades` array
+### Brigades (standing tables): same file, `brigades` array
 
 A BRIGADE is a standing table: two or more people in ONE house who eat the
 same meals at their own portions. It stores only the standing rule.
 Generation MATERIALIZES ordinary tables tagged `fromBrigade`, so every rule
-above applies to a brigade meal unchanged — there is no second derivation
+above applies to a brigade meal unchanged: there is no second derivation
 path, and no brigade-specific behaviour anywhere downstream.
 
 ```jsonc
@@ -1307,7 +1178,7 @@ path, and no brigade-specific behaviour anywhere downstream.
       //   weekdays dinner is COOKED, 0 Sun … 6 Sat. Every other night in the
       //   run eats LEFTOVERS: the schedule is decided first (dates only),
       //   round-robin over the run's cook nights up to 4 days earlier, fewest
-      //   nights fed first, oldest pot on a tie — so with Sun/Mon/Fri/Sat
+      //   nights fed first, oldest pot on a tie: so with Sun/Mon/Fri/Sat
       //   Sunday's pot feeds Tue and Thu and Monday's feeds Wed. A feeding
       //   cook night draws only from dishes whose `safeDays` reach its last
       //   leftover night (batch-tagged dishes first when three or more
@@ -1357,7 +1228,7 @@ path, and no brigade-specific behaviour anywhere downstream.
       //   of greek yogurt bowls"): per slot, the only recipe ids the pot may
       //   draw from. Every member's screens and the auto-plan fence still
       //   apply; a list that screens down to nothing falls back to the full
-      //   pool with a note. A narrowed slot is not reported as "thin" —
+      //   pool with a note. A narrowed slot is not reported as "thin" , 
       //   repeating by design is the point. Absent = the whole screened pool.
       //   Both fields are checked by validBrigade (a malformed one drops the
       //   brigade at the trust boundary, never repairs it) and edited in place
@@ -1380,8 +1251,8 @@ THAT pot's buy and cook total; it is never bought or cooked on its own.
 **Guest seats (2026-09-05, canon P8).** A seat whose id is not a brigade
 member but IS a real profile (someone added to one day from the Plan tab, a
 guesthouse profile or a relative from another house) is composed WITH the
-members — their own targets size their plate, the report carries a
-`guest: true` row for them — and is carried through every regeneration
+members: their own targets size their plate, the report carries a
+`guest: true` row for them: and is carried through every regeneration
 (members are rebuilt from the rule, non-member seats from the table). A
 guest eats only the slots they are seated at. Written by `addSeat`,
 removed by `removeSeat`.
@@ -1390,8 +1261,8 @@ Rules (binding, from the Tribunal plan gate):
 
 - **Ids are DETERMINISTIC**: `b-<brigadeId>-<date>-<slot>`. Two members
   generating the same week offline must produce the same rows, or the
-  id-keyed merge unions them and — because the cook's shopping entry is
-  pushed before the one-pin-per-slot guard — the cook silently buys and is
+  id-keyed merge unions them and: because the cook's shopping entry is
+  pushed before the one-pin-per-slot guard: the cook silently buys and is
   billed for every meal twice.
 - **Any member may generate**; `cookId` decides who SHOPS, not who may run
   it. Materialization is idempotent on (brigade, date, slot).
@@ -1400,7 +1271,7 @@ Rules (binding, from the Tribunal plan gate):
   `skipped` and cook a portion nobody eats.
 - **Already-lived days are never touched** (`date < today` is skipped).
 - **The pool is the INTERSECTION** of every member's `diet`/`avoidIngredients`
-  screen, over the shared BANK only — each profile's `own` recipes are exempt
+  screen, over the shared BANK only: each profile's `own` recipes are exempt
   from screening by design, which is unsafe once the meal is served to other
   people. An empty pool makes nothing and says so; a thin one is reported.
 - **One house, rechecked at materialize time**, not trusted from creation: a
@@ -1418,7 +1289,7 @@ Rules (binding, from the Tribunal plan gate):
 - Removing a brigade also removes its FUTURE tables; past ones stay, because
   the money ledger is entitled to meals that actually happened.
 
-## Money ledger — `households/<h>/ledger.json`
+## Money ledger: `households/<h>/ledger.json`
 
 **ONLY CONFIRMED MONEY MOVES THE BALANCE (David, 2026-10-05, zermatt).** Entries
 WITHOUT a `kind` are meal records (who ate what, priced at shelf estimates and billed
@@ -1462,12 +1333,12 @@ balances settle in the real world, then SETTLED flips the flag.
 }
 ```
 
-## Meal plan — `plans/<week>.json`
+## Meal plan: `plans/<week>.json`
 
 Entries carry a unique `id` and multiple entries may STACK in the same
 date+slot (hitting 3,400 kcal often needs more than one item per slot).
-The `id` doubles as the merge key, so two devices editing the same week —
-even the same slot — merge without losing either entry.
+The `id` doubles as the merge key, so two devices editing the same week , 
+even the same slot: merge without losing either entry.
 
 ```jsonc
 {
@@ -1480,8 +1351,8 @@ even the same slot — merge without losing either entry.
   //   Written by GOING TO THE STORE (saveFallback) and auto-snapshotted
   //   before a post-shop GENERATE. The plan stays freely changeable;
   //   restoreFallback puts this shape back (cooked meals stay cooked). The
-  //   one governing rule — every bought perishable gets used before it
-  //   dies — is derived per render by app/lib/coverage.js and shown as the
+  //   one governing rule: every bought perishable gets used before it
+  //   dies: is derived per render by app/lib/coverage.js and shown as the
   //   Plan tab's coverage banner, never stored.
   "shoppedAt": "2026-07-25", // ? groceries CONFIRMED bought (a scanned receipt
   //   sets this via setPlanShopped). Honest-state rule (2026-07-23): absent =
@@ -1527,14 +1398,14 @@ even the same slot — merge without losing either entry.
   "buffer": { "recipeId": "smoky-three-bean-edamame-protein-salad", "portions": 7 }, // ? see below
   "manifest": { "generatedAt": "2026-08-18", "subsystems": {} }, // ? THE GENERATION
   //   MANIFEST (fix list 2.5, council 2026-08-18): what every subsystem did on
-  //   this generate — budget mode, useSoon matches, philosophy vector, top-up
+  //   this generate: budget mode, useSoon matches, philosophy vector, top-up
   //   restriction, floors + their lastReviewed date, plating (inert by council
   //   2026-08-12), weight trend, cooked-over-planned, protein in g/kg vs the
   //   Morton band. Written by generateWeek's call site (composeManifest in
   //   app/lib/manifest.js), rendered on Plan, persisted so every device sees
   //   it. tests/manifest.test.js fails the build if a registered subsystem
   //   reports nothing: the countermeasure to the fifth dark engine.
-  //   2026-08-19 (7.11, P5): subsystems.away added — { slots, swipeSlots,
+  //   2026-08-19 (7.11, P5): subsystems.away added: { slots, swipeSlots,
   //   creditCalories, creditProtein, cookedNeedRatio, fullNeedRatio }. The
   //   generator aims the cooked week's protein density at the REMAINING need
   //   after away/swipe credits (the swipe arbitrage), and this line proves it
@@ -1560,7 +1431,7 @@ even the same slot — merge without losing either entry.
       "estCalories": 595, // ? out entries only: assumed macros of the restaurant meal
       "estProtein": 34, // ? (slotMacroEstimate: pool average for the slot x 0.85 undershoot)
       "cookedAt": "2026-07-06", // ? confirmed cooked (Cook mode's DONE button,
-      //   toggleEntryCooked — OR the recipe page's cook timer END, recordCook,
+      //   toggleEntryCooked: OR the recipe page's cook timer END, recordCook,
       //   7.10). Absent = never confirmed: the Plan scoreboard shows "not
       //   logged" instead of "eaten" on past days, and the cron keeps
       //   reminding until it's set. A date alone NEVER implies eaten.
@@ -1648,7 +1519,7 @@ chose from the Plan tab's USE WHAT'S LEFT picks. The picker was cut on 2026-10-1
 **`potFromBank` (shared-table pot lines only; absent = a normal entry).** A
 cook/buyer's derived shopping pseudo-entry carries the BANK recipe's id and the
 whole pot's serving total. `deriveShoppingList` resolves `recipeId` through the
-MERGED pool, where a profile's own variant wins by id — so a buyer who owned a
+MERGED pool, where a profile's own variant wins by id: so a buyer who owned a
 same-id variant had the HOUSE shopped from their own smaller plate, scaled by a
 seat total computed from the bank's calories (David, 2026-08-10; 17 of one
 profile's 27 seated meals were this case). Pot lines are therefore flagged and
@@ -1658,12 +1529,12 @@ map, because a person's own plan entry and the shared pot line can carry the
 SAME recipe id and need opposite resolutions.
 
 `out` (per-entry, optional; absent = normal entry) marks an EATING-OUT
-placeholder — a free lunch, a restaurant dinner. Created by the slot's OUT
+placeholder: a free lunch, a restaurant dinner. Created by the slot's OUT
 toggle in the planner (or by dragging the "eating out" tray chip), it is
 always written with `pinned: true` and `freeText: "eating out"`, so
 GENERATE/RE-ROLL never clears or refills the slot and the shopping list
 ignores it (freeText has no ingredients). Unlike other freeText, an out entry
-carries `estCalories`/`estProtein` — the ASSUMED macros of the restaurant
+carries `estCalories`/`estProtein`: the ASSUMED macros of the restaurant
 meal, computed at toggle time as the profile pool's average for that meal
 type times a deliberate 0.85 undershoot (you don't know the restaurant
 portion in advance; crediting slightly low lets the generator close the small
@@ -1681,7 +1552,7 @@ phase-keyed calorie band, protein-dense). Chosen by GENERATE WEEK
 (deterministic, re-rolls with the salt), its batch (`portions` servings) is
 added to the derived shopping list like a planned entry. Portions eaten are
 tallied per day on the Cook view into `fitness/daily.json` day rows as a
-`buffer` count (a plain number, absent = 0) — display-only, it never feeds
+`buffer` count (a plain number, absent = 0): display-only, it never feeds
 plan `dayTotals`. Default `portions` = one per live day. Under
 `targets.snackStyle: "weekly"` the buffer pick is ALSO the only snack the
 passes may plan, and `portions` = the sum over live days of max(1, that
@@ -1690,33 +1561,33 @@ portions and a stand-by for every other day.
 
 THE FLUID WEEK (7.2, 2026-08-19; canon P4): `locked` is retired. GOING TO THE
 STORE now writes `fallback` (the shopped plan, always there to return to) and
-every edit stays allowed — SWITCH, OUT, add, swaps, all post-shop. The two
+every edit stays allowed: SWITCH, OUT, add, swaps, all post-shop. The two
 guards that replaced the cage: a post-shop GENERATE asks first and
 auto-snapshots the fallback, and the coverage banner (app/lib/coverage.js
 `perishableCoverage`) names every bought perishable with no meal before it
 dies, re-derived on every plan change. Old devices still writing `locked`
 merge harmlessly; nothing reads it.
 
-## Shopping list — `shopping.json`
+## Shopping list: `shopping.json`
 
 Derived (aggregate week's ingredients → merge duplicates → subtract pantry
 `onHand` staples → group by section). Check-state and manual items persist.
 The list is a to-do, not a record of what you own: applying a scanned receipt
 (`applyReceiptStock`) ticks every row the till confirms and then runs the
 Just-Bought path, so those rows LEAVE the list and land in the pantry. Rows
-ticked in the aisle that the scan never read leave too — a missed OCR line
+ticked in the aisle that the scan never read leave too: a missed OCR line
 must not resurrect food already in the bag. A fully-bought list ends empty.
 Displayed `qty`/`unit` are rounded up to a purchasable amount (whole counts,
 sensible gram/ml/kg/L/cup/tbsp/tsp/lb/oz steps) after summing, not before.
 STORED quantities stay metric and authoritative; the List and HOUSEHOLD tabs
 display a store-shelf conversion on top ("1.98 lb (900 g)") via
-`toStoreUnits`/`formatStoreQty` in app/lib/shopping.js — a faithful convert
+`toStoreUnits`/`formatStoreQty` in app/lib/shopping.js: a faithful convert
 of the already-purchasable metric value, never re-rounded onto an imperial
 grid (which would make the two numbers disagree or under-buy).
 
-**Fridge-first trips (2026-08-01, render-time only — no schema change):**
+**Fridge-first trips (2026-08-01, render-time only: no schema change):**
 `subtractPantryFromTrip` (app/lib/shopping.js) subtracts the household
-pantry's COUNTABLE perishables from the trip actually being shopped — the
+pantry's COUNTABLE perishables from the trip actually being shopped: the
 HOUSEHOLD tab's merged list (once, after summing everyone), or a solo profile's
 own list. Honesty fences mirror consumeForCook: free-text pantry quantities
 never fake-subtract, unit-"x" rows (manual items, running-low staples) never
@@ -1724,17 +1595,17 @@ reduce, stock is consumed in item order so two rows can't claim the same
 pack, remainders re-round UP to purchasable. Fully-covered rows render in an
 "already in the kitchen" block instead of the buy list. STORED `shopping.json`
 files are never rewritten by this pass (the receipt path below is the one
-deliberate cross-profile list write) — that is what makes the render pass
+deliberate cross-profile list write): that is what makes the render pass
 safe for four devices sharing one pantry.
 
 **The receipt ends the HOUSE's trip (2026-08-01, Tribunal-gated):** one
 person shops the HOUSEHOLD tab and photographs the till roll; the scanner's
 device then (1) BANKS the pantry exactly once from the MERGED household trip
-— everyone's lists summed, fridge-first-reduced, so `banked === bought`
+,  everyone's lists summed, fridge-first-reduced, so `banked === bought`
 (banking from any single profile's rows was the Tribunal BLOCK: portions of
 a summed row re-subtracting the same shared stock recorded ~nothing while
 the real fridge filled); (2) clears till-confirmed AND aisle-ticked rows
-from EVERY house profile's `shopping.json` via `clearReceiptRows` — a raw
+from EVERY house profile's `shopping.json` via `clearReceiptRows`: a raw
 cross-profile write, never banking (the merged bank in step 1 already
 counted those rows); (3) shows an UNDO toast naming whose lists it touched.
 `applyJustBought`'s fridge-first reduction is OPT-IN (`fridgeFirst`) and
@@ -1773,7 +1644,7 @@ verbatim.
 }
 ```
 
-## Food profile — `profile/targets.json` (was `fitness/targets.json`)
+## Food profile: `profile/targets.json` (was `fitness/targets.json`)
 
 **Renamed 2026-08-22 (David).** Mise and Anvil are separate apps, and
 everything in this file is Mise's: macros, the calorie floor and ceiling, the
@@ -1791,7 +1662,7 @@ budget. It sat under `fitness/` only because it predates the split.
   legacy one, so a profile that has not been migrated behaves exactly as it
   did before. Never read either path directly; the fallback is the point.
 - **Writes** (`writeTargetsOf`) write both. Mise is the ONLY writer of either
-  — Anvil throws `refusing to write ${path}: owned by Mise` — so the mirror
+ : Anvil throws `refusing to write ${path}: owned by Mise`: so the mirror
   cannot drift.
 - **The mirror exists for Anvil**, which reads `fitness/targets.json` as its
   calorie and protein spine (`anvil/app/lib/github.js`, `MISE_TARGETS`).
@@ -1827,7 +1698,7 @@ target under 75% or over 140% of Mise's own suggestion needs a typed reason,
 kept as `targetOverride: { reason, on, calories }`. The Worker's invite claim
 keeps `base` (TARGET_KEYS).
 
-## Fitness — `fitness/targets.json`
+## Fitness: `fitness/targets.json`
 
 The stable reference the fitness page renders (blueprint §6.6 "Targets" tab).
 Seeded from the FITNESS.md system; edited rarely.
@@ -1839,7 +1710,7 @@ Seeded from the FITNESS.md system; edited rarely.
     "caloriesFloor": 3500,
     // ? the floor week generation ENFORCES. Written wins over any formula
     //   (a written 1400 stays hand-set); absent = max(1200, calories - 200), the
-    //   same derivation the questionnaire writes. Never a ratio of target —
+    //   same derivation the questionnaire writes. Never a ratio of target , 
     //   the generator enforced 0.95 x target until 2026-08-10, holding David
     //   to 199.5 g against his written 185. See targets.js enforcedFloors.
     "protein": 190, // grams. THE FLOOR (proteinFloor is deleted; council
@@ -1856,7 +1727,7 @@ Seeded from the FITNESS.md system; edited rarely.
     //   this stays a ratio by design: a floor is a number the person agreed
     //   to, a ceiling is the generator's own slack for its top-up passes.
     //   THE DAY COMPOSER (compose.js, 2026-08-30) additionally DERIVES a
-    //   proteinCeiling of round(protein x 1.15) when none is written — four
+    //   proteinCeiling of round(protein x 1.15) when none is written: four
     //   of five live profiles carry none, and an unconstrained upper band
     //   re-creates the measured 229-270 g overshoot. Derived, and said here
     //   rather than discovered; write proteinCeiling to override it. Its aim
@@ -1868,14 +1739,14 @@ Seeded from the FITNESS.md system; edited rarely.
     //   VARIABLE. The AIM is what the protein trim converges bought grams
     //   to, clamped at the ceiling; the COMMITTEES deliberately steer
     //   density by the FLOOR, not the aim (documented council deviation:
-    //   aim-steering measured 224-254 g bought on cook weeks — committees
+    //   aim-steering measured 224-254 g bought on cook weeks: committees
     //   deliver the floor, the trim alone converges down to the aim); the
     //   FLOOR (protein) only guards; the CEILING (proteinCeiling) is the
     //   outer money bound. ABSENT = the ceiling (else the floor; with no
     //   ceiling written the trim never runs and the manifest reports no
     //   aim). From 08-24 to 08-26 the floor doubled as the aim, which was
     //   INFEASIBLE on swipe days (94 g locked in fixed slots > 90 g
-    //   spendable) and failed silently — the class of bug this field ends.
+    //   spendable) and failed silently: the class of bug this field ends.
     //   The trim's give-up reports per-day residuals to the manifest
     //   (floors.trimResiduals); the residual list describes the last
     //   GENERATE, not later hand edits (avg/over-day fields recompute, the
@@ -1895,7 +1766,7 @@ Seeded from the FITNESS.md system; edited rarely.
   "adjustmentRule": "Weigh most mornings…", // plain-text calorie adjustment rule
   "phase": "gain", // ? gain | loss | recomp | cut, current training phase.
   //   The add-profile questionnaire only ever emits
-  //   gain | loss | recomp; "cut" is hand-set later — a
+  //   gain | loss | recomp; "cut" is hand-set later: a
   //   bank recipe tagged phases:["cut"] serves nobody
   //   until a profile is manually moved to cut.
   "phaseSince": "2026-07-10", // ? ISO date the current phase started
@@ -1904,7 +1775,7 @@ Seeded from the FITNESS.md system; edited rarely.
   //   surplus + protein architecture are RE-DECIDED (never inherited) at
   //   goal weight or the review date, whichever comes first. Informational
   //   today (no engine reads it); it exists so a phase cannot become an
-  //   architecture by inertia — without it the gain phase was an 8-18 month
+  //   architecture by inertia: without it the gain phase was an 8-18 month
   //   default with no scheduled re-evaluation anywhere.
   "avoidIngredients": ["onion", "shallot"],
   // ? hard ingredient exclusions for this profile.
@@ -1922,14 +1793,14 @@ Seeded from the FITNESS.md system; edited rarely.
   "avoidRecipes": ["office-lunch-box"],
   // ? recipe IDS banned outright for this profile (David 2026-08-01:
   //   "never wants to see the office lunch box again"). Exact-id filter in
-  //   mergeRecipePool — unlike every other screen it ALSO removes own
+  //   mergeRecipePool: unlike every other screen it ALSO removes own
   //   recipes, so the recipe vanishes from this profile's cookbook,
   //   generator, and swaps everywhere. brigadePool honors every member's
   //   list (a shared pot never serves a meal one member banned).
   //   Absent = none. Hand-edited for now; no SYS UI yet.
   "slotAvoid": { "breakfast": ["egg"] },
   // ? PER-SLOT ingredient exclusions (David 2026-08-30: "I don't want eggs
-  //   in the morning" — while the egg in his dinner fried rice stays
+  //   in the morning": while the egg in his dinner fried rice stays
   //   legal). Same case-insensitive substring semantics as avoidIngredients,
   //   scoped to the named slot; enforced in brigadePool (intersected across
   //   members like every other screen). Absent = none.
@@ -1959,7 +1830,7 @@ Seeded from the FITNESS.md system; edited rarely.
   // ? ordered list of meal slots app/lib/weekbuilder.js's
   //   generateWeek proactively fills/committee-picks per day.
   //   Valid values: breakfast | lunch | dinner | smoothie.
-  //   Snack is never listed here — it's always the reactive
+  //   Snack is never listed here: it's always the reactive
   //   calorie/protein top-up pool, filled only as needed.
   //   Absent = ["breakfast", "lunch", "dinner", "smoothie"]
   //   (David's current behavior). A loss-phase profile with
@@ -1984,7 +1855,7 @@ Seeded from the FITNESS.md system; edited rarely.
   //   no id lives in code, any profile can fix any slot it lists
   //   in mealSlots, and the named recipe must survive the same
   //   screens as a committee pick (diet, avoid, equipment,
-  //   trust) — a fixed id the screens removed falls back to a
+  //   trust): a fixed id the screens removed falls back to a
   //   normal committee and the manifest's fixedSlots line says
   //   so. Daily repetition bypasses the ≤2-repeat rotation by
   //   declared intent; variety comes from the recipe's own
@@ -2002,7 +1873,7 @@ Seeded from the FITNESS.md system; edited rarely.
   //   The generator's dinner pool drops recipes tagged "carb-forward"
   //   (dishes whose protein was deliberately scaled out); they stay
   //   choosable by hand and as second plates. SCOPE: the solo week
-  //   generator only — shared-table brigades screen through brigadePool,
+  //   generator only: shared-table brigades screen through brigadePool,
   //   which (like the time cap and maxDifficulty) does not apply this
   //   filter. Honest-relax when the filter would empty the pool, said in
   //   the manifest. ABSENT = no filter.
@@ -2040,7 +1911,7 @@ Seeded from the FITNESS.md system; edited rarely.
   //   reported in WeekReport.timeBudgetRelaxed.
   "dislikeIngredients": ["mushroom", "olives"], // ? string array. ABSENT = none.
   //   WEIGHT (-2 per match) in pickCommittee bonus(): loses ties,
-  //   never filters — a thin pool can't afford to hard-drop these.
+  //   never filters: a thin pool can't afford to hard-drop these.
   "cuisinePrefs": { "loved": ["italian"], "avoided": ["korean"] }, // ? ABSENT = neutral.
   //   WEIGHT in bonus(): +1 loved cuisine, -3 avoided. Max 3 loves.
   "maxDifficulty": 2, // ? 1 | 2 | 3. ABSENT = 3 (no filter). FILTER in
@@ -2056,14 +1927,14 @@ Seeded from the FITNESS.md system; edited rarely.
   //   bonus(), applied to the breakfast committee only.
   //   GRAB-AND-GO is also a HARD screen for shared brigade breakfasts
   //   (brigadePool, 2026-08-30): when ANY member declares it, breakfast
-  //   candidates must be effort "assembly" — nothing cooked at eating time.
+  //   candidates must be effort "assembly": nothing cooked at eating time.
   //   The screen keys on effort, never on tags: the pancakes carry
   //   meal-prep tags and still need a 7am griddle.
   "budget": "tight", // ? enum tight | normal | loose. ABSENT = normal.
   //   WEIGHT (tight only): +1 for the "cheap" tag, +0.5*foodGroups.
   //   beans, and doubles the ingredient-overlap dial so the week
   //   converges on fewer distinct shop items. No per-recipe price
-  //   data exists yet — a future receipt-scanning feature (keyed by
+  //   data exists yet: a future receipt-scanning feature (keyed by
   //   `stores`) plugs a real cost term in at pickCommittee's budget
   //   block (see the ponytail: hook there).
   "stores": ["Mariano's", "Aldi"], // ? string array of store names. The FIRST
@@ -2079,7 +1950,7 @@ Seeded from the FITNESS.md system; edited rarely.
   //   Since 2026-11-07 the house's week is reduced by last week's overage (see
   //   plan `spend`); the food the week's meals eat is judged per person.
   //   The trip tile shows the trip total, the EATEN-THIS-WEEK share (itemCost
-  //   `eaten` — P5's stocking rule: whole packages are the trip, the consumed
+  //   `eaten`: P5's stocking rule: whole packages are the trip, the consumed
   //   share is what the budget answers to), and over/under of eaten vs this.
   //   Absent = no budget line. Swap-to-fit generation is still Tier 7.11
   //   work; per David's 2026-08-18 ruling budget is a PROFILE option.
@@ -2094,7 +1965,7 @@ Seeded from the FITNESS.md system; edited rarely.
   "body": { "sex": "m", "age": 20, "heightIn": 73, "weightLb": 196, "activity": 3 },
   //   ? the stats the 7.12 soft sanity gate computes maintenance from
   //   (Mifflin-St Jeor × activity 1-5). Absent = the gate reports
-  //   "unchecked" and stays quiet — it never guesses.
+  //   "unchecked" and stays quiet: it never guesses.
   "targetReason": "gain phase: council-verified surplus", // ? the written
   //   reason an out-of-band calorie target is deliberate (doctor's guidance,
   //   named protocol). With it, the gate is quiet; without it, an
@@ -2112,17 +1983,17 @@ Seeded from the FITNESS.md system; edited rarely.
       "venue": "buffet", // ? buffet = all-you-can-eat: a slot this covers
       //   ABSORBS the expensive macros (buffetMacroEstimate: protein x1.5,
       //   calories x1.15 vs pool average) so the grocery list buys less of
-      //   the costliest thing it prices — David's swipe-protein arbitrage,
+      //   the costliest thing it prices: David's swipe-protein arbitrage,
       //   generalized. Absent venue = a plain prepaid balance.
       // "estCalories": 1200, "estProtein": 90,
       //   ? THE STATED TRAY (2026-08-24, raised 2026-08-25): what this
       //   person says a swipe meal actually delivers. When estProtein > 0
       //   it beats the derived x1.5/x1.15 figure everywhere: the swipe
       //   placeholder's credit, AND the dining-hall composer's aim (hall.js
-      //   — self-checking, the screen says so when the hall cannot reach
+      //  : self-checking, the screen says so when the hall cannot reach
       //   it). GENERATE RE-STAMPS every currency placeholder from the
       //   CURRENT stated numbers (weekbuilder pinnedEntries), so raising
-      //   them here reaches an already-planned week on its next generate —
+      //   them here reaches an already-planned week on its next generate , 
       //   they froze at plan time before 2026-08-25, which left David's
       //   live week crediting a stale 550/48 against a stated 800/65.
       "toGo": true, // ? redeemable as a takeout container instead of eating
@@ -2194,28 +2065,22 @@ pick a verdict band: gain is on-target at +0.25 to +0.75 lb/wk; loss is
 on-target losing 0.5 to 1.25 lb/wk (slower reads too-slow, including flat or
 gaining; faster reads too-fast). `phase` defaults to `"gain"` when omitted.
 
-## Fitness — `fitness/workouts.json` (LEFT FOR ANVIL 2026-08-18)
+## Fitness: `fitness/workouts.json` (LEFT FOR ANVIL 2026-08-18)
 
-> Kept here as the format of record while the file still lives in this repo.
-> Mise reads and writes nothing in it.
-
-Under the simplified logging flow (Phase 6), `sets` is written with exactly one
-entry per exercise per session, the array shape is kept for backward
-compatibility with any historical multi-set sessions, and
-`personalRecords`/`seriesFor` read it unchanged either way.
+Under Phase 6 logging, each exercise stores exactly one set entry; the array is retained for compatibility and read unchanged by `personalRecords`/`seriesFor`.
 
 ```jsonc
 {
-  "_scheduleNote": "PLACEHOLDER mapping of existing templates, awaiting Be fit vault 3-day split", // ?
+  "_scheduleNote": "PLACEHOLDER mapping of existing templates, awaiting Be fit vault 3-day split", // placeholder
   "schedule": {
-    // ? weekday -> templateId, fixed rotation (zero split-picking)
+    // weekday mapping
     "mon": "lower-a",
     "tue": "pull-a",
     "wed": "push-a",
     "thu": "pull-b",
     "fri": "lower-b",
     "sat": "push-b",
-    "sun": null, // null = rest day
+    "sun": null, // rest day
   },
   "templates": [
     {
@@ -2226,29 +2091,29 @@ compatibility with any historical multi-set sessions, and
           "name": "Bench Press",
           "targetSets": 4,
           "targetReps": "6-8",
-          "note": "Heavy. Primary overload lift.",
-        }, // note ?
-      ],
-    },
+          "note": "Heavy. Primary overload lift.", // exercise note
+        }
+      ]
+    }
   ],
   "sessions": [
     {
-      "id": "a1b2c3d4", // unique in the file; merge key (multiple sessions/day allowed)
+      "id": "a1b2c3d4", // unique id
       "date": "2026-07-05",
-      "templateId": "upper-a", // ? sessions can be freeform
+      "templateId": "upper-a", // freeform
       "exercises": [
         {
           "name": "Bench Press",
-          "sets": [{ "weight": 80, "reps": 8 }], // weight in lb (Task 8 decision); 0 = bodyweight
-        },
+          "sets": [{ "weight": 80, "reps": 8 }], // weight lb
+        }
       ],
-      "notes": "Felt strong; slept 8h.", // ?
-    },
-  ],
+      "notes": "Felt strong; slept 8h.", // session notes
+    }
+  ]
 }
 ```
 
-## Fitness — `fitness/daily.json`
+## Fitness: `fitness/daily.json`
 
 One row per day; 10-second morning check-in.
 
@@ -2259,17 +2124,17 @@ One row per day; 10-second morning check-in.
       "date": "2026-07-06",
       "weight": 180.4, // ? lb (Task 8 decision); weigh-day mornings only
       "waist": 34.5, // ? inches; weekly cadence by convention, not
-      //   enforced — only profiles with "waist" in
+      //   enforced: only profiles with "waist" in
       //   targets.tracks show this marker on Home
       "sleepHours": 7.5, // ?
       "pushups": 60, // ? running count through the day
-      "water": 3.5, // ? LITERS in 0.25 steps (a cup ≈ 0.25 L — David's rule)
+      "water": 3.5, // ? LITERS in 0.25 steps (a cup ≈ 0.25 L: David's rule)
       "supplements": { "creatine": true, "magnesium": true, "multi": false, "fishOil": true },
       "calories": 3350, // ? auto-filled from day's plan, adjustable
       "protein": 205, // ? grams
       "dozen": {
         // ? hand-tracked Daily Dozen servings, David checks
-        //   these off himself — recipes can't reliably deliver
+        //   these off himself: recipes can't reliably deliver
         //   beverages/greens/other fruit/other veg alone
         "beverages": 3, // number of servings logged today, default 0
         "greens": 1,
@@ -2286,15 +2151,15 @@ One row per day; 10-second morning check-in.
 
 `dozen`'s keys are a subset of `fitness/targets.json`'s `dailyDozen` keys. LEGACY as of
 2026-08-09: the in-app daily check-in (weight/sleep/water/supplements/dozen check-offs)
-retired — David's personal tracking lives in Crystal now, and Mise relies on the recipes
+retired: David's personal tracking lives in Crystal now, and Mise relies on the recipes
 being good (`generateWeek` still closes food-group gaps via `foodGroupGaps`). Old fields
 stay readable; the vitals ingest still writes sleep/weight from the watch export, the
 Cook tab's batch block writes `batched`, the buffer counter writes `buffer`, and **since
-PF.1 (2026-08-18) the Plan tab's WEIGH-IN tile writes `weight` again** — it is the
+PF.1 (2026-08-18) the Plan tab's WEIGH-IN tile writes `weight` again**: it is the
 manifest's calibration signal (weightTrend) and had NO write path from the check-in's
 retirement until PF.1. Absent `dozen` or absent key = 0 logged, not missing data.
 
-## Fitness — `fitness/activities.json`
+## Fitness: `fitness/activities.json`
 
 Reserved: no app code reads or writes this yet (activity logging is a planned
 fast-follow; the purpose-recommendation hook is the reason `time` exists).
@@ -2314,7 +2179,7 @@ fast-follow; the purpose-recommendation hook is the reason `time` exists).
 }
 ```
 
-## Occasions — `occasions.json`
+## Occasions: `occasions.json`
 
 Dated overrides: days the week generator must NOT plan. A medical prep, a
 holiday, travel, a race. Written by the Occasions screen (Settings ->
@@ -2399,7 +2264,7 @@ reviewed. They are never model-generated and never model-edited (council
 2026-08-07: allergy and safety intents are never model-writable). Medical
 presets carry a `disclaimer` the UI shows with an explicit acknowledgement
 before it will apply, and the draft's food is screened against the OCCASION
-OWNER's `diet`/`avoidIngredients`/`avoidRecipes` — not the device owner's,
+OWNER's `diet`/`avoidIngredients`/`avoidRecipes`: not the device owner's,
 whose allergens filtered the picker. A conflict blocks APPLY with no override.
 
 ## Device-local Kroger cart records (localStorage, never synced)
@@ -2423,7 +2288,7 @@ sync, and a different phone starts with none.
 The kitchen rule's `onReadTargets` contract: a null result for an id means that
 profile is unread, and the check must refuse that person, never pass them.
 
-## Meta — `meta.json`
+## Meta: `meta.json`
 
 ```jsonc
 {
