@@ -551,6 +551,28 @@ async function runNotifications(token, topic, now, send, ateSecret = "") {
   return { sent, preview: notifications.map((n) => ({ title: n.title, body: n.body })) };
 }
 
+/** how many times one write is re-sent when only the branch moved under it */
+const GH_BRANCH_RETRIES = 5;
+/**
+ * A claim's budget of GitHub calls. A Worker request may make 50 outbound
+ * calls and the 51st throws, which after the stamp would strand the person
+ * (code spent, no profile; review 2026-11-30). So a claim counts every read
+ * and write against `left`, and a write is re-sent only while more than
+ * `keep` remain: `keep` is what the steps still to come need.
+ * @typedef {{ left: number, keep: number }} GhMeter
+ */
+const CLAIM_GH_CALLS = 42;
+const GH_BRANCH_MOVED = /is at [0-9a-f]{7,} but expected [0-9a-f]{7,}/;
+/** tests set this to 0 so a retried write does not sleep */
+let ghRetryScale = 1;
+/** tests only */
+export function setGhRetryScaleForTests(/** @type {number} */ n) {
+  ghRetryScale = n;
+}
+/** a random wait that widens each try, so two writers stop arriving together */
+const ghRetryWaitMs = (/** @type {number} */ attempt) =>
+  ghRetryScale * Math.min(1500, 80 + Math.random() * 220 * (attempt + 1));
+
 /**
  * Write one JSON file to the private data repo. Passes the sha so a concurrent
  * write 409s instead of silently clobbering, per the project data rules.
@@ -560,8 +582,10 @@ async function runNotifications(token, topic, now, send, ateSecret = "") {
  * @param {string} token
  * @param {string} message
  * @param {string} [branch] write this branch instead of the repo default
+ * @param {GhMeter} [meter] a claim's call budget: counts this write, and
+ *   replaces the fixed number of re-sends with "while the budget allows"
  */
-async function ghWriteJson(path, data, sha, token, message, branch = undefined) {
+async function ghWriteJson(path, data, sha, token, message, branch = undefined, meter = undefined) {
   /** @type {Record<string, string>} */
   const body = {
     message,
@@ -571,16 +595,35 @@ async function ghWriteJson(path, data, sha, token, message, branch = undefined) 
   // the invite routes write the branch their ORIGIN owns (sandbox or main);
   // every older caller passes nothing and keeps the repo default
   if (branch) body.branch = branch;
-  return fetch(`https://api.github.com/repos/${DATA_REPO}/contents/${path}`, {
-    method: "PUT",
-    headers: {
-      authorization: `Bearer ${token}`,
-      accept: "application/vnd.github+json",
-      "user-agent": "mise-worker",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
+  // GitHub answers 409 in two different cases. "<path> does not match <sha>":
+  // THIS FILE changed, and the caller must re-read it. "is at X but expected
+  // Y": the BRANCH moved while the commit was being made, because some other
+  // file was written in the same moment (two friends joining at once write
+  // ten files between them; measured 2026-11-30, most of their writes hit
+  // this). The file's own sha is still good, so the same write is sent again
+  // after a short random wait. If the file did change too, the next answer is
+  // the first kind and goes back to the caller.
+  for (let attempt = 0; ; attempt++) {
+    if (meter) meter.left--;
+    const res = await fetch(`https://api.github.com/repos/${DATA_REPO}/contents/${path}`, {
+      method: "PUT",
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "application/vnd.github+json",
+        "user-agent": "mise-worker",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    if (res.status !== 409) return res;
+    if (meter ? meter.left <= meter.keep : attempt >= GH_BRANCH_RETRIES) return res;
+    const why = await res
+      .clone()
+      .text()
+      .catch(() => "");
+    if (!GH_BRANCH_MOVED.test(why)) return res;
+    await new Promise((done) => setTimeout(done, ghRetryWaitMs(attempt)));
+  }
 }
 
 /**
@@ -710,6 +753,10 @@ async function claimSignIn(invite, inv, body, writeToken, nowMs, cors, fail) {
     return json(400, { error: "pick a login name of 2 to 30 letters and a 4-digit passkey" }, cors);
   }
   try {
+    // invites.json, profiles.json and guests.json are read before the stamp;
+    // after it one login write remains, with a re-read if the file moved
+    /** @type {GhMeter} */
+    const meter = { left: CLAIM_GH_CALLS - 3, keep: 4 };
     // the person must still be in the host's kitchen, and not an admin
     const profs = await ghReadJsonRef("profiles.json", writeToken, branch);
     const p = (Array.isArray(profs?.profiles) ? profs.profiles : []).find(
@@ -747,6 +794,7 @@ async function claimSignIn(invite, inv, body, writeToken, nowMs, cors, fail) {
       }),
       writeToken,
       branch,
+      meter,
     );
     if (stamp.state === "used") return json(410, { error: "this invite was already used" }, cors);
     if (stamp.state === "busy") return json(503, { error: INVITE_BUSY }, cors);
@@ -763,7 +811,9 @@ async function claimSignIn(invite, inv, body, writeToken, nowMs, cors, fail) {
       branch,
       createdAt: nowIso,
     };
-    for (let attempt = 0; attempt < 2; attempt++) {
+    meter.keep = 0;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt > 0) meter.left--;
       const cur = attempt === 0 ? guests : await ghReadWithSha("guests.json", writeToken, branch);
       const logins = (Array.isArray(cur.data?.logins) ? cur.data.logins : []).filter(
         (/** @type {any} */ l) => l && l.profileId !== id,
@@ -773,7 +823,15 @@ async function claimSignIn(invite, inv, body, writeToken, nowMs, cors, fail) {
         return json(502, { error: "something went wrong, ask for a new link" }, cors);
       }
       const next = { ...(cur.data ?? {}), logins: [...logins, row] };
-      const res = await ghWriteJson("guests.json", next, cur.sha, writeToken, `sign-in for ${id}`, branch);
+      const res = await ghWriteJson(
+        "guests.json",
+        next,
+        cur.sha,
+        writeToken,
+        `sign-in for ${id}`,
+        branch,
+        meter,
+      );
       if (res.ok) {
         await cachePut(guestsKey(branch), { logins: next.logins }, 60);
         const session = await signGuestSession({ p: id, b: branch, v: nowIso }, writeToken, nowMs);
@@ -783,7 +841,7 @@ async function claimSignIn(invite, inv, body, writeToken, nowMs, cors, fail) {
           cors,
         );
       }
-      if (res.status !== 409 || attempt === 1) {
+      if (res.status !== 409 || attempt === 3 || meter.left < 2) {
         console.log("sign-in claim failed after the stamp", res.status);
         return json(502, { error: "something went wrong, ask for a new link" }, cors);
       }
@@ -810,12 +868,16 @@ async function claimSignIn(invite, inv, body, writeToken, nowMs, cors, fail) {
  * @param {(invites: any) => Promise<{ patch: Record<string, any>, message: string } | null>} make
  * @param {string} writeToken
  * @param {string} branch
+ * @param {GhMeter} meter the claim's call budget
  * @returns {Promise<{ state: "ok" | "used" | "busy" | "fail" | "noid", status: number }>}
  */
-async function stampInvite(inv, code, make, writeToken, branch) {
+async function stampInvite(inv, code, make, writeToken, branch, meter) {
   let cur = inv;
   for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt > 0) {
+      // a re-read and its write must both fit above what the later steps need
+      if (meter.left <= meter.keep + 1) return { state: "busy", status: 409 };
+      meter.left--;
       cur = await ghReadWithSha("invites.json", writeToken, branch);
       const row = findInvite(cur.data, code);
       if (!row || row.usedAt) return { state: "used", status: 409 };
@@ -835,6 +897,7 @@ async function stampInvite(inv, code, make, writeToken, branch) {
       writeToken,
       message,
       branch,
+      meter,
     );
     if (res.ok) return { state: "ok", status: res.status };
     if (res.status !== 409) return { state: "fail", status: res.status };
@@ -1243,6 +1306,10 @@ export default {
         const dinners =
           house === "guesthouse" ? sanitizeInviteDinners(body.dinners, nowIso.slice(0, 10)) : [];
 
+        // invites.json is read; before the stamp `keep` holds back what the
+        // five writes after it need, with room for each to be re-sent
+        /** @type {GhMeter} */
+        const meter = { left: CLAIM_GH_CALLS - 1, keep: 12 };
         /** @type {null | { nameKey: string, name: string, salt: string, hash: string }} */
         let login = null;
         /** @type {{ data: any, sha?: string } | null} */
@@ -1256,6 +1323,7 @@ export default {
               cors,
             );
           }
+          meter.left--;
           guestsFile = await ghReadWithSha("guests.json", writeToken, branch);
           if (findGuestLogin(guestsFile.data, nameKey)) {
             // one unspent code must not become a name-probing tool: five
@@ -1282,6 +1350,7 @@ export default {
         //    row (a claim that has stamped but not yet written its profile),
         //    AND with no files under profiles/<id>/ (H5: a recycled id would
         //    inherit a stranger's targets)
+        meter.left--;
         const profs = await ghReadWithSha("profiles.json", writeToken, branch);
         const list = Array.isArray(profs.data?.profiles) ? profs.data.profiles : [];
         let id = "";
@@ -1294,6 +1363,8 @@ export default {
           ]);
           if (id && !taken.has(id)) return id;
           for (let tries = 0; tries < 5; tries++) {
+            if (meter.left <= meter.keep + 3) return "";
+            meter.left -= 2;
             const cand = slugForName(entry.name, taken);
             // both files of the mirrored pair must be absent: a recycled id
             // with one file left behind would leave the pair divergent
@@ -1327,6 +1398,7 @@ export default {
           },
           writeToken,
           branch,
+          meter,
         );
         if (stamp.state === "noid")
           return json(409, { error: "could not find a free name, try a different one" }, cors);
@@ -1356,6 +1428,8 @@ export default {
           `profiles/${id}/profile/targets.json`,
           `profiles/${id}/fitness/targets.json`,
         ]) {
+          // held back: the writes still to come (targets twin, profile row, login)
+          meter.keep = path.includes("/profile/") ? 3 : 2;
           const res = await ghWriteJson(
             path,
             targets,
@@ -1363,6 +1437,7 @@ export default {
             writeToken,
             `invite: targets for ${id}`,
             branch,
+            meter,
           );
           if (!res.ok) return spentFail(new Error(`targets ${res.status}`));
         }
@@ -1380,7 +1455,9 @@ export default {
           // the dinners they said they can make; the host seats them with one tap
           ...(dinners.length > 0 ? { wantsDinners: dinners } : {}),
         };
+        meter.keep = login ? 2 : 0;
         for (let attempt = 0; attempt < 4; attempt++) {
+          if (attempt > 0) meter.left--;
           const cur =
             attempt === 0 ? profs : await ghReadWithSha("profiles.json", writeToken, branch);
           const curList = Array.isArray(cur.data?.profiles) ? cur.data.profiles : [];
@@ -1392,9 +1469,10 @@ export default {
             writeToken,
             `invite claimed: ${id} joins ${house}`,
             branch,
+            meter,
           );
           if (res.ok) break;
-          if (res.status !== 409 || attempt === 3)
+          if (res.status !== 409 || attempt === 3 || meter.left <= meter.keep + 1)
             return spentFail(new Error(`profiles ${res.status}`));
         }
 
@@ -1411,7 +1489,9 @@ export default {
             createdAt: nowIso,
           };
           let saved = null;
+          meter.keep = 0;
           for (let attempt = 0; attempt < 4; attempt++) {
+            if (attempt > 0 || !guestsFile) meter.left--;
             const cur =
               attempt === 0 && guestsFile
                 ? guestsFile
@@ -1427,12 +1507,13 @@ export default {
               writeToken,
               `guest login for ${id}`,
               branch,
+              meter,
             );
             if (res.ok) {
               saved = next;
               break;
             }
-            if (res.status !== 409 || attempt === 3)
+            if (res.status !== 409 || attempt === 3 || meter.left < 2)
               return spentFail(new Error(`guests ${res.status}`));
           }
           // the fresh file goes in the cache now, so /guest/me finds them at once

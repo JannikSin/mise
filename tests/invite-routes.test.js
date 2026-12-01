@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "../worker/src/index.js";
+import worker, { setGhRetryScaleForTests } from "../worker/src/index.js";
+
+setGhRetryScaleForTests(0);
 
 const CODE = "k3m7pq2xvta4bcdefgh2";
 const SANDBOX = "https://mise-next.pages.dev";
@@ -377,6 +379,128 @@ test("names with no Latin letters save through a claim, each with its own id (�
       assert.deepEqual(rows.map((p) => p.name), ["小明", "Зоя"]);
     },
   );
+});
+
+test("a write that loses only because the BRANCH moved (someone wrote another file in the same moment) is sent again; no file is re-read and the join succeeds (measured live 2026-11-30)", async () => {
+  await withRepo(
+    {
+      sandbox: { "invites.json": { invites: [invite()] }, "profiles.json": { profiles: [] } },
+    },
+    async (repo) => {
+      const realStub = globalThis.fetch;
+      /** @type {Record<string, number>} */
+      const refused = {};
+      globalThis.fetch = /** @type {any} */ (
+        async (input, init) => {
+          const key = `${init?.method ?? "GET"} ${new URL(String(input)).pathname.split("/contents/")[1]}`;
+          // every PUT is refused twice with GitHub's branch-moved answer first
+          if (key.startsWith("PUT") && (refused[key] ?? 0) < 2) {
+            refused[key] = (refused[key] ?? 0) + 1;
+            return Response.json(
+              { message: "is at 8ded2a6759dbcfbe4c2b9213d2d66ce6241b961b but expected 6907229e463bf25e686f8528d9a51594b6397933" },
+              { status: 409 },
+            );
+          }
+          return realStub(input, init);
+        }
+      );
+      const res = await worker.fetch(
+        req("/invite/claim", { code: CODE, ...PRIYA, login: { name: "Priya S", pin: "4821" } }, SANDBOX, "2.2.4.1"),
+        ENV,
+      );
+      const text = await res.text();
+      assert.equal(res.status, 200, text);
+      assert.deepEqual(Object.keys(refused).sort(), [
+        "PUT guests.json",
+        "PUT invites.json",
+        "PUT profiles.json",
+        "PUT profiles/priya/fitness/targets.json",
+        "PUT profiles/priya/profile/targets.json",
+      ]);
+      const sb = repo.files.sandbox;
+      assert.equal(sb["invites.json"].obj.invites[0].profileId, "priya");
+      assert.equal(sb["profiles.json"].obj.profiles.length, 1);
+      assert.equal(sb["guests.json"].obj.logins.length, 1);
+      assert.equal(repo.calls.filter((c) => c === "GET /repos/JannikSin/mise-data/contents/invites.json?ref=sandbox").length, 1, "the invite list is read once: a moved branch is not a changed file");
+    },
+  );
+});
+
+test("a branch that never stops moving ends the write after a bounded number of tries, and a changed FILE is never blindly re-sent", async () => {
+  await withRepo(
+    {
+      sandbox: { "invites.json": { invites: [invite()] }, "profiles.json": { profiles: [] } },
+    },
+    async (repo) => {
+      const realStub = globalThis.fetch;
+      let puts = 0;
+      globalThis.fetch = /** @type {any} */ (
+        async (input, init) => {
+          if ((init?.method ?? "GET") === "PUT") {
+            puts++;
+            return Response.json({ message: "is at aaaaaaaaaa but expected bbbbbbbbbb" }, { status: 409 });
+          }
+          return realStub(input, init);
+        }
+      );
+      const busy = await worker.fetch(req("/invite/claim", { code: CODE, ...PRIYA }, SANDBOX, "2.2.4.2"), ENV);
+      assert.equal(busy.status, 503);
+      assert.match((await busy.json()).error, /tap save again/);
+      assert.ok(puts <= 30, `bounded by the call budget: ${puts} writes`);
+      assert.equal(repo.files.sandbox["invites.json"].obj.invites[0].usedAt, undefined, "nothing spent");
+      // the other 409 ("does not match") goes straight back to the caller
+      puts = 0;
+      globalThis.fetch = /** @type {any} */ (
+        async (input, init) => {
+          if ((init?.method ?? "GET") === "PUT") {
+            puts++;
+            return Response.json({ message: "invites.json does not match 2e61d2d8e2f6803702d6a02878ba2dc817203499" }, { status: 409 });
+          }
+          return realStub(input, init);
+        }
+      );
+      const again = await worker.fetch(req("/invite/claim", { code: CODE, ...PRIYA }, SANDBOX, "2.2.4.3"), ENV);
+      assert.equal(again.status, 503);
+      assert.equal(puts, 4, "one write per re-read, four re-reads");
+    },
+  );
+});
+
+test("however badly the branch keeps moving, one join never makes more than 50 GitHub calls (the Worker's limit: call 51 throws and would strand a spent code)", async () => {
+  for (const refuseEvery of [2, 3, 5, 1000]) {
+    await withRepo(
+      {
+        sandbox: {
+          "invites.json": { invites: [invite()] },
+          "profiles.json": { profiles: [] },
+          "guests.json": { logins: [] },
+        },
+      },
+      async (repo) => {
+        const realStub = globalThis.fetch;
+        let puts = 0;
+        globalThis.fetch = /** @type {any} */ (
+          async (input, init) => {
+            // all but every Nth write is refused with the branch-moved answer
+            if ((init?.method ?? "GET") === "PUT" && ++puts % refuseEvery !== 0) {
+              return Response.json({ message: "is at aaaaaaaaaa but expected bbbbbbbbbb" }, { status: 409 });
+            }
+            return realStub(input, init);
+          }
+        );
+        const res = await worker.fetch(
+          req("/invite/claim", { code: CODE, ...PRIYA, login: { name: "Priya S", pin: "4821" } }, SANDBOX, `2.2.5.${refuseEvery % 250}`),
+          ENV,
+        );
+        assert.ok(repo.calls.length + (puts - repo.calls.filter((c) => c.startsWith("PUT")).length) <= 50, `refuseEvery ${refuseEvery}: ${puts} writes`);
+        const spent = Boolean(repo.files.sandbox["invites.json"].obj.invites[0].usedAt);
+        // never an unhandled throw: either joined, or told to save again with nothing spent, or the honest spent failure
+        assert.ok([200, 502, 503].includes(res.status), `status ${res.status}`);
+        if (res.status === 503) assert.equal(spent, false, "save again is only said while nothing is spent");
+        if (res.status === 200) assert.equal(repo.files.sandbox["guests.json"].obj.logins.length, 1);
+      },
+    );
+  }
 });
 
 test("six friends on one wifi can each open their link twice and save inside ten minutes (found live 2026-11-30: the third was refused)", async () => {
