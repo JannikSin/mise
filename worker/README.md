@@ -103,9 +103,13 @@ Errors: `401` bad/missing PAT · `503` `ANTHROPIC_API_KEY` not set yet ·
 
 ## Deploy
 
+Always with `--config`: run bare, wrangler picks the repo root's `wrangler.jsonc` and publishes
+the app shell as a stray Worker named `mise` instead (it happened 2026-09-14 and again
+2026-11-30). The output must say `mise-worker`.
+
 ```
 cd worker
-npx wrangler deploy
+npx wrangler deploy --config wrangler.toml
 ```
 
 Secrets live ONLY in Worker env: set `ANTHROPIC_API_KEY` in the Cloudflare

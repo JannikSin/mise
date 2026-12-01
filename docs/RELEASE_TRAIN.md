@@ -61,7 +61,9 @@ design record is in git history (this file before 2026-11-30).
   tokens atop `app/styles.css` with `/* palette: Name */`, `theme-color` in `index.html`, two
   colors in `manifest.webmanifest`. `tests/release.test.js` fails a reused set, a file left on
   the old one, or lost contrast. Console 1.0 to 1.96, Harbor 1.97, Plum 1.98, Rust 1.99.
-- **Worker:** `cd worker && npx wrangler deploy` only on David's word, then probe per
+- **Worker:** `cd worker && npx wrangler deploy --config wrangler.toml` only on David's word (never bare:
+  wrangler then picks the repo root's `wrangler.jsonc` and publishes the app shell as a stray Worker named
+  `mise`, `docs/incidents.md` 2026-09-14 and 2026-11-30; the output must name `mise-worker`), then probe per
   `worker/README.md`.
 
 ## The release (`tools/release.ps1`, from the laptop; each step fails loud and stops)
