@@ -461,7 +461,7 @@ test("a branch that never stops moving ends the write after a bounded number of 
       );
       const again = await worker.fetch(req("/invite/claim", { code: CODE, ...PRIYA }, SANDBOX, "2.2.4.3"), ENV);
       assert.equal(again.status, 503);
-      assert.equal(puts, 4, "one write per re-read, four re-reads");
+      assert.equal(puts, 6, "one write per read, six reads");
     },
   );
 });
@@ -501,6 +501,80 @@ test("however badly the branch keeps moving, one join never makes more than 50 G
       },
     );
   }
+});
+
+test("a re-read that comes back without the row, or without the file, for a moment does not end a good link: the claim reads again and joins (three live races, 2026-11-30)", async () => {
+  for (const glitch of ["404", "no row", "throws"]) {
+    await withRepo(
+      {
+        sandbox: {
+          "invites.json": { invites: [invite(), invite({ code: "bbbbbbbbbbbbbbbbbbbb" })] },
+          "profiles.json": { profiles: [] },
+        },
+      },
+      async (repo) => {
+        const realStub = globalThis.fetch;
+        let reads = 0;
+        let lost = false;
+        globalThis.fetch = /** @type {any} */ (
+          async (input, init) => {
+            const isInvites = String(input).includes("invites.json");
+            const method = init?.method ?? "GET";
+            if (isInvites && method === "PUT" && !lost) {
+              // the other friend stamps first
+              lost = true;
+              const f = repo.files.sandbox["invites.json"];
+              repo.files.sandbox["invites.json"] = {
+                obj: { invites: f.obj.invites.map((i) => (i.code === CODE ? i : { ...i, usedAt: "2026-11-30T23:00:00.000Z", profileId: "sam" })) },
+                sha: "moved",
+              };
+            }
+            if (isInvites && method === "GET" && ++reads === 2) {
+              // the first RE-read is answered from the middle of that write
+              if (glitch === "404") return new Response("{}", { status: 404 });
+              if (glitch === "throws") return new Response("boom", { status: 500 });
+              const content = btoa(JSON.stringify({ invites: [] }));
+              return Response.json({ content, sha: "ghost" });
+            }
+            return realStub(input, init);
+          }
+        );
+        const res = await worker.fetch(req("/invite/claim", { code: CODE, ...PRIYA }, SANDBOX, "2.2.6.1"), ENV);
+        assert.equal(res.status, 200, `${glitch}: ${await res.clone().text()}`);
+        const rows = repo.files.sandbox["invites.json"].obj.invites;
+        assert.equal(rows.find((i) => i.code === CODE).profileId, "priya", glitch);
+        assert.equal(rows.find((i) => i.code !== CODE).profileId, "sam", glitch);
+      },
+    );
+  }
+});
+
+test("a link cancelled while its form was open: the save is told to try again, and the next try reads that it does not exist; nothing is ever created", async () => {
+  await withRepo(
+    {
+      sandbox: { "invites.json": { invites: [invite()] }, "profiles.json": { profiles: [] } },
+    },
+    async (repo) => {
+      const realStub = globalThis.fetch;
+      let lost = false;
+      globalThis.fetch = /** @type {any} */ (
+        async (input, init) => {
+          if (String(input).includes("invites.json") && (init?.method ?? "GET") === "PUT" && !lost) {
+            lost = true;
+            repo.files.sandbox["invites.json"] = { obj: { invites: [] }, sha: "revoked" };
+          }
+          return realStub(input, init);
+        }
+      );
+      const first = await worker.fetch(req("/invite/claim", { code: CODE, ...PRIYA }, SANDBOX, "2.2.6.2"), ENV);
+      assert.equal(first.status, 503);
+      const second = await worker.fetch(req("/invite/claim", { code: CODE, ...PRIYA }, SANDBOX, "2.2.6.2"), ENV);
+      assert.equal(second.status, 404);
+      assert.match((await second.json()).error, /does not exist/);
+      assert.equal(repo.files.sandbox["profiles.json"].obj.profiles.length, 0);
+      assert.deepEqual(repo.files.sandbox["invites.json"].obj.invites, []);
+    },
+  );
 });
 
 test("six friends on one wifi can each open their link twice and save inside ten minutes (found live 2026-11-30: the third was refused)", async () => {

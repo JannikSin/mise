@@ -873,14 +873,37 @@ async function claimSignIn(invite, inv, body, writeToken, nowMs, cors, fail) {
  */
 async function stampInvite(inv, code, make, writeToken, branch, meter) {
   let cur = inv;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 6; attempt++) {
     if (attempt > 0) {
       // a re-read and its write must both fit above what the later steps need
       if (meter.left <= meter.keep + 1) return { state: "busy", status: 409 };
+      // a short random wait first: it lets the other writer's commit settle
+      // and stops two losers arriving together again
+      await new Promise((done) => setTimeout(done, ghRetryWaitMs(attempt)));
       meter.left--;
-      cur = await ghReadWithSha("invites.json", writeToken, branch);
-      const row = findInvite(cur.data, code);
-      if (!row || row.usedAt) return { state: "used", status: 409 };
+      /** @type {{ data: any, sha?: string }} */
+      let again;
+      try {
+        again = await ghReadWithSha("invites.json", writeToken, branch);
+      } catch (e) {
+        console.log("invite stamp re-read failed", attempt, e instanceof Error ? e.message : String(e));
+        continue;
+      }
+      const row = findInvite(again.data, code);
+      console.log(
+        "invite stamp re-read",
+        attempt,
+        row ? (row.usedAt ? "spent" : "open") : again.data ? "row missing" : "file unreadable",
+      );
+      // ONLY a row that says it is spent ends the claim as used. The first
+      // read found this row, so a re-read without it (or without the file)
+      // is an answer from the middle of someone else's write, not a fact:
+      // three live races on 2026-11-30 each ended a good link that way. Read
+      // again; if it never comes back the person is told to save again, and
+      // a link that really was cancelled says so on that next try.
+      if (row?.usedAt) return { state: "used", status: 409 };
+      if (!row) continue;
+      cur = again;
     }
     const made = await make(cur.data);
     if (!made) return { state: "noid", status: 409 };
@@ -901,6 +924,7 @@ async function stampInvite(inv, code, make, writeToken, branch, meter) {
     );
     if (res.ok) return { state: "ok", status: res.status };
     if (res.status !== 409) return { state: "fail", status: res.status };
+    console.log("invite stamp lost the file", attempt);
   }
   return { state: "busy", status: 409 };
 }
@@ -1291,7 +1315,10 @@ export default {
 
         // /invite/claim
         const state = inviteState(invite, nowIso);
-        if (state === "used") return json(410, { error: "this invite was already used" }, cors);
+        if (state === "used") {
+          console.log("invite claim: the code was spent at first read");
+          return json(410, { error: "this invite was already used" }, cors);
+        }
         if (state === "expired")
           return json(410, { error: "this invite has expired, ask for a new one" }, cors);
         if (invite.forProfile) {
@@ -1402,8 +1429,10 @@ export default {
         );
         if (stamp.state === "noid")
           return json(409, { error: "could not find a free name, try a different one" }, cors);
-        if (stamp.state === "used")
+        if (stamp.state === "used") {
+          console.log("invite claim: the code was spent by someone else during the stamp");
           return json(410, { error: "this invite was already used" }, cors);
+        }
         if (stamp.state === "busy") return json(503, { error: INVITE_BUSY }, cors);
         if (stamp.status === 401 || stamp.status === 403) {
           return json(503, { error: "invites are not switched on yet" }, cors);
